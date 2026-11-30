@@ -757,13 +757,28 @@ document.onclick = async (e) => {
       const targetUserId = btn.getAttribute('data-target-id') || targetId.replace('nudgeMigrate', '');
       const targetName = btn.getAttribute('data-target-name') || 'this relative';
       const safeTargetName = esc(targetName);
+      const userFamCodes = Array.isArray(window.__FP_USER_FAM_CODES__)
+        ? window.__FP_USER_FAM_CODES__.filter((c) => typeof c === 'string' && c.trim() !== '')
+        : [];
+      const hasMultipleCodes = userFamCodes.length > 1;
+      const famCodeSelectorHtml = hasMultipleCodes
+        ? `
+          <div class="form-group text-start mb-3">
+            <label for="swal-nudge-famcode" class="form-label small fw-semibold text-secondary">Which family code should they join?</label>
+            <select id="swal-nudge-famcode" class="form-select form-select-sm">
+              ${userFamCodes.map((code) => `<option value="${esc(code)}">#${esc(code)}</option>`).join('')}
+            </select>
+          </div>
+        `
+        : '';
 
-      const { value: note, isConfirmed } = await Swal.fire({
+      const { value: formValues, isConfirmed } = await Swal.fire({
         title: `Nudge ${safeTargetName}?`,
         html: `
           <p class="text-muted small mb-3">
             Invite ${safeTargetName} to migrate to your family network so you can share your family tree, events, and memories.
           </p>
+          ${famCodeSelectorHtml}
           <div class="form-group text-start">
             <label for="swal-nudge-note" class="form-label small fw-semibold text-secondary">Optional Note:</label>
             <textarea id="swal-nudge-note" class="form-control form-control-sm" rows="2" placeholder="e.g. Hi! I saw your profile in the directory. Let's unite our family trees!"></textarea>
@@ -777,11 +792,17 @@ document.onclick = async (e) => {
         cancelButtonText: 'Cancel',
         preConfirm: () => {
           const noteEl = document.getElementById('swal-nudge-note');
-          return noteEl ? noteEl.value.trim() : '';
+          const codeEl = document.getElementById('swal-nudge-famcode');
+          return {
+            note: noteEl ? noteEl.value.trim() : '',
+            familyCode: codeEl ? codeEl.value.trim() : (userFamCodes[0] || '')
+          };
         }
       });
 
       if (isConfirmed) {
+        const note = formValues?.note || '';
+        const selectedFamilyCode = formValues?.familyCode || '';
         btn.disabled = true;
         const originalText = btn.innerHTML;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Sending...';
@@ -790,7 +811,8 @@ document.onclick = async (e) => {
           const csrfToken = getCsrfToken();
           const response = await axios.post('/api/family-migration/nudge', {
             target_user_id: targetUserId,
-            note: note || null
+            note: note || null,
+            family_code: selectedFamilyCode || null
           }, {
             headers: {
               'X-CSRF-TOKEN': csrfToken,

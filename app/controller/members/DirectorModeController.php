@@ -21,6 +21,12 @@ final class DirectorModeController extends BaseController
 {
     public const FAMILY_ASSETS = ['elders', 'parents', 'children', 'grandparents', 'homestead', 'reunion', 'heirloom', 'ancestors'];
 
+    public static function isQuarantined(): bool
+    {
+        $flag = strtolower(trim((string) ($_ENV['FEATURE_DIRECTOR_MODE'] ?? getenv('FEATURE_DIRECTOR_MODE') ?: 'false')));
+        return $flag !== 'true' && $flag !== '1';
+    }
+
     public function __construct()
     {
         // Auth and CSRF are enforced explicitly per action so JSON routes always return structured 403s.
@@ -28,6 +34,15 @@ final class DirectorModeController extends BaseController
 
     public function page(): void
     {
+        if (self::isQuarantined()) {
+            if (!headers_sent()) {
+                header('Location: /family-studio');
+            }
+            if (PHP_SAPI !== 'cli' && empty($GLOBALS['__TEST_NO_EXIT__'])) {
+                exit;
+            }
+            return;
+        }
         self::rehydrateSession();
 
         $userId = trim((string) ($_SESSION['id'] ?? ''));
@@ -50,6 +65,10 @@ final class DirectorModeController extends BaseController
     {
         if (!headers_sent()) {
             header('Content-Type: application/json; charset=utf-8');
+        }
+        if (self::isQuarantined()) {
+            $this->respond(410, ['ok' => false, 'message' => 'Director Mode is currently quarantined. Please use Living Archives Studio instead.']);
+            return;
         }
 
         try {
@@ -96,6 +115,10 @@ final class DirectorModeController extends BaseController
     {
         if (!headers_sent()) {
             header('Content-Type: application/json; charset=utf-8');
+        }
+        if (self::isQuarantined()) {
+            $this->respond(410, ['ok' => false, 'message' => 'Director Mode is currently quarantined. Please use Living Archives Studio instead.']);
+            return;
         }
 
         try {

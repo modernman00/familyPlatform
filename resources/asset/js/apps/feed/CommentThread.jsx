@@ -972,11 +972,12 @@ export const CommentThread = memo(function CommentThread({
                                     aria-label="Send reply"
                                     title="Post reply"
                                     disabled={replySubmitting || !hasSubmittableReplyContent}
+                                    onMouseDown={(e) => e.preventDefault()}
                                 >
                                     {replySubmitting ? (
-                                        <span className="st-spinner-border" role="status" aria-hidden="true" />
+                                        <span className="st-spinner-border" role="status" aria-hidden="true" style={{ pointerEvents: 'none' }} />
                                     ) : (
-                                        <i className="bi bi-send-fill" aria-hidden="true" />
+                                        <i className="bi bi-send-fill" aria-hidden="true" style={{ pointerEvents: 'none' }} />
                                     )}
                                 </button>
                             </form>
@@ -1204,11 +1205,12 @@ export const CommentThread = memo(function CommentThread({
                             aria-label="Send"
                             title="Post comment"
                             disabled={submitting || !hasSubmittableContent}
+                            onMouseDown={(e) => e.preventDefault()}
                         >
                             {submitting ? (
-                                <span className="st-spinner-border" role="status" aria-hidden="true" />
+                                <span className="st-spinner-border" role="status" aria-hidden="true" style={{ pointerEvents: 'none' }} />
                             ) : (
-                                <i className="bi bi-send-fill" aria-hidden="true" />
+                                <i className="bi bi-send-fill" aria-hidden="true" style={{ pointerEvents: 'none' }} />
                             )}
                         </button>
                     </form>

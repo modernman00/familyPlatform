@@ -571,14 +571,13 @@ final class FamilyHistorianCardRenderer
         $sans = self::font('sans');
 
         $title = self::stripEmojis(trim((string)($data['title'] ?? 'Family Milestone')));
-        $subtitle = self::stripEmojis(trim((string)($data['subtitle'] ?? 'Celebration')));
         $daysRemaining = (int)($data['days_remaining'] ?? 0);
         $targetDate = self::stripEmojis(trim((string)($data['target_date'] ?? '')));
         $avatarName = trim((string)($data['avatar'] ?? ''));
         $rawMsg = self::stripEmojis(trim((string)($data['meaningful_message'] ?? '')));
-        $meaningfulMsg = $rawMsg !== ''
+        $meaningfulMsg = ($rawMsg !== '' && preg_match('/[a-zA-Z0-9]/', $rawMsg) === 1)
             ? $rawMsg
-            : 'Another wonderful year of laughter, growth, and shared memories that enrich our family legacy.';
+            : 'Another wonderful year of joy, growth, and cherished family memories.';
         $cleanCode = '#' . ltrim(strtoupper(trim($famCode !== '' ? $famCode : 'FAMILY')), '#');
 
         // 1. Rich Royal Bordeaux Velvet Outer Mat (#4a0e1e -> #24060e)
@@ -614,33 +613,33 @@ final class FamilyHistorianCardRenderer
             imagefilledpolygon($img, [$dx, $dy - 12, $dx + 12, $dy, $dx, $dy + 12, $dx - 12, $dy], $diamondCol);
         }
 
-        // 3. Top Editorial Header Bar
+        // 3. Top Editorial Header Bar (46pt bold for mobile-first legibility)
         $headerY = $cardY + 56;
-        $pillH = 88;
-        $leftPillText = 'FAMILY MILESTONE SPOTLIGHT';
-        $bbLeft = imagettfbbox(36, 0, $sansBold, $leftPillText);
-        $leftTextW = $bbLeft !== false ? (int)abs($bbLeft[2] - $bbLeft[0]) : 720;
-        $leftPillW = $leftTextW + 88;
+        $pillH = 104;
+        $leftPillText = 'MILESTONE SPOTLIGHT';
+        $bbLeft = imagettfbbox(46, 0, $sansBold, $leftPillText);
+        $leftTextW = $bbLeft !== false ? (int)abs($bbLeft[2] - $bbLeft[0]) : 640;
+        $leftPillW = $leftTextW + 96;
         $leftPillX = $cardX + 64;
 
         // Solid Royal Bordeaux pill with gold border and crisp white bold text (11.4:1 contrast)
-        self::drawFilledRoundedRect($img, $leftPillX - 3, $headerY - 3, $leftPillX + $leftPillW + 3, $headerY + $pillH + 3, 45, [206, 166, 72], 0);
-        self::drawFilledRoundedRect($img, $leftPillX, $headerY, $leftPillX + $leftPillW, $headerY + $pillH, 44, [107, 18, 38], 0);
-        imagettftext($img, 36, 0, $leftPillX + 44, $headerY + 58, self::col($img, [255, 255, 255], 0), $sansBold, $leftPillText);
+        self::drawFilledRoundedRect($img, $leftPillX - 3, $headerY - 3, $leftPillX + $leftPillW + 3, $headerY + $pillH + 3, 54, [206, 166, 72], 0);
+        self::drawFilledRoundedRect($img, $leftPillX, $headerY, $leftPillX + $leftPillW, $headerY + $pillH, 52, [107, 18, 38], 0);
+        imagettftext($img, 46, 0, $leftPillX + 48, $headerY + 69, self::col($img, [255, 255, 255], 0), $sansBold, $leftPillText);
 
         // Family Code Crest Pill on Top Right
-        $bbCode = imagettfbbox(36, 0, $sansBold, $cleanCode);
-        $codeW = $bbCode !== false ? (int)abs($bbCode[2] - $bbCode[0]) : 260;
-        $rightPillW = $codeW + 84;
+        $bbCode = imagettfbbox(46, 0, $sansBold, $cleanCode);
+        $codeW = $bbCode !== false ? (int)abs($bbCode[2] - $bbCode[0]) : 280;
+        $rightPillW = $codeW + 92;
         $rightPillX = $cardX + $cardW - 64 - $rightPillW;
-        self::drawFilledRoundedRect($img, $rightPillX - 3, $headerY - 3, $rightPillX + $rightPillW + 3, $headerY + $pillH + 3, 45, [196, 158, 78], 0);
-        self::drawFilledRoundedRect($img, $rightPillX, $headerY, $rightPillX + $rightPillW, $headerY + $pillH, 44, [246, 238, 220], 0);
-        imagettftext($img, 36, 0, $rightPillX + 42, $headerY + 58, self::col($img, [107, 18, 38], 0), $sansBold, $cleanCode);
+        self::drawFilledRoundedRect($img, $rightPillX - 3, $headerY - 3, $rightPillX + $rightPillW + 3, $headerY + $pillH + 3, 54, [196, 158, 78], 0);
+        self::drawFilledRoundedRect($img, $rightPillX, $headerY, $rightPillX + $rightPillW, $headerY + $pillH, 52, [246, 238, 220], 0);
+        imagettftext($img, 46, 0, $rightPillX + 46, $headerY + 69, self::col($img, [107, 18, 38], 0), $sansBold, $cleanCode);
 
         // 4. Centred Hero Portrait Medallion (Massive mobile-first focal point)
         $avatarCx = $cx;
-        $avatarCy = $cardY + 515;
-        $avatarR = 305;
+        $avatarCy = $cardY + 545;
+        $avatarR = 340;
 
         // Decorative lateral gold flourish wings flanking the portrait medallion
         $wingY = $avatarCy;
@@ -668,94 +667,77 @@ final class FamilyHistorianCardRenderer
 
         // Date Ribbon Seal overlapping bottom of Portrait Medallion
         $dateSealText = $targetDate !== '' ? strtoupper($targetDate) : 'SPECIAL DATE';
-        $bbDate = imagettfbbox(38, 0, $sansBold, $dateSealText);
-        $dateTextW = $bbDate !== false ? (int)abs($bbDate[2] - $bbDate[0]) : 360;
-        $sealW = (int)max(480, $dateTextW + 124);
-        $sealH = 98;
+        $bbDate = imagettfbbox(48, 0, $sansBold, $dateSealText);
+        $dateTextW = $bbDate !== false ? (int)abs($bbDate[2] - $bbDate[0]) : 420;
+        $sealW = (int)max(540, $dateTextW + 140);
+        $sealH = 112;
         $sealX = $avatarCx - intdiv($sealW, 2);
-        $sealY = $avatarCy + $avatarR - 38;
+        $sealY = $avatarCy + $avatarR - 42;
 
-        self::drawFilledRoundedRect($img, $sealX - 4, $sealY - 4, $sealX + $sealW + 4, $sealY + $sealH + 4, 51, [202, 160, 52], 0);
-        self::drawFilledRoundedRect($img, $sealX, $sealY, $sealX + $sealW, $sealY + $sealH, 49, [107, 18, 38], 0);
-        self::drawCenteredText($img, $dateSealText, $sansBold, 38, $avatarCx, $sealY + 64, [255, 255, 255]);
+        self::drawFilledRoundedRect($img, $sealX - 4, $sealY - 4, $sealX + $sealW + 4, $sealY + $sealH + 4, 58, [202, 160, 52], 0);
+        self::drawFilledRoundedRect($img, $sealX, $sealY, $sealX + $sealW, $sealY + $sealH, 56, [107, 18, 38], 0);
+        self::drawCenteredText($img, $dateSealText, $sansBold, 48, $avatarCx, $sealY + 74, [255, 255, 255]);
 
-        // 5. Full-Width Centred Editorial Typography Stack (Dynamically distributed to eliminate any bottom dead space)
+        // 5. Decluttered, High-Legibility Editorial Typography Stack
         $contentMaxW = $cardW - 140; // 2180px full width
 
-        // Pre-measure Countdown Eyebrow Pill
+        // Pre-measure Countdown Eyebrow Pill (48pt bold)
         $badgeText = match ($daysRemaining) {
-            0 => 'CELEBRATING TODAY  •  HAPPY BIRTHDAY',
-            1 => 'CELEBRATING TOMORROW  •  SAVE THE DATE',
-            default => 'UPCOMING IN ' . $daysRemaining . ' DAYS  •  SAVE THE DATE',
+            0 => 'TODAY  •  HAPPY BIRTHDAY',
+            1 => 'TOMORROW  •  SAVE THE DATE',
+            default => 'IN ' . $daysRemaining . ' DAYS  •  SAVE THE DATE',
         };
-        $bbBadge = imagettfbbox(38, 0, $sansBold, $badgeText);
+        $bbBadge = imagettfbbox(48, 0, $sansBold, $badgeText);
         $badgeTextW = $bbBadge !== false ? (int)abs($bbBadge[2] - $bbBadge[0]) : 760;
-        $badgeW = $badgeTextW + 108;
-        $badgeH = 94;
+        $badgeW = $badgeTextW + 120;
+        $badgeH = 110;
 
-        // Pre-measure Celebrant Display Headline in Playfair Display (Full-width 136pt single line, or 106pt wrapped)
-        $bbSingleTitle = imagettfbbox(136, 0, $playfair, $title);
+        // Pre-measure Celebrant Display Headline in Playfair Display (152pt single line, or 124pt/108pt wrapped)
+        $bbSingleTitle = imagettfbbox(152, 0, $playfair, $title);
         $singleTitleW = $bbSingleTitle !== false ? (int)abs($bbSingleTitle[2] - $bbSingleTitle[0]) : $contentMaxW + 1;
         if ($singleTitleW <= $contentMaxW) {
-            $titleFontSize = 136;
+            $titleFontSize = 152;
             $titleLines = [$title];
-            $titleLineH = 148;
+            $titleLineH = 166;
         } else {
-            $bbMedTitle = imagettfbbox(112, 0, $playfair, $title);
+            $bbMedTitle = imagettfbbox(124, 0, $playfair, $title);
             $medTitleW = $bbMedTitle !== false ? (int)abs($bbMedTitle[2] - $bbMedTitle[0]) : $contentMaxW + 1;
             if ($medTitleW <= $contentMaxW) {
-                $titleFontSize = 112;
+                $titleFontSize = 124;
                 $titleLines = [$title];
-                $titleLineH = 124;
+                $titleLineH = 138;
             } else {
-                $titleFontSize = 98;
+                $titleFontSize = 108;
                 $titleLines = self::wrapText($title, $playfair, $titleFontSize, $contentMaxW, 2);
-                $titleLineH = 112;
+                $titleLineH = 122;
             }
         }
         $titleBlockH = count($titleLines) * $titleLineH;
 
-        // Pre-measure Subtitle
-        $subUpper = strtoupper($subtitle);
-        if (!str_contains($subUpper, 'CELEBRATION') && !str_contains($subUpper, 'MILESTONE') && !str_contains($subUpper, 'YEARS')) {
-            $subUpper .= '  •  FAMILY MILESTONE CELEBRATION';
-        }
-        $cleanSub = self::truncateText($subUpper, $cinzel, 48, $contentMaxW);
-
-        // Pre-measure Quote Box (80pt italic editorial typography)
-        $quoteFontSize = 80;
-        $quoteLineH = 110;
+        // Pre-measure Quote Box (92pt italic editorial typography, max 2 punchy lines)
+        $quoteFontSize = 92;
+        $quoteLineH = 126;
         $quoteBoxW = $contentMaxW - 50;
         $quoteBoxX = $cx - intdiv($quoteBoxW, 2);
-        $quoteLines = self::wrapText('"' . $meaningfulMsg . '"', $cormorantItalic, $quoteFontSize, $quoteBoxW - 140, 3);
+        $quoteLines = self::wrapText('"' . $meaningfulMsg . '"', $cormorantItalic, $quoteFontSize, $quoteBoxW - 140, 2);
         $quoteCount = max(1, count($quoteLines));
-        $quoteBoxH = max(295, 108 + ($quoteCount - 1) * $quoteLineH + $quoteFontSize);
-
-        // Pre-measure Call-to-Action Banner (42pt bold typography)
-        $callToAction = match ($daysRemaining) {
-            0 => 'Shower with warm wishes, favourite memories, and blessings in the comments below!',
-            1 => 'Get your heartfelt wishes and celebration messages ready for tomorrow!',
-            default => 'Mark your calendar! Share a warm family memory or celebration wish below.',
-        };
-        $ctaFontSize = 42;
-        $ctaLines = self::wrapText($callToAction, $sansBold, $ctaFontSize, $quoteBoxW - 96, 2);
-        $ctaH = count($ctaLines) > 1 ? 168 : 118;
+        $quoteBoxH = max(320, 128 + ($quoteCount - 1) * $quoteLineH + $quoteFontSize);
 
         // Dynamically balance vertical rhythm between Date Seal bottom and Footer top
-        $footY = $cardY + $cardH - 56;
-        $stackTop = $sealY + $sealH + 46;
-        $stackBottomLimit = $footY - 64;
-        $fixedContentH = $badgeH + $titleBlockH + 54 + 14 + $quoteBoxH + $ctaH + 40;
-        $remainingSlack = max(160, $stackBottomLimit - $stackTop - $fixedContentH);
-        $stepGap = intdiv($remainingSlack, 5);
+        $footY = $cardY + $cardH - 58;
+        $stackTop = $sealY + $sealH + 56;
+        $stackBottomLimit = $footY - 84;
+        $fixedContentH = $badgeH + $titleBlockH + 14 + $quoteBoxH;
+        $remainingSlack = max(120, $stackBottomLimit - $stackTop - $fixedContentH);
+        $stepGap = intdiv($remainingSlack, 3);
 
         // Render Countdown Eyebrow Pill
         $badgeX = $cx - intdiv($badgeW, 2);
         $badgeY = $stackTop;
-        self::drawFilledRoundedRect($img, $badgeX - 3, $badgeY - 3, $badgeX + $badgeW + 3, $badgeY + $badgeH + 3, 48, [217, 119, 6], 0);
-        self::drawFilledRoundedRect($img, $badgeX, $badgeY, $badgeX + $badgeW, $badgeY + $badgeH, 46, [254, 243, 199], 0);
-        self::drawCenteredText($img, $badgeText, $sansBold, 38, $cx, $badgeY + 61, [120, 53, 15]);
-        $curY = $badgeY + $badgeH + max(28, intdiv($stepGap * 4, 5));
+        self::drawFilledRoundedRect($img, $badgeX - 3, $badgeY - 3, $badgeX + $badgeW + 3, $badgeY + $badgeH + 3, 56, [217, 119, 6], 0);
+        self::drawFilledRoundedRect($img, $badgeX, $badgeY, $badgeX + $badgeW, $badgeY + $badgeH, 54, [254, 243, 199], 0);
+        self::drawCenteredText($img, $badgeText, $sansBold, 48, $cx, $badgeY + 73, [120, 53, 15]);
+        $curY = $badgeY + $badgeH + max(36, $stepGap);
 
         // Render Celebrant Display Headline
         $headlineBaseline = $curY + $titleFontSize - 10;
@@ -764,26 +746,21 @@ final class FamilyHistorianCardRenderer
             self::drawCenteredText($img, $tLine, $playfair, $titleFontSize, $cx + 1, $headlineBaseline, [28, 25, 23]);
             $headlineBaseline += $titleLineH;
         }
-        $curY += $titleBlockH + max(20, intdiv($stepGap * 3, 5));
-
-        // Render Engraved Occasion Subtitle
-        self::drawCenteredText($img, $cleanSub, $cinzel, 48, $cx, $curY + 44, [136, 19, 55]);
-        self::drawCenteredText($img, $cleanSub, $cinzel, 48, $cx + 1, $curY + 44, [136, 19, 55]);
-        $curY += 54 + max(24, intdiv($stepGap * 3, 5));
+        $curY += $titleBlockH + max(30, intdiv($stepGap * 3, 4));
 
         // Render Ornamental Burnished Gold Divider Rule with Centre Diamond
-        $ruleW = 1520;
+        $ruleW = 1440;
         $ruleY = $curY;
         imagefilledrectangle($img, $cx - intdiv($ruleW, 2), $ruleY, $cx - 24, $ruleY + 4, self::col($img, [202, 160, 52], 0));
         imagefilledrectangle($img, $cx + 24, $ruleY, $cx + intdiv($ruleW, 2), $ruleY + 4, self::col($img, [202, 160, 52], 0));
-        imagefilledpolygon($img, [$cx, $ruleY - 10, $cx + 12, $ruleY + 2, $cx, $ruleY + 14, $cx - 12, $ruleY + 2], $diamondCol);
-        $curY += 14 + $stepGap;
+        imagefilledpolygon($img, [$cx, $ruleY - 12, $cx + 14, $ruleY + 2, $cx, $ruleY + 16, $cx - 14, $ruleY + 2], $diamondCol);
+        $curY += 16 + max(36, $stepGap);
 
         // Render Full-Width Editorial Tribute Quote Panel
         $crimsonCol = self::col($img, [136, 19, 55], 0);
-        self::drawFilledRoundedRect($img, $quoteBoxX, $curY, $quoteBoxX + $quoteBoxW, $curY + $quoteBoxH, 28, [245, 238, 222], 0);
-        imagefilledrectangle($img, $quoteBoxX, $curY + 22, $quoteBoxX + 16, $curY + $quoteBoxH - 22, $crimsonCol);
-        imagefilledrectangle($img, $quoteBoxX + $quoteBoxW - 16, $curY + 22, $quoteBoxX + $quoteBoxW, $curY + $quoteBoxH - 22, $crimsonCol);
+        self::drawFilledRoundedRect($img, $quoteBoxX, $curY, $quoteBoxX + $quoteBoxW, $curY + $quoteBoxH, 32, [245, 238, 222], 0);
+        imagefilledrectangle($img, $quoteBoxX, $curY + 24, $quoteBoxX + 18, $curY + $quoteBoxH - 24, $crimsonCol);
+        imagefilledrectangle($img, $quoteBoxX + $quoteBoxW - 18, $curY + 24, $quoteBoxX + $quoteBoxW, $curY + $quoteBoxH - 24, $crimsonCol);
 
         $qTotalTextH = ($quoteCount - 1) * $quoteLineH + $quoteFontSize;
         $qY = $curY + intdiv(max(0, $quoteBoxH - $qTotalTextH), 2) + $quoteFontSize - 10;
@@ -792,28 +769,10 @@ final class FamilyHistorianCardRenderer
             self::drawCenteredText($img, $qLine, $cormorantItalic, $quoteFontSize, $cx + 1, $qY, [41, 37, 36]);
             $qY += $quoteLineH;
         }
-        $curY += $quoteBoxH + $stepGap;
 
-        // Render Full-Width Call-to-Action Banner
-        self::drawFilledRoundedRect($img, $quoteBoxX - 3, $curY - 3, $quoteBoxX + $quoteBoxW + 3, $curY + $ctaH + 3, 28, [206, 166, 72], 0);
-        self::drawFilledRoundedRect($img, $quoteBoxX, $curY, $quoteBoxX + $quoteBoxW, $curY + $ctaH, 26, [250, 243, 224], 0);
-
-        $ctaLineH = 58;
-        $ctaTextY = count($ctaLines) > 1 ? ($curY + 66) : ($curY + 74);
-        foreach ($ctaLines as $cLine) {
-            self::drawCenteredText($img, $cLine, $sansBold, $ctaFontSize, $cx, $ctaTextY, [107, 18, 38]);
-            $ctaTextY += $ctaLineH;
-        }
-        $curY += $ctaH + max(32, $stepGap);
-
-        // Render Engraved Family Dynasty Sign-Off
-        $signOff = self::truncateText('WITH WARMEST BLESSINGS  •  THE ' . $cleanCode . ' FAMILY DYNASTY', $cinzel, 38, $contentMaxW);
-        self::drawCenteredText($img, $signOff, $cinzel, 38, $cx, min($footY - 68, $curY + 36), [146, 102, 32]);
-        self::drawCenteredText($img, $signOff, $cinzel, 38, $cx + 1, min($footY - 68, $curY + 36), [146, 102, 32]);
-
-        // 6. Card Bottom Heritage Watermark (Anchored cleanly above lower border; leaves right corner clear for Animate pill)
-        $footLeft = 'FamilyPlatform  •  Family Historian  •  Private Family Timeline';
-        imagettftext($img, 32, 0, $cardX + 74, $footY, self::col($img, [120, 100, 74], 0), $sans, $footLeft);
+        // 6. Card Bottom Heritage Watermark (42pt left-aligned; leaves right corner clear for Animate pill)
+        $footLeft = 'FamilyPlatform  •  Family Historian';
+        imagettftext($img, 42, 0, $cardX + 74, $footY, self::col($img, [120, 96, 68], 0), $sans, $footLeft);
     }
 
     /**

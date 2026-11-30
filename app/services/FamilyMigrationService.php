@@ -80,7 +80,7 @@ final class FamilyMigrationService
      *
      * @return array{success: bool, message: string, migration_id?: int, token?: string}
      */
-    public function createNudge(string $requesterId, string $targetUserId, ?string $note = null): array
+    public function createNudge(string $requesterId, string $targetUserId, ?string $note = null, ?string $selectedFamilyCode = null): array
     {
         $requesterId = trim($requesterId);
         $targetUserId = trim($targetUserId);
@@ -102,7 +102,30 @@ final class FamilyMigrationService
             return ['success' => false, 'message' => 'You must have an assigned family code to send a migration nudge.'];
         }
 
-        $newFamilyCode = strtoupper(trim(str_replace('#', '', (string)$requester['famCode'])));
+        $primaryCode = strtoupper(trim(str_replace('#', '', (string)$requester['famCode'])));
+        $newFamilyCode = $primaryCode;
+
+        if ($selectedFamilyCode !== null && trim($selectedFamilyCode) !== '') {
+            $candidateCode = strtoupper(trim(str_replace('#', '', $selectedFamilyCode)));
+            $allowedCodes = [$primaryCode => true];
+            try {
+                $ufStmt = $this->pdo->prepare('SELECT family_code FROM user_families WHERE user_id = ?');
+                $ufStmt->execute([$requesterId]);
+                while ($ufRow = $ufStmt->fetch(PDO::FETCH_ASSOC)) {
+                    $c = strtoupper(trim(str_replace('#', '', (string)($ufRow['family_code'] ?? ''))));
+                    if ($c !== '') {
+                        $allowedCodes[$c] = true;
+                    }
+                }
+            } catch (\Throwable) {
+                // Fallback to primary code only if user_families is unavailable
+            }
+
+            if (!isset($allowedCodes[$candidateCode])) {
+                return ['success' => false, 'message' => 'You can only invite relatives to a family code you belong to.'];
+            }
+            $newFamilyCode = $candidateCode;
+        }
 
         // Fetch target relative info
         $stmtTarget = $this->pdo->prepare('SELECT p.id, p.firstName, p.lastName, p.famCode, acc.email FROM personal p LEFT JOIN account acc ON acc.id = p.id WHERE p.id = ? LIMIT 1');

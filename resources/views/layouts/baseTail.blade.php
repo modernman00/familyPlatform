@@ -305,6 +305,7 @@
     <script type="text/javascript" nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/family-tooltip.js?v={{ assetVersion('js/family-tooltip.js') }}" defer></script>
     @include('partials.push-notification-banner')
     @include('component.submitSpinner')
+    @include('partials.pwa-install')
     @include('partials.pwa-register')
 </body>
 

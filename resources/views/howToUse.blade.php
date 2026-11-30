@@ -1133,7 +1133,8 @@
                     Share memories directly from your phone's camera roll without manual file browsing:
                   </p>
                   <ul class="small text-muted mb-0 ps-3">
-                    <li class="mb-1"><strong>One-Tap App Installation:</strong> When browsing on a phone or desktop without the app installed, an <em>Install FamilyPlatform</em> prompt appears on the Homepage and Profile Page (or via the account menu). Once installed, the prompt hides automatically.</li>
+                    <li class="mb-1"><strong>One-Tap App Installation:</strong> When browsing on a phone or desktop without the app installed, an <em>Install FamilyPlatform</em> prompt appears across member pages and the Homepage (or via the account menu). Once installed, the prompt hides automatically and syncs your device status.</li>
+                    <li class="mb-1"><strong>"We Miss You" Family Check-Ins:</strong> If you haven't signed in for 14+ days, FamilyPlatform sends a gentle 1-click magic sign-in email (with a 30-day cooldown and instant unsubscribe) so you can catch up with your relatives without remembering a password.</li>
                     <li class="mb-1"><strong>Android (Google Photos &amp; Samsung Gallery):</strong> Install FamilyPlatform to your home screen via Chrome. In your phone's photo gallery, tap <em>Share &rarr; FamilyPlatform</em> to launch the composer with your photo pre-loaded.</li>
                     <li><strong>Apple iPhone (Apple Photos):</strong> Open the composer on FamilyPlatform, tap the <em>Phone Share</em> icon to install the 1-tap iPhone Shortcut, or simply tap <em>Copy</em> on any picture in Apple Photos and tap the blue <em>Clipboard icon</em> in the composer dock to attach it instantly!</li>
                   </ul>
@@ -1142,6 +1143,39 @@
             </div>
           </div>
         </div>
+
+        <!-- 4-Quadrant Video Studio, Living Heirloom & In-Feed Interactive Showcase Guides -->
+        <section class="my-5" aria-label="4-Quadrant Video Studio Guide">
+            <div class="card bg-dark text-light border-secondary rounded-4 p-4 mb-4">
+                <h2 class="h4 text-warning mb-2">How to Use the 4-Quadrant Family Video Studio</h2>
+                <p class="small text-secondary mb-3">Organise, edit, and polish cherished family films right in your browser with zero external subscriptions.</p>
+                <ul class="small mb-0">
+                    <li><strong>Top-Left Asset Dock:</strong> Pick Media, Audio, Text, Stickers, Captions, Charts &amp; PiP frames, or AI Narrator Avatars.</li>
+                    <li><strong>Centre 60fps Player:</strong> Drag the golden handles on any clip to move, scale, or rotate it, and switch between 16:9, 9:16, or 1:1.</li>
+                    <li><strong>Right-Hand Inspector:</strong> Adjust Transform, Remove Background, Masks, Skin Retouch, Bezier Speed Curves, Colour LUTs, and Keyframe Diamonds (&lt;&gt;).</li>
+                    <li><strong>Bottom Multi-Track Timeline:</strong> Split, Ripple Delete, Freeze Frame, Reverse, Mirror, Crop, and toggle Magnetic Snapping or per-track Lock/Hide/Mute.</li>
+                    <li><strong>1-Click Magic Recipes:</strong> Open <em>? How to Use</em> inside the studio for instant presets like <em>Polish Talking Head</em>, <em>Animate Old Photo</em>, and <em>Party Reel</em>.</li>
+                </ul>
+            </div>
+            <div class="card bg-dark text-light border-secondary rounded-4 p-4 mb-4" id="playbook-living-heirloom">
+                <h2 class="h4 text-warning mb-2">Living Heirloom, Age Progression &amp; Ancestral Reverse Computation</h2>
+                <p class="small text-secondary mb-3">Available from <strong>Creative Studio &rarr; Heirloom AI</strong> in the top navigation bar and Creative Studio Hub (<code>/family/living-heirloom</code>):</p>
+                <ul class="small mb-0">
+                    <li><strong>Living Motion &amp; Talking Portraits:</strong> Bring cherished portraits of deceased grandparents and relatives to life with natural breathing, blinking, re-emotion expressions (<em>Warm Smile</em>, <em>Nostalgic Nod</em>, <em>Joyful Laugh</em>), and real-time lip-sync driven by recorded family voice notes or tribute captions.</li>
+                    <li><strong>Future Age Progression (+10 / +20 / +30 / +40 Years):</strong> Forecast how you or a relative will look decades from now while preserving facial bone structure and identity.</li>
+                    <li><strong>Ancestral Reverse Computation &amp; Calibration:</strong> Run <em>Tree Calibration</em> to test prediction closeness against your photographed relatives, then synthesise a calibrated portrait of any unphotographed grandparent, great-grandparent, or great-great-grandparent in your Family Tree.</li>
+                </ul>
+            </div>
+            <div class="card bg-dark text-light border-secondary rounded-4 p-4" id="playbook-feed-interactive-showcase">
+                <h2 class="h4 text-warning mb-2">Playable In-Feed Games &amp; Live App Functionality Spotlights</h2>
+                <p class="small text-secondary mb-3">Woven directly into your Family Feed (<code>/profilePage</code>) so relatives can play and explore without leaving the stream:</p>
+                <ul class="small mb-0">
+                    <li><strong>6 Playable In-Feed Arcade Mini-Games:</strong> Tap directly inside the feed spotlight cards to sow seeds in <em>Ayò Olópon</em>, flip 5-letter tiles in <em>KinWordie</em>, echo 4-pad melodies in <em>KinPulse</em>, connect circuits in <em>KinZip</em>, crown regions in <em>Cheeseboard</em>, or solve Mate-in-1 <em>Family Chess</em> puzzles.</li>
+                    <li><strong>6 Live Interactive App Function Sandboxes:</strong> Test-drive <em>Respectful Kinship @Mentions</em> across reader perspectives, inspect <em>7-Generation Dynasty Tree</em> bonds, verify the <em>Secret Milestone Group Card</em> celebrant shield, switch <em>Living Heirloom AI</em> modes, vote in <em>Family RoundTable</em> polls, and queue <em>Director Mode</em> story beats live.</li>
+                    <li><strong>Continuous Discovery Ribbon:</strong> Switch between <em>All (12)</em>, <em>Playable Games (6)</em>, and <em>App Functions (6)</em> or tap <em>Try Next Experience</em> on any card in the stream.</li>
+                </ul>
+            </div>
+        </section>
 
         <!-- Back to Family Tree CTA -->
         <div class="text-center mt-5">
@@ -1240,36 +1274,4 @@
   ]
 }
 </script>
-<section class="container my-5" aria-label="4-Quadrant Video Studio Guide">
-    <div class="card bg-dark text-light border-secondary rounded-4 p-4 mb-4">
-        <h2 class="h4 text-warning mb-2">How to Use the 4-Quadrant Family Video Studio</h2>
-        <p class="small text-secondary mb-3">Organise, edit, and polish cherished family films right in your browser with zero external subscriptions.</p>
-        <ul class="small mb-0">
-            <li><strong>Top-Left Asset Dock:</strong> Pick Media, Audio, Text, Stickers, Captions, Charts &amp; PiP frames, or AI Narrator Avatars.</li>
-            <li><strong>Centre 60fps Player:</strong> Drag the golden handles on any clip to move, scale, or rotate it, and switch between 16:9, 9:16, or 1:1.</li>
-            <li><strong>Right-Hand Inspector:</strong> Adjust Transform, Remove Background, Masks, Skin Retouch, Bezier Speed Curves, Colour LUTs, and Keyframe Diamonds (&lt;&gt;).</li>
-            <li><strong>Bottom Multi-Track Timeline:</strong> Split, Ripple Delete, Freeze Frame, Reverse, Mirror, Crop, and toggle Magnetic Snapping or per-track Lock/Hide/Mute.</li>
-            <li><strong>1-Click Magic Recipes:</strong> Open <em>? How to Use</em> inside the studio for instant presets like <em>Polish Talking Head</em>, <em>Animate Old Photo</em>, and <em>Party Reel</em>.</li>
-            <li><strong>Director Mode (<code>/director-mode</code>):</strong> Open <em>Creative Studio &rarr; Director Mode</em> to plan and render multi-shot heirloom and reunion films shot by shot. Mention relatives and moments with tags such as <code>@elders</code>, <code>@grandparents</code>, <code>@homestead</code>, or <code>@reunion</code>, choose a camera move, and tap <em>Plan my video</em> or <em>Render MP4 film</em> to download an H.264 MP4 film and subtitle file (<code>.srt</code>) at zero cost.</li>
-        </ul>
-    </div>
-    <div class="card bg-dark text-light border-secondary rounded-4 p-4 mb-4" id="playbook-living-heirloom">
-        <h2 class="h4 text-warning mb-2">Living Heirloom, Age Progression &amp; Ancestral Reverse Computation</h2>
-        <p class="small text-secondary mb-3">Available from <strong>Creative Studio &rarr; Heirloom AI</strong> in the top navigation bar and Creative Studio Hub (<code>/family/living-heirloom</code>):</p>
-        <ul class="small mb-0">
-            <li><strong>Living Motion &amp; Talking Portraits:</strong> Bring cherished portraits of deceased grandparents and relatives to life with natural breathing, blinking, re-emotion expressions (<em>Warm Smile</em>, <em>Nostalgic Nod</em>, <em>Joyful Laugh</em>), and real-time lip-sync driven by recorded family voice notes or tribute captions.</li>
-            <li><strong>Future Age Progression (+10 / +20 / +30 / +40 Years):</strong> Forecast how you or a relative will look decades from now while preserving facial bone structure and identity.</li>
-            <li><strong>Ancestral Reverse Computation &amp; Calibration:</strong> Run <em>Tree Calibration</em> to test prediction closeness against your photographed relatives, then synthesise a calibrated portrait of any unphotographed grandparent, great-grandparent, or great-great-grandparent in your Family Tree.</li>
-        </ul>
-    </div>
-    <div class="card bg-dark text-light border-secondary rounded-4 p-4" id="playbook-feed-interactive-showcase">
-        <h2 class="h4 text-warning mb-2">Playable In-Feed Games &amp; Live App Functionality Spotlights</h2>
-        <p class="small text-secondary mb-3">Woven directly into your Family Feed (<code>/profilePage</code>) so relatives can play and explore without leaving the stream:</p>
-        <ul class="small mb-0">
-            <li><strong>6 Playable In-Feed Arcade Mini-Games:</strong> Tap directly inside the feed spotlight cards to sow seeds in <em>Ayò Olópon</em>, flip 5-letter tiles in <em>KinWordie</em>, echo 4-pad melodies in <em>KinPulse</em>, connect circuits in <em>KinZip</em>, crown regions in <em>Cheeseboard</em>, or solve Mate-in-1 <em>Family Chess</em> puzzles.</li>
-            <li><strong>6 Live Interactive App Function Sandboxes:</strong> Test-drive <em>Respectful Kinship @Mentions</em> across reader perspectives, inspect <em>7-Generation Dynasty Tree</em> bonds, verify the <em>Secret Milestone Group Card</em> celebrant shield, switch <em>Living Heirloom AI</em> modes, vote in <em>Family RoundTable</em> polls, and queue <em>Director Mode</em> story beats live.</li>
-            <li><strong>Continuous Discovery Ribbon:</strong> Switch between <em>All (12)</em>, <em>Playable Games (6)</em>, and <em>App Functions (6)</em> or tap <em>Try Next Experience</em> on any card in the stream.</li>
-        </ul>
-    </div>
-</section>
 @endsection

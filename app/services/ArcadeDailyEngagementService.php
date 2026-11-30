@@ -28,6 +28,8 @@ final class ArcadeDailyEngagementService
         'chess' => 'Family Chess',
         'cheeseboard' => 'Cheeseboard',
         'minesweeper' => 'KinSweeper',
+        'kinmaths' => 'KinMaths',
+        'kingeo' => 'KinGeo',
     ];
 
     /** @var array<int, string> */
@@ -40,6 +42,8 @@ final class ArcadeDailyEngagementService
         'ayo',
         'chess',
         'minesweeper',
+        'kinmaths',
+        'kingeo',
     ];
 
     private PDO $db;
@@ -218,45 +222,38 @@ final class ArcadeDailyEngagementService
             ];
         }
 
-        // Strategy 3: Fresh Daily Spotlight Puzzle Re-engagement
+        // Strategy 3: LinkedIn-Style "You are invited to a challenge" In-App & Push Re-engagement
         $dayIndex = (int) date('z', strtotime($today) ?: time());
         $userOffset = abs(crc32($userId)) % count(self::SPOTLIGHT_ROTATION);
         $spotlightSlug = self::SPOTLIGHT_ROTATION[($dayIndex + $userOffset) % count(self::SPOTLIGHT_ROTATION)];
         $spotlightLabel = self::GAME_LABELS[$spotlightSlug];
 
         return [
-            'title' => "🧩 Today's {$spotlightLabel} is live!",
-            'body' => "Take a 2-minute brain break and climb your Family Cup leaderboard.",
-            'action_url' => "/arcade?game={$spotlightSlug}&source=daily_nudge",
+            'title' => "You are invited to a challenge! 🧩",
+            'body' => "Today's {$spotlightLabel} puzzle is live — take a 2-minute break and see how you rank in your Family Cup.",
+            'action_url' => "/arcade?game={$spotlightSlug}&source=challenge_invite",
             'game' => $spotlightSlug,
             'strategy' => 'daily_spotlight',
         ];
     }
 
     /**
-     * Fetch active users who have at least one valid push subscription.
+     * Fetch active, approved users for in-app & push arcade challenge invitations.
      *
      * @return array<int, array{id: string, firstName: string, famCode: string}>
      */
     private function fetchPushEligibleUsers(int $limit): array
     {
-        $sql = '
-            SELECT DISTINCT p.id, p.firstName, p.famCode
+        $sql = "
+            SELECT DISTINCT p.id, COALESCE(p.firstName, '') AS firstName, COALESCE(p.famCode, '') AS famCode
             FROM personal p
-            WHERE (p.deleted_at IS NULL)
-              AND (
-                  EXISTS (
-                      SELECT 1 FROM user_push_subscriptions ups
-                      WHERE ups.user_id = p.id AND ups.failure_count < 5
-                  )
-                  OR EXISTS (
-                      SELECT 1 FROM pushNotification pn
-                      WHERE pn.id = p.id AND pn.deleted_at IS NULL
-                  )
-              )
+            JOIN account a ON a.id = p.id
+            WHERE p.deleted_at IS NULL
+              AND a.deleted_at IS NULL
+              AND COALESCE(a.status, 'approved') NOT IN ('suspended', 'banned', 'rejected', 'disabled', 'erased', 'pending_deletion')
             ORDER BY p.id ASC
             LIMIT ?
-        ';
+        ";
 
         $stmt = $this->db->prepare($sql);
         $stmt->bindValue(1, $limit, PDO::PARAM_INT);
@@ -277,14 +274,17 @@ final class ArcadeDailyEngagementService
 
     private function hasReceivedNudgeOnDate(string $userId, string $date): bool
     {
+        // Cooldown: at most 1 arcade challenge notification every 3 days
+        $cooldownStart = date('Y-m-d', strtotime($date . ' -2 days') ?: time());
+
         $stmt = $this->db->prepare(
             "SELECT 1 FROM notification
              WHERE receiver_id = ?
-               AND notification_type = 'arcade_daily_nudge'
-               AND DATE(notification_date) = ?
+               AND LOWER(notification_type) = 'arcade_daily_nudge'
+               AND DATE(notification_date) >= ?
              LIMIT 1"
         );
-        $stmt->execute([$userId, $date]);
+        $stmt->execute([$userId, $cooldownStart]);
         if ($stmt->fetchColumn() !== false) {
             return true;
         }
@@ -293,15 +293,15 @@ final class ArcadeDailyEngagementService
             "SELECT 1 FROM notification_orchestration
              WHERE user_id = ?
                AND tag = 'arcade_daily_nudge'
-               AND DATE(created_at) = ?
+               AND DATE(created_at) >= ?
              LIMIT 1"
         );
-        $orchStmt->execute([$userId, $date]);
+        $orchStmt->execute([$userId, $cooldownStart]);
         return $orchStmt->fetchColumn() !== false;
     }
 
     /**
-     * Behavioural back-off: if the user received 5+ unread arcade nudges in the last 14 days
+     * Behavioural back-off: if the user received 2+ unread arcade nudges in the last 14 days
      * without playing any game, throttle to once every 7 days.
      */
     private function shouldBackOff(string $userId, string $today): bool
@@ -321,7 +321,7 @@ final class ArcadeDailyEngagementService
             "SELECT COUNT(*) AS cnt, MAX(DATE(notification_date)) AS last_sent
              FROM notification
              WHERE receiver_id = ?
-               AND notification_type = 'arcade_daily_nudge'
+               AND LOWER(notification_type) = 'arcade_daily_nudge'
                AND notification_status IN ('new', 'unread')
                AND DATE(notification_date) >= ?"
         );
@@ -335,7 +335,7 @@ final class ArcadeDailyEngagementService
         $ignoredCount = (int) ($row['cnt'] ?? 0);
         $lastSent = (string) ($row['last_sent'] ?? '');
 
-        return $ignoredCount >= 5 && $lastSent !== '' && $lastSent > $sevenDaysAgo;
+        return $ignoredCount >= 2 && $lastSent !== '' && $lastSent > $sevenDaysAgo;
     }
 
     /**

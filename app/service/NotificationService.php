@@ -34,10 +34,11 @@ class NotificationService
         }
 
         $approverData = $this->getApproverInfo($approverId);
-        if (!$approverData || empty($approverData['email'])) {
+        if (!$approverData) {
             return;
         }
 
+        $approverEmail = trim((string)($approverData['email'] ?? ''));
         $baseUrl = rtrim((string)($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/');
         $approveUrl = $baseUrl . "/api/family-code/approve/{$requestId}?token={$approvalToken}";
         $denyUrl    = $baseUrl . "/api/family-code/deny/{$requestId}?token={$approvalToken}";
@@ -46,7 +47,7 @@ class NotificationService
             'id'            => $approverId,
             'firstName'     => $approverData['firstName'] ?? 'Family Member',
             'lastName'      => $approverData['lastName'] ?? '',
-            'email'         => $approverData['email'],
+            'email'         => $approverEmail,
             // New member details shown in the email
             'requesterName' => trim(($newUserInfo['firstName'] ?? '') . ' ' . ($newUserInfo['lastName'] ?? '')),
             'requesterEmail'=> $newUserInfo['email'] ?? '',
@@ -56,7 +57,7 @@ class NotificationService
         ];
 
         try {
-            if (!\App\classes\Pusher::outboundBlocked()) {
+            if ($approverEmail !== '' && !\App\classes\Pusher::outboundBlocked()) {
                 SendEmailFunctionality::email(
                     'msg/familyApprovalRequest',
                     "Someone wants to join your family network",
@@ -382,11 +383,12 @@ class NotificationService
     private function getApproverInfo(string $userId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT a.email, p.firstName, p.lastName
+            "SELECT COALESCE(NULLIF(TRIM(a.email), ''), c.email) AS email, p.firstName, p.lastName
              FROM account a
              LEFT JOIN personal p ON p.id = a.id
+             LEFT JOIN contact c ON c.id = a.id
              WHERE a.id = ?
-             LIMIT 1'
+             LIMIT 1"
         );
         $stmt->execute([$userId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);

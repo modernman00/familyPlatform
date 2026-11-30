@@ -673,6 +673,13 @@ class CuratedVideoEngineService
             $recheckCount = $recheckStmt !== false ? (int)$recheckStmt->fetchColumn() : 0;
             if ($recheckCount === 0) {
                 $this->seedFallbackQueueIfEmpty();
+                $recheckAfterFallback = $this->db->query("SELECT COUNT(*) FROM curated_videos WHERE status = 'queued'");
+                $recheckCount = $recheckAfterFallback !== false ? (int)$recheckAfterFallback->fetchColumn() : 0;
+            }
+            // If all curated + fallback clips were already published previously, recycle the oldest published
+            // funny/wholesome clip so daily funny videos never stall in an empty_queue state.
+            if ($recheckCount === 0) {
+                $this->recycleOldestPublishedVideo();
             }
         }
 
@@ -735,6 +742,27 @@ class CuratedVideoEngineService
         } catch (\Throwable $e) {
             error_log('[CuratedVideoEngineService::ensureFreshEngagementPost] ' . $e->getMessage());
             return null;
+        }
+    }
+
+    /**
+     * Recycles the oldest previously published funny/wholesome video back into the queue
+     * when external RSS feeds return no new items and all fallback clips have been used.
+     */
+    private function recycleOldestPublishedVideo(): void
+    {
+        $stmt = $this->db->query(
+            "SELECT id FROM curated_videos
+             WHERE status = 'published'
+             ORDER BY FIELD(category, 'funny', 'pets', 'wholesome', 'family', 'kids') ASC, published_at ASC, id ASC
+             LIMIT 1"
+        );
+        $videoId = $stmt !== false ? (int)$stmt->fetchColumn() : 0;
+        if ($videoId > 0) {
+            $upd = $this->db->prepare(
+                "UPDATE curated_videos SET status = 'queued', published_at = NULL WHERE id = ?"
+            );
+            $upd->execute([$videoId]);
         }
     }
 

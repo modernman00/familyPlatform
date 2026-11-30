@@ -247,7 +247,7 @@ try {
         "WhatsApp crawler receives rich Open Graph landing view (public.postShareLanding)"
     );
     assertShare(
-        str_contains($viewData['data']['ogTitle'] ?? '', 'Author Relative'),
+        str_contains($viewData['data']['ogTitle'] ?? '', 'Author R.'),
         "Open Graph title includes author name ('{$viewData['data']['ogTitle']}')"
     );
     assertShare(
@@ -274,7 +274,7 @@ try {
     $vidViewData = $GLOBALS['__testView'] ?? [];
 
     assertShare(
-        str_contains($vidViewData['data']['ogTitle'] ?? '', 'Laf OLAOGUN shared a family video memory'),
+        str_contains($vidViewData['data']['ogTitle'] ?? '', 'Laf O. shared a video on FamilyPlatform'),
         "Video post OG title is cleanly humanised ('{$vidViewData['data']['ogTitle']}')"
     );
     assertShare(

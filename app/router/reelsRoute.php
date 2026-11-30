@@ -68,6 +68,9 @@ $router->map('POST', '/api/reels/r2-proxy-upload', 'App\controller\members\Reels
 
 // Sovereign Kinship Video Studio 12-Module Server Fallback & Validation API
 $router->map('POST', '/api/family-studio/process-module', 'App\controller\members\ReelsController@studioProcessModule', 'family_studio_process_module_api');
+$router->map('POST', '/api/family-studio/render-master', 'App\controller\members\ReelsController@studioRenderMaster', 'family_studio_render_master_api');
+$router->map('GET', '/api/family-studio/render-status/[a:renderUuid]', 'App\controller\members\ReelsController@studioRenderStatus', 'family_studio_render_status_api');
+$router->map('GET|HEAD', '/api/family-studio/download/[a:renderUuid]', 'App\controller\members\ReelsController@studioDownloadMaster', 'family_studio_download_master_api');
 
 // ATG Sovereign Cinematic Engine: Director Mode (member-only; session + CSRF enforced)
 $router->map('GET', '/director-mode', 'App\controller\members\DirectorModeController@page', 'family_director_mode');

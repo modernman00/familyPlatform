@@ -1967,10 +1967,14 @@ body.dark-mode .btn-logout-stitch:hover {
     gap: 0.25rem !important;
   }
   #mainNavbar .btn-omni-search-trigger {
-    flex: 0 1 108px;
-    max-width: 108px;
-    padding: 0.25rem 0.45rem 0.25rem 0.35rem;
+    flex: 0 0 44px;
+    max-width: 44px;
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
   }
+  #mainNavbar .btn-omni-search-trigger .omni-trigger-text,
   #mainNavbar .btn-omni-search-trigger .omni-trigger-kbd {
     display: none !important;
   }

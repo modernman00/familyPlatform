@@ -131,6 +131,8 @@ final class FamilyCommitmentService
             throw new \RuntimeException('Failed to load created commitment.');
         }
 
+        $this->notifyCommitmentShared($row, $userId);
+
         return $this->enrichCommitment($row, $userId);
     }
 
@@ -290,11 +292,71 @@ final class FamilyCommitmentService
                  WHERE commitment_id = ? AND slot_key = ? AND status = 'sent'"
             );
             $upd->execute([$commitmentId, $slotKey]);
+
+            $this->markSlotNotificationsRead($commitmentId, $userId, $slotKey);
         }
+
+        $this->notifyCommitmentCheckin($row, $userId, $note, $rating);
 
         return [
             'checkin_id' => $checkinId,
             'commitment' => $this->enrichCommitment($row, $userId, $now),
+        ];
+    }
+
+    /**
+     * Trigger an immediate Web Push and in-app notification reminder for a commitment.
+     *
+     * @param list<string> $famCodes
+     * @return array{dispatched: int, push_dispatched: int}
+     */
+    public function sendManualReminder(
+        string $userId,
+        array $famCodes,
+        string $commitmentId,
+        ?DateTimeImmutable $now = null
+    ): array {
+        $row = $this->findById($commitmentId);
+        if ($row === null) {
+            throw new NotFoundException('Commitment not found.');
+        }
+        if (!$this->canView($row, $userId, $famCodes)) {
+            throw new ForbiddenException('You do not have permission to send a reminder for this commitment.');
+        }
+
+        $tz = $this->safeTimezone((string)($row['timezone'] ?? 'Europe/London'));
+        $localNow = ($now ?? new DateTimeImmutable('now', $tz))->setTimezone($tz);
+        $preferredTime = trim((string)($row['preferred_time'] ?? ''));
+        $slotTime = $preferredTime !== '' ? $preferredTime : $localNow->format('H:i');
+        $slotKey = $localNow->format('Y-m-d') . '_' . $slotTime;
+
+        $recipients = $this->resolveReminderRecipients($row);
+        if (!in_array($userId, $recipients, true)) {
+            $recipients[] = $userId;
+        }
+
+        $dispatched = 0;
+        $pushDispatched = 0;
+
+        foreach ($recipients as $recipientId) {
+            $notifResult = $this->insertInAppReminderNotification($row, $recipientId, $slotKey, $userId, true);
+            $notifNo = $notifResult['notification_no'];
+            if ($notifResult['push_sent']) {
+                $pushDispatched++;
+            }
+
+            $logStmt = $this->pdo->prepare(
+                "INSERT INTO commitment_reminder_logs (commitment_id, user_id, slot_key, status, notification_no, sent_at, acted_at)
+                 VALUES (?, ?, ?, 'sent', ?, NOW(), NULL)
+                 ON DUPLICATE KEY UPDATE status = 'sent', notification_no = VALUES(notification_no), sent_at = NOW(), acted_at = NULL"
+            );
+            $logStmt->execute([(string)$row['id'], $recipientId, $slotKey, $notifNo]);
+            $dispatched++;
+        }
+
+        return [
+            'dispatched' => $dispatched,
+            'push_dispatched' => $pushDispatched,
         ];
     }
 
@@ -313,11 +375,14 @@ final class FamilyCommitmentService
             throw new ForbiddenException('You do not have permission to dismiss this reminder.');
         }
 
+        $cleanSlotKey = mb_substr(trim($slotKey), 0, 32);
         $stmt = $this->pdo->prepare(
             "UPDATE commitment_reminder_logs SET status = 'dismissed', acted_at = NOW()
              WHERE commitment_id = ? AND user_id = ? AND slot_key = ?"
         );
-        $stmt->execute([$commitmentId, $userId, mb_substr(trim($slotKey), 0, 32)]);
+        $stmt->execute([$commitmentId, $userId, $cleanSlotKey]);
+
+        $this->markSlotNotificationsRead($commitmentId, $userId, $cleanSlotKey);
     }
 
     /**
@@ -409,11 +474,11 @@ final class FamilyCommitmentService
     }
 
     /**
-     * Dispatch exact-time in-app reminders for commitments whose preferred_time
-     * matches the current minute (within a 2-minute tolerance window).
+     * Dispatch exact-time Web Push and in-app reminders for commitments whose preferred_time
+     * has arrived today (within a 2-minute early tolerance or same-day catch-up window).
      * Idempotent via commitment_reminder_logs unique constraint.
      *
-     * @return array{checked: int, dispatched: int}
+     * @return array{checked: int, dispatched: int, push_dispatched: int}
      */
     public function dispatchDueReminders(?DateTimeImmutable $now = null): array
     {
@@ -425,6 +490,7 @@ final class FamilyCommitmentService
         $commitments = $stmt !== false ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 
         $dispatched = 0;
+        $pushDispatched = 0;
 
         foreach ($commitments as $row) {
             $tz = $this->safeTimezone((string)($row['timezone'] ?? 'Europe/London'));
@@ -443,7 +509,8 @@ final class FamilyCommitmentService
                     continue;
                 }
 
-                $notifNo = $this->insertInAppReminderNotification($row, $recipientId, $slotKey);
+                $notifResult = $this->insertInAppReminderNotification($row, $recipientId, $slotKey);
+                $notifNo = $notifResult['notification_no'];
                 $logStmt = $this->pdo->prepare(
                     "INSERT IGNORE INTO commitment_reminder_logs (commitment_id, user_id, slot_key, status, notification_no)
                      VALUES (?, ?, ?, 'sent', ?)"
@@ -451,6 +518,9 @@ final class FamilyCommitmentService
                 $logStmt->execute([(string)$row['id'], $recipientId, $slotKey, $notifNo]);
                 if ($logStmt->rowCount() > 0) {
                     $dispatched++;
+                    if ($notifResult['push_sent']) {
+                        $pushDispatched++;
+                    }
                 }
             }
         }
@@ -458,6 +528,7 @@ final class FamilyCommitmentService
         return [
             'checked' => count($commitments),
             'dispatched' => $dispatched,
+            'push_dispatched' => $pushDispatched,
         ];
     }
 
@@ -1055,8 +1126,9 @@ final class FamilyCommitmentService
             return false;
         }
 
-        $diff = abs($localNow->getTimestamp() - $targetDt->getTimestamp());
-        return $diff <= 120;
+        $delta = $localNow->getTimestamp() - $targetDt->getTimestamp();
+        // Allow up to 2 minutes early or up to 12 hours after scheduled time on the same day (idempotent per slot_key)
+        return $delta >= -120 && $delta <= 43200;
     }
 
     /**
@@ -1110,38 +1182,282 @@ final class FamilyCommitmentService
     }
 
     /**
+     * Insert a durable in-app notification row ('new' status for bell feed) AND
+     * dispatch a Web Push notification + real-time Pusher event.
+     *
      * @param array<string, mixed> $row
+     * @return array{notification_no: int|null, push_sent: bool}
      */
-    private function insertInAppReminderNotification(array $row, string $recipientId, string $slotKey): ?int
-    {
+    private function insertInAppReminderNotification(
+        array $row,
+        string $recipientId,
+        string $slotKey,
+        string $actorUserId = '',
+        bool $forceOutboundPush = false
+    ): array {
         $commitmentId = (string)$row['id'];
         $title = (string)$row['title'];
         $timeStr = (string)($row['preferred_time'] ?? '');
+        $statement = trim((string)($row['target_statement'] ?? ''));
+
         $content = $timeStr !== ''
-            ? "Time for your commitment: {$title} ({$timeStr})"
-            : "Time for your commitment: {$title}";
+            ? "Time for your family commitment: {$title} ({$timeStr})."
+            : "Time for your family commitment: {$title}.";
+        if ($statement !== '') {
+            $content .= ' ' . $statement;
+        }
 
         $actionUrl = '/commitments?checkin=' . rawurlencode($commitmentId) . '&slot=' . rawurlencode($slotKey);
+
+        // Use 'system' when the recipient is the owner/actor so NotificationController's (sender_id != $userId) filter includes it
+        $effectiveSenderId = ($actorUserId !== '' && $actorUserId !== $recipientId)
+            ? $actorUserId
+            : 'system';
+        $senderName = ($effectiveSenderId !== 'system')
+            ? $this->resolveUserFullName($effectiveSenderId)
+            : 'Family Commitments';
 
         $stmt = $this->pdo->prepare(
             "INSERT INTO notification (
                 sender_id, receiver_id, sender_name, receiver, notification_name,
                 notification_date, notification_type, notification_content, action_url, notification_status
-            ) VALUES (?, ?, ?, ?, ?, ?, 'commitment_reminder', ?, ?, 'unread')"
+            ) VALUES (?, ?, ?, ?, ?, ?, 'commitment_reminder', ?, ?, 'new')"
         );
         $stmt->execute([
-            (string)$row['owner_user_id'],
+            $effectiveSenderId,
             $recipientId,
-            'Family Commitments',
+            $senderName,
             $recipientId,
-            $title,
+            'Commitment Reminder: ' . $title,
             date('Y-m-d'),
             $content,
             $actionUrl,
         ]);
 
         $lastId = (int)$this->pdo->lastInsertId();
-        return $lastId > 0 ? $lastId : null;
+        $notifNo = $lastId > 0 ? $lastId : null;
+
+        $pushSent = $this->dispatchWebPushAndRealtime(
+            recipientId: $recipientId,
+            title: 'Family Commitment: ' . $title,
+            body: $content,
+            actionUrl: $actionUrl,
+            tag: 'commitment-reminder-' . $commitmentId . '-' . $slotKey,
+            targetNotificationId: $notifNo !== null ? (string)$notifNo : null,
+            forceOutbound: $forceOutboundPush
+        );
+
+        return [
+            'notification_no' => $notifNo,
+            'push_sent' => $pushSent,
+        ];
+    }
+
+    /**
+     * Notify shared participants or family members when a new commitment is created.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function notifyCommitmentShared(array $row, string $creatorUserId): void
+    {
+        $visibility = (string)($row['visibility'] ?? 'private');
+        if ($visibility === 'private') {
+            return;
+        }
+
+        $commitmentId = (string)$row['id'];
+        $title = (string)$row['title'];
+        $creatorName = $this->resolveUserFullName($creatorUserId);
+        $recipients = $this->resolveReminderRecipients($row);
+        $actionUrl = '/commitments';
+        $notifTitle = 'New Family Commitment: ' . $title;
+        $notifBody = "{$creatorName} shared a family commitment with you: \"{$title}\".";
+
+        foreach ($recipients as $recipientId) {
+            if ($recipientId === '' || $recipientId === $creatorUserId) {
+                continue;
+            }
+
+            try {
+                $stmt = $this->pdo->prepare(
+                    "INSERT INTO notification (
+                        sender_id, receiver_id, sender_name, receiver, notification_name,
+                        notification_date, notification_type, notification_content, action_url, notification_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'commitment_shared', ?, ?, 'new')"
+                );
+                $stmt->execute([
+                    $creatorUserId,
+                    $recipientId,
+                    $creatorName,
+                    $recipientId,
+                    $notifTitle,
+                    date('Y-m-d'),
+                    $notifBody,
+                    $actionUrl,
+                ]);
+                $lastId = (int)$this->pdo->lastInsertId();
+
+                $this->dispatchWebPushAndRealtime(
+                    recipientId: $recipientId,
+                    title: $notifTitle,
+                    body: $notifBody,
+                    actionUrl: $actionUrl,
+                    tag: 'commitment-shared-' . $commitmentId,
+                    targetNotificationId: $lastId > 0 ? (string)$lastId : null
+                );
+            } catch (\Throwable $e) {
+                error_log('[FamilyCommitmentService] notifyCommitmentShared failed: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Notify fellow participants/owner when a check-in is logged on a shared commitment.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function notifyCommitmentCheckin(array $row, string $actorUserId, string $reflectionNote, ?int $rating): void
+    {
+        $visibility = (string)($row['visibility'] ?? 'private');
+        if ($visibility === 'private') {
+            return;
+        }
+
+        $commitmentId = (string)$row['id'];
+        $title = (string)$row['title'];
+        $actorName = $this->resolveUserFullName($actorUserId);
+        $recipients = $this->resolveReminderRecipients($row);
+        $actionUrl = '/commitments';
+
+        $snippet = mb_strlen($reflectionNote) > 90 ? mb_substr($reflectionNote, 0, 87) . '...' : $reflectionNote;
+        $ratingSuffix = $rating !== null ? " ({$rating}/5 ★)" : '';
+        $notifTitle = "Commitment Check-in: {$title}";
+        $notifBody = "{$actorName} completed a check-in for \"{$title}\"{$ratingSuffix}: \"{$snippet}\"";
+
+        foreach ($recipients as $recipientId) {
+            if ($recipientId === '' || $recipientId === $actorUserId) {
+                continue;
+            }
+
+            try {
+                $stmt = $this->pdo->prepare(
+                    "INSERT INTO notification (
+                        sender_id, receiver_id, sender_name, receiver, notification_name,
+                        notification_date, notification_type, notification_content, action_url, notification_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'commitment_checkin', ?, ?, 'new')"
+                );
+                $stmt->execute([
+                    $actorUserId,
+                    $recipientId,
+                    $actorName,
+                    $recipientId,
+                    $notifTitle,
+                    date('Y-m-d'),
+                    $notifBody,
+                    $actionUrl,
+                ]);
+                $lastId = (int)$this->pdo->lastInsertId();
+
+                $this->dispatchWebPushAndRealtime(
+                    recipientId: $recipientId,
+                    title: $notifTitle,
+                    body: $notifBody,
+                    actionUrl: $actionUrl,
+                    tag: 'commitment-checkin-' . $commitmentId . '-' . time(),
+                    targetNotificationId: $lastId > 0 ? (string)$lastId : null
+                );
+            } catch (\Throwable $e) {
+                error_log('[FamilyCommitmentService] notifyCommitmentCheckin failed: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Dispatch OS Web Push and real-time socket notification non-blockingly.
+     */
+    private function dispatchWebPushAndRealtime(
+        string $recipientId,
+        string $title,
+        string $body,
+        string $actionUrl,
+        string $tag,
+        ?string $targetNotificationId = null,
+        bool $forceOutbound = false
+    ): bool {
+        $pushSent = false;
+        try {
+            if (class_exists(\App\classes\PushNotificationClass::class)) {
+                $pushSent = \App\classes\PushNotificationClass::sendPushNotification(
+                    userId: $recipientId,
+                    message: $body,
+                    url: $actionUrl,
+                    title: $title,
+                    tag: $tag,
+                    targetNotificationId: $targetNotificationId,
+                    forceOutbound: $forceOutbound
+                );
+            }
+        } catch (\Throwable $e) {
+            error_log('[FamilyCommitmentService] WebPush dispatch warning: ' . $e->getMessage());
+        }
+
+        try {
+            if (class_exists(\App\classes\Pusher::class)) {
+                $pusher = \App\classes\Pusher::pusher();
+                if ($pusher !== null) {
+                    $pusher->trigger("private-user-{$recipientId}", 'new-notification', [
+                        'title' => $title,
+                        'body' => $body,
+                        'action_url' => $actionUrl,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[FamilyCommitmentService] Pusher dispatch warning: ' . $e->getMessage());
+        }
+
+        return $pushSent;
+    }
+
+    private function markSlotNotificationsRead(string $commitmentId, string $userId, string $slotKey): void
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT notification_no FROM commitment_reminder_logs WHERE commitment_id = ? AND user_id = ? AND slot_key = ? AND notification_no IS NOT NULL'
+            );
+            $stmt->execute([$commitmentId, $userId, $slotKey]);
+            $notifNos = array_values(array_filter(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: [])));
+            if ($notifNos !== []) {
+                $placeholders = implode(',', array_fill(0, count($notifNos), '?'));
+                $upd = $this->pdo->prepare(
+                    sprintf("UPDATE notification SET notification_status = 'read' WHERE no IN (%s) AND receiver_id = ?", $placeholders)
+                );
+                $upd->execute([...$notifNos, $userId]);
+            }
+        } catch (\Throwable $e) {
+            error_log('[FamilyCommitmentService] markSlotNotificationsRead warning: ' . $e->getMessage());
+        }
+    }
+
+    private function resolveUserFullName(string $userId): string
+    {
+        if ($userId === '' || $userId === 'system') {
+            return 'Family Commitments';
+        }
+        try {
+            $stmt = $this->pdo->prepare('SELECT firstName, lastName FROM personal WHERE id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($row)) {
+                $full = trim(((string)($row['firstName'] ?? '')) . ' ' . ((string)($row['lastName'] ?? '')));
+                if ($full !== '') {
+                    return $full;
+                }
+            }
+        } catch (\Throwable) {
+            // fallback
+        }
+        return 'Family Member';
     }
 
     private function safeTimezone(string $tz): DateTimeZone

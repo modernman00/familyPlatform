@@ -466,7 +466,7 @@
             <div>
                 <div class="cs-hero__badge">
                     <i class="bi bi-sparkles" aria-hidden="true"></i>
-                    <span>4 Interactive Studios</span>
+                    <span>6 Interactive Studios</span>
                 </div>
                 <div class="d-flex align-items-center gap-3 mb-2">
                     <span class="creative-3d-icon-wrap creative-3d-icon-wrap--lg" aria-hidden="true">
@@ -542,7 +542,7 @@
         <a href="/family/living-heirloom" class="cs-spark-pill">🧬 Living Heirloom &amp; Age Progression</a>
         <a href="/poster-studio" class="cs-spark-pill">🎉 Family Reunion Flyer</a>
         <a href="/world-studio" class="cs-spark-pill">🎞️ Multi-Track Video &amp; Photo Lab</a>
-        <a href="/member/festive-cards" class="cs-spark-pill">💌 3D Birthday Wax Card</a>
+        <a href="/member/festive-cards?occasion=birthday" class="cs-spark-pill">💌 3D Birthday Wax Card</a>
         <a href="/family-studio" class="cs-spark-pill">🎬 60s Milestone 4K Reel</a>
         <a href="/familyStudio" class="cs-spark-pill">🌳 Add Grandparents &amp; Cousins</a>
         <a href="/member/festive-cards" class="cs-spark-pill">✨ Eid, Christmas &amp; Diwali</a>

@@ -278,6 +278,8 @@
     padding: 4px 10px;
     background: rgba(0,0,0,0.4);
     border-radius: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 /* Progress bar */
@@ -497,6 +499,13 @@
         flex: 0 0 112px;
         scroll-snap-align: start;
     }
+    .fvs-hud-badge {
+        white-space: nowrap;
+        font-size: 0.65rem;
+        padding: 3px 8px;
+        top: 8px;
+        left: 8px;
+    }
     .fvs-mobile-bottom-bar {
         display: flex;
         align-items: center;
@@ -504,9 +513,9 @@
         position: fixed;
         left: 0;
         right: 0;
-        bottom: 0;
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
         z-index: 1040;
-        padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+        padding: 8px 12px;
         background: rgba(11, 15, 25, 0.96);
         border-top: 1px solid rgba(251, 191, 36, 0.25);
         backdrop-filter: blur(12px);
@@ -561,9 +570,6 @@ function videoStudioPip() {
         <div class="fvs-hero__actions">
             <a href="/reels" class="fvs-btn fvs-btn-glass">
                 <i class="bi bi-arrow-left"></i> Return to Family Reels
-            </a>
-            <a href="/director-mode" class="fvs-btn fvs-btn-glass" style="white-space:nowrap;flex-shrink:0;min-height:44px;" title="Plan and render multi-shot family films with @elders, @homestead &amp; @reunion tags at £0 cost">
-                <i class="bi bi-camera-reels-fill text-warning"></i> Director Mode (Multi-Shot)
             </a>
             <button type="button" class="fvs-btn fvs-btn-gold" id="btnTriggerUpload">
                 <i class="bi bi-cloud-arrow-up"></i> Upload Media (Direct to R2)
@@ -655,14 +661,8 @@ function videoStudioPip() {
                 <button type="button" class="fvs-capcut-tab" :class="{ 'is-active': mobileTool === 'templates' }" @click="mobileTool = 'templates'">
                     <i class="bi bi-magic"></i> Templates
                 </button>
-                <button type="button" class="fvs-capcut-tab" :class="{ 'is-active': mobileTool === 'multicam' }" @click="mobileTool = 'multicam'">
-                    <i class="bi bi-camera-reels"></i> Multi-Cam
-                </button>
                 <button type="button" class="fvs-capcut-tab" :class="{ 'is-active': mobileTool === 'upload' }" @click="mobileTool = 'upload'">
-                    <i class="bi bi-cloud-arrow-up"></i> Clips &amp; R2
-                </button>
-                <button type="button" class="fvs-capcut-tab" :class="{ 'is-active': mobileTool === 'suite' }" @click="mobileTool = 'suite'">
-                    <i class="bi bi-cpu-fill"></i> 12-Module AI
+                    <i class="bi bi-cloud-arrow-up"></i> Clips &amp; Vault
                 </button>
             </div>
 
@@ -697,36 +697,6 @@ function videoStudioPip() {
                     <div class="fvs-tpl-card" data-template="minimalist_memoir">
                         <div class="fvs-tpl-icon">✨</div>
                         <div class="fvs-tpl-name">Minimalist Memoir</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Chrono-Sync Multi-Angle Camera Matrix -->
-            <div class="fvs-card fvs-mobile-panel" x-show="mobileTool === 'multicam'">
-                <div class="fvs-card__header">
-                    <h2 class="fvs-card__title">
-                        <i class="bi bi-camera-reels text-warning"></i> Chrono-Sync Multi-Camera Matrix
-                    </h2>
-                    <span class="badge bg-secondary text-light" id="fvsAngleCountBadge">1 ANGLE ACTIVE</span>
-                </div>
-                <p class="text-secondary small mb-3">
-                    Link videos recorded at the same moment across family members into a synchronized multi-angle switchable matrix.
-                </p>
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <button type="button" class="fvs-btn fvs-btn-glass btn-sm active" id="btnModeSolo">
-                        <i class="bi bi-person"></i> Solo Focus
-                    </button>
-                    <button type="button" class="fvs-btn fvs-btn-glass btn-sm" id="btnModeQuad">
-                        <i class="bi bi-grid-fill"></i> 2&times;2 Quad-View
-                    </button>
-                    <button type="button" class="fvs-btn fvs-btn-glass btn-sm" id="btnModeSplit">
-                        <i class="bi bi-layout-split"></i> Split Duo
-                    </button>
-                </div>
-                <div id="chronoSyncClustersContainer" class="p-3 rounded-3 bg-dark text-light border border-secondary small">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <span class="text-light"><i class="bi bi-link-45deg text-warning"></i> Multi-Angle Cluster Sync:</span>
-                        <span class="text-success fw-bold">Live Synchronisation Ready</span>
                     </div>
                 </div>
             </div>
@@ -800,164 +770,6 @@ function videoStudioPip() {
         </div>
     </div>
 
-    <!-- 4-Quadrant Non-Linear Video Editor (NLE) Workspace -->
-    <div id="sovereignNleRoot"></div>
-
-    <!-- Sovereign Kinship Video Studio: 12-Module Procedural & WASM Suite -->
-    <section class="sks-suite-panel fvs-mobile-panel" x-show="mobileTool === 'suite'" aria-label="Sovereign Kinship 12-Module Video Studio">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h2 class="fvs-card__title mb-1"><i class="bi bi-cpu-fill text-warning"></i> Sovereign Kinship 12-Module Studio Suite</h2>
-                <p class="small mb-0" style="color: #cbd5e1;">100% client-side WASM/WebGL/Web Audio procedural processing with deterministic PHP/FFmpeg fallbacks.</p>
-            </div>
-            <span class="sks-status-pill"><i class="bi bi-shield-check"></i> Zero-SaaS &amp; GDPR Art. 9 Protected</span>
-        </div>
-
-        <div class="sks-module-grid">
-            <!-- 1. Text-to-Video Generation -->
-            <div class="sks-module-card">
-                <h3>1. Text-to-Video Generation</h3>
-                <p>Procedural prompt-to-timeline storyboard assembler with kinetic typography and canvas B-roll synthesis.</p>
-                <input type="text" id="sksPromptInput" class="form-control form-control-sm bg-dark text-light border-secondary" value="Grandad Arthur arrived in London in 1962. Sixty years of family heritage." aria-label="Story prompt">
-                <button type="button" class="fvs-btn fvs-btn-gold btn-sm" onclick="window.sksStudio && window.sksStudio.runTextToVideo(document.getElementById('sksPromptInput').value)">
-                    <i class="bi bi-magic"></i> Assemble Storyboard
-                </button>
-                <span class="small" id="sksStatus_text_to_video">Ready</span>
-            </div>
-
-            <!-- 2. Image-to-Video Animation -->
-            <div class="sks-module-card">
-                <h3>2. Image-to-Video Animation</h3>
-                <p>Living Archives 2.5D depth-map parallax shaders and smooth Ken Burns zoom-bursts on family photos.</p>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runImageToVideoParallax(0.04)">
-                    <i class="bi bi-layers-half"></i> Apply 2.5D Parallax
-                </button>
-                <span class="small" id="sksStatus_image_to_video">Ready</span>
-            </div>
-
-            <!-- 3. AI Avatars -->
-            <div class="sks-module-card">
-                <h3>3. AI Narrator Avatars</h3>
-                <p>Procedural 2D/2.5D lip-synced family narrator driven by real-time RMS visemes, blink cycles, and head nods.</p>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.toggleProceduralAvatar(0.45)">
-                    <i class="bi bi-person-bounding-box"></i> Toggle Narrator Avatar
-                </button>
-                <span class="small" id="sksStatus_ai_avatars">Ready</span>
-            </div>
-
-            <!-- 4. Auto Captions -->
-            <div class="sks-module-card">
-                <h3>4. Auto Captions (Karaoke)</h3>
-                <p>Word-level timestamped speech-to-text captions with kinetic karaoke highlighting.</p>
-                <input type="text" id="sksCaptionInput" class="form-control form-control-sm bg-dark text-light border-secondary" value="Celebrating our cherished family memories together." aria-label="Caption script">
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runAutoCaptions(document.getElementById('sksCaptionInput').value)">
-                    <i class="bi bi-badge-cc-fill"></i> Generate Karaoke Captions
-                </button>
-                <span class="small" id="sksStatus_auto_captions">Ready</span>
-            </div>
-
-            <!-- 5. Text-to-Speech Voiceovers -->
-            <div class="sks-module-card">
-                <h3>5. British English Voiceovers</h3>
-                <p>Oliver, Serena, and Elders en-GB synthesis with Web Audio DSP formant and prosody control.</p>
-                <select id="sksVoiceProfile" class="form-select form-select-sm bg-dark text-light border-secondary" aria-label="British voice profile">
-                    <option value="oliver">Oliver (British RP)</option>
-                    <option value="serena">Serena (Home Counties)</option>
-                    <option value="elders">Elders (Warm Heritage)</option>
-                </select>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runBritishVoiceover(document.getElementById('sksCaptionInput').value, document.getElementById('sksVoiceProfile').value)">
-                    <i class="bi bi-volume-up-fill"></i> Synthesise Voiceover
-                </button>
-                <span class="small" id="sksStatus_tts_voiceovers">Ready</span>
-            </div>
-
-            <!-- 6. Voice Cloning & Dubbing (GDPR Art. 9 Gate) -->
-            <div class="sks-module-card">
-                <h3>6. Voice Cloning &amp; Dubbing</h3>
-                <p>Real-time DSP vocal timbre/formant profiler for lineage narration.</p>
-                <label class="sks-consent-box">
-                    <input type="checkbox" id="sksGdprArt9Consent">
-                    <span><strong>GDPR Article 9 Consent:</strong> I confirm explicit biometric voice consent has been granted by the speaker.</span>
-                </label>
-                <button type="button" class="fvs-btn fvs-btn-primary btn-sm" onclick="window.sksStudio && window.sksStudio.runVoiceCloning(document.getElementById('sksGdprArt9Consent').checked)">
-                    <i class="bi bi-mic-fill"></i> Profile &amp; Dub Voice
-                </button>
-                <span class="small" id="sksStatus_voice_cloning">Consent required</span>
-            </div>
-
-            <!-- 7. Auto-Cut & Silence Removal -->
-            <div class="sks-module-card">
-                <h3>7. Auto-Cut &amp; Silence Removal</h3>
-                <p>RMS waveform energy-threshold analyser for sub-second jump-cutting and dead-air trimming.</p>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runSilenceRemoval(0.02)">
-                    <i class="bi bi-scissors"></i> Trim Dead Air
-                </button>
-                <span class="small" id="sksStatus_auto_cut_silence">Ready</span>
-            </div>
-
-            <!-- 8. Background Removal -->
-            <div class="sks-module-card">
-                <h3>8. Background Removal</h3>
-                <p>Real-time YCbCr chroma-keying, portrait edge segmentation, and virtual studio backdrops.</p>
-                <select id="sksBackdropSelect" class="form-select form-select-sm bg-dark text-light border-secondary" aria-label="Virtual studio backdrop">
-                    <option value="heritage_manor">Heritage Manor</option>
-                    <option value="warm_study">Warm Study</option>
-                    <option value="neon_lounge">Neon Lounge</option>
-                </select>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runBackgroundRemoval(document.getElementById('sksBackdropSelect').value)">
-                    <i class="bi bi-person-square"></i> Apply Studio Backdrop
-                </button>
-                <span class="small" id="sksStatus_background_removal">Ready</span>
-            </div>
-
-            <!-- 9. Subject Tracking -->
-            <div class="sks-module-card">
-                <h3>9. Subject Tracking</h3>
-                <p>Lucas-Kanade optical flow feature tracking for smart pan-and-scan, callouts, and blur masks.</p>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runSubjectTracking('callout')">
-                    <i class="bi bi-crosshair"></i> Lock Subject Tracker
-                </button>
-                <span class="small" id="sksStatus_subject_tracking">Ready</span>
-            </div>
-
-            <!-- 10. Video Upscaling -->
-            <div class="sks-module-card">
-                <h3>10. Lanczos-3 4K Upscaling</h3>
-                <p>Separable Lanczos-3 resampling, unsharp-mask edge sharpening, and temporal de-noising.</p>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runLanczosUpscale()">
-                    <i class="bi bi-badge-4k-fill"></i> Restore &amp; Upscale
-                </button>
-                <span class="small" id="sksStatus_video_upscaling">Ready</span>
-            </div>
-
-            <!-- 11. AI Colour Matching & Enhancement -->
-            <div class="sks-module-card">
-                <h3>11. Colour Matching &amp; LUTs</h3>
-                <p>Shot-to-shot RGB/LAB histogram matching with 3D LUTs and skin-tone vector protection.</p>
-                <select id="sksColourPreset" class="form-select form-select-sm bg-dark text-light border-secondary" aria-label="Colour LUT preset">
-                    <option value="heritage_gold">Heritage Gold</option>
-                    <option value="cinema_teal_orange">Cinema Teal &amp; Orange</option>
-                    <option value="vintage_kodak">Vintage Kodak</option>
-                    <option value="crisp_natural">Crisp Natural</option>
-                </select>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runColourMatching(document.getElementById('sksColourPreset').value)">
-                    <i class="bi bi-palette-fill"></i> Optimise Colour Grade
-                </button>
-                <span class="small" id="sksStatus_colour_matching">Ready</span>
-            </div>
-
-            <!-- 12. Audio Noise Reduction -->
-            <div class="sks-module-card">
-                <h3>12. Audio Noise Reduction</h3>
-                <p>Dual-pass spectral subtraction, 50/60Hz hum notch filtering, and vocal isolation.</p>
-                <button type="button" class="fvs-btn fvs-btn-glass btn-sm" onclick="window.sksStudio && window.sksStudio.runAudioNoiseReduction(0.015)">
-                    <i class="bi bi-soundwave"></i> Clean Audio Track
-                </button>
-                <span class="small" id="sksStatus_audio_noise_reduction">Ready</span>
-            </div>
-        </div>
-    </section>
-
     {{-- CapCut-Style Mobile Sticky Bottom Export Bar --}}
     <div class="fvs-mobile-bottom-bar" aria-label="Quick studio actions">
         <button type="button" class="fvs-btn fvs-btn-glass" onclick="document.getElementById('btnTriggerUpload')?.click()">
@@ -1009,7 +821,8 @@ function videoStudioPip() {
             appName: 'FamilyPlatform Living Archives',
             aspectRatio: '9:16',
             howToUseUrl: '/how-to-use',
-            csrfToken: '{{ $_SESSION['token'] ?? '' }}'
+            csrfToken: '{{ $_SESSION['token'] ?? '' }}',
+            exportEndpoint: '/api/family-studio/render-master'
         });
     }
 
@@ -1072,7 +885,9 @@ function videoStudioPip() {
 
     state.ctx = state.canvas.getContext('2d');
     state.spectrumCtx = state.spectrumCanvas.getContext('2d');
-    const studioClient = window.SovereignVideoStudioClient ? new window.SovereignVideoStudioClient() : null;
+    const studioClient = window.SovereignVideoStudioClient
+        ? new window.SovereignVideoStudioClient({ csrfToken: '{{ $_SESSION['token'] ?? '' }}' })
+        : null;
     const bootTimeMs = performance.now();
 
     const TEMPLATE_THEMES = {
@@ -1528,10 +1343,8 @@ function videoStudioPip() {
                 }
             };
 
-            // Upload primary clip to R2 for Publish Reel
-            if (angleIdx === 0 && offset === 0) {
-                uploadFileDirectToR2(file);
-            }
+            // Upload each selected clip to Vault so server FFmpeg compilation & Publish Reel can use it
+            uploadFileDirectToR2(file, angleObj);
         });
 
         // Auto-select matrix layout when multiple clips are loaded
@@ -1562,8 +1375,8 @@ function videoStudioPip() {
         alert('Custom soundtrack loaded: ' + file.name);
     };
 
-    // Direct-to-R2 Zero-Server Upload
-    async function uploadFileDirectToR2(file) {
+    // Direct-to-R2 Zero-Server Upload (with Same-Origin Relay Fallback)
+    async function uploadFileDirectToR2(file, angleObj = null) {
         const progressContainer = document.getElementById('uploadProgressBarContainer');
         const progressBar = document.getElementById('uploadProgressBar');
         const percentLabel = document.getElementById('uploadPercentLabel');
@@ -1620,25 +1433,26 @@ function videoStudioPip() {
                     progressBar.textContent = '100%';
                     percentLabel.textContent = '100%';
                     state.uploadedCloudUrl = ticketData.ticket.public_url || ticketData.ticket.download_url;
+                    if (angleObj) angleObj.serverPath = state.uploadedCloudUrl;
                     document.getElementById('publishCloudUrl').value = state.uploadedCloudUrl;
                 } else {
-                    uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel);
+                    uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel, angleObj);
                 }
             };
 
             xhr.onerror = function() {
                 // Automatic same-origin relay fallback (e.g., when R2 bucket CORS is not yet enabled)
-                uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel);
+                uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel, angleObj);
             };
 
             xhr.send(file);
         } catch (err) {
             console.error('R2 Direct Upload Error:', err);
-            uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel);
+            uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel, angleObj);
         }
     }
 
-    function uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel) {
+    function uploadViaSameOriginRelay(file, progressBar, percentLabel, statusLabel, angleObj = null) {
         statusLabel.textContent = 'Uploading via Sovereign Vault Relay...';
         progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-warning text-dark fw-bold';
         progressBar.style.width = '0%';
@@ -1687,6 +1501,7 @@ function videoStudioPip() {
                     progressBar.textContent = '100%';
                     percentLabel.textContent = '100%';
                     state.uploadedCloudUrl = res.public_url;
+                    if (angleObj) angleObj.serverPath = res.public_url;
                     document.getElementById('publishCloudUrl').value = state.uploadedCloudUrl;
                     return;
                 }
@@ -1711,42 +1526,47 @@ function videoStudioPip() {
         relayXhr.send(formData);
     }
 
-    // Direct Video Export & Download (WebCodecs / MediaRecorder)
+    // Server-First FFmpeg MP4 Master Export & Download
     window.exportLivingReelVideo = async function() {
         const btn = document.getElementById('btnExportDownload');
         const hudStatus = document.getElementById('fvsHudStatusText');
+        const serverClips = state.angles.filter(a => a.serverPath && (a.serverPath.startsWith('/public/uploads/') || a.serverPath.startsWith('/uploads/')));
+        if (serverClips.length === 0) {
+            alert('Please upload at least one video clip first.');
+            return;
+        }
         if (window.ScoreTenantSpinner && btn) {
             window.ScoreTenantSpinner.start(btn);
         }
 
         try {
-            if (studioClient && typeof studioClient.exportCanvasVideo === 'function') {
-                const exportDuration = (state.duration && state.duration > 0)
-                    ? Math.min(state.duration, 15)
-                    : 3.5;
-                if (hudStatus) {
-                    hudStatus.textContent = 'COMPILING VIDEO \u2022 ' + exportDuration.toFixed(1) + 's';
-                }
-                const blob = await studioClient.exportCanvasVideo(state.canvas, {
-                    fps: 30,
-                    durationSeconds: exportDuration,
-                    filename: 'family_heritage_reel_' + Date.now()
-                });
-                if (hudStatus) {
-                    hudStatus.textContent = 'COMPILED (' + Math.round(blob.size / 1024) + ' KB) \u2022 READY';
-                }
-            } else {
-                // Fallback frame capture if MediaRecorder is unavailable
-                const link = document.createElement('a');
-                link.download = 'family_heritage_reel_' + Date.now() + '.png';
-                link.href = state.canvas.toDataURL('image/png');
-                link.click();
+            if (!studioClient || typeof studioClient.renderServerMaster !== 'function') {
+                throw new Error('Studio render client is not loaded.');
+            }
+            if (hudStatus) {
+                hudStatus.textContent = 'STITCHING MP4 MASTER...';
+            }
+            const aspect = document.getElementById('fvsViewportWrap')?.getAttribute('data-aspect') || '9:16';
+            await studioClient.renderServerMaster('/api/family-studio/render-master', {
+                aspect_ratio: aspect === '4:5' ? '9:16' : aspect,
+                target_resolution: '1080p',
+                clips: serverClips.map(a => ({
+                    file_path: a.serverPath,
+                    media_type: 'video',
+                    duration_sec: a.duration || 8.0,
+                    speed: 1.0,
+                    label: a.name || ''
+                }))
+            }, { filename: 'family_heritage_reel_' + Date.now() });
+            if (hudStatus) {
+                hudStatus.textContent = 'MP4 MASTER DOWNLOADED \u2022 READY';
             }
         } catch (e) {
             console.error('Export error:', e);
             if (hudStatus) {
                 hudStatus.textContent = 'EXPORT ERROR \u2022 STANDBY';
             }
+            alert(e?.message || 'Unable to compile MP4 master.');
         } finally {
             if (window.ScoreTenantSpinner && btn) {
                 window.ScoreTenantSpinner.stop(btn);

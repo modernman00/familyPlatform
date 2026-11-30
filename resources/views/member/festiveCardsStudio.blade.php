@@ -146,6 +146,8 @@
 .fs-icon-btn:hover { border-color: #d9c38f; color: var(--fs-ink); text-decoration: none; }
 .fs-icon-btn--wa { background: #128c4a; border-color: #128c4a; color: #fff; }
 .fs-icon-btn--wa:hover { background: #0f7a40; color: #fff; }
+.fs-icon-btn--edit { background: rgba(201,162,75,.15); border-color: rgba(201,162,75,.45); color: var(--fs-ink); }
+.fs-icon-btn--edit:hover { background: rgba(201,162,75,.28); border-color: var(--fs-gold); color: var(--fs-ink); }
 .fs-empty { padding: 40px 20px; text-align: center; border-radius: 24px; border: 1.5px dashed var(--fs-line); color: var(--fs-muted); }
 .fs-empty b { display: block; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; color: var(--fs-ink); font-weight: 500; margin-bottom: 4px; }
 
@@ -196,9 +198,9 @@
     .fs-pill-btn { min-height: 44px; padding: 6px 12px; font-size: .78rem; }
     .fs-grid { gap: 10px; }
     .fs-preview-col {
-        position: sticky;
-        top: 56px;
-        z-index: 35;
+        position: relative;
+        top: 0;
+        z-index: 20;
     }
     .fs-stage {
         padding: 10px 12px 10px;
@@ -295,9 +297,9 @@
         position: fixed;
         left: 0;
         right: 0;
-        bottom: 0;
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
         z-index: 1040;
-        padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+        padding: 8px 12px;
         background: rgba(18, 16, 20, 0.96);
         border-top: 1px solid rgba(243, 220, 154, 0.28);
         backdrop-filter: blur(12px);
@@ -366,11 +368,11 @@
         {{-- ─────────── Studio form ─────────── --}}
         <div>
             <div class="fs-capcut-dock" role="tablist" aria-label="Card studio steps">
-                <button type="button" class="fs-capcut-tab" :class="{ 'is-active': mobileStep === 'occasion' }" @click="mobileStep = 'occasion'">🎉 Occasion</button>
-                <button type="button" class="fs-capcut-tab" :class="{ 'is-active': mobileStep === 'style' }" @click="mobileStep = 'style'">✨ Style</button>
-                <button type="button" class="fs-capcut-tab" :class="{ 'is-active': mobileStep === 'palette' }" @click="mobileStep = 'palette'">🎨 Colour</button>
-                <button type="button" class="fs-capcut-tab" :class="{ 'is-active': mobileStep === 'photo' }" @click="mobileStep = 'photo'">🖼️ Photo</button>
-                <button type="button" class="fs-capcut-tab" :class="{ 'is-active': mobileStep === 'words' }" @click="mobileStep = 'words'">✍️ Words</button>
+                <button type="button" class="fs-capcut-tab" data-step="occasion" :class="{ 'is-active': mobileStep === 'occasion' }" @click="mobileStep = 'occasion'">🎉 Occasion</button>
+                <button type="button" class="fs-capcut-tab" data-step="style" :class="{ 'is-active': mobileStep === 'style' }" @click="mobileStep = 'style'">✨ Style</button>
+                <button type="button" class="fs-capcut-tab" data-step="palette" :class="{ 'is-active': mobileStep === 'palette' }" @click="mobileStep = 'palette'">🎨 Colour</button>
+                <button type="button" class="fs-capcut-tab" data-step="photo" :class="{ 'is-active': mobileStep === 'photo' }" @click="mobileStep = 'photo'">🖼️ Photo</button>
+                <button type="button" class="fs-capcut-tab" data-step="words" :class="{ 'is-active': mobileStep === 'words' }" @click="mobileStep = 'words'">✍️ Words</button>
             </div>
             <form id="fsStudioForm" class="fs-panel" @submit.prevent="submit()" novalidate>
                 @csrf
@@ -379,14 +381,21 @@
                 <section class="fs-step" x-show="mobileStep === 'occasion'" aria-labelledby="fsStepOccasion">
                     <div class="fs-step__head"><span class="fs-step__num">I</span><h2 class="fs-step__title" id="fsStepOccasion">What are we celebrating?</h2></div>
                     <div class="fs-occasions" role="group" aria-label="Occasion">
+                        {{-- Prominent Life Events first on mobile so Birthday, Wedding, etc. are instantly reachable --}}
+                        @if(isset($occasions['birthday']))
+                            <button type="button" class="fs-occ" data-occasion="birthday" :aria-pressed="occasionKey === 'birthday'" @click="selectOccasion('birthday')">
+                                <span class="fs-occ__emoji" aria-hidden="true">{{ $occasions['birthday']['emoji'] }}</span>
+                                <span class="fs-occ__name">{{ $occasions['birthday']['short'] }}</span>
+                            </button>
+                        @endif
                         @foreach($occasions as $key => $occ)
-                            @continue($key === 'custom')
-                            <button type="button" class="fs-occ" :aria-pressed="occasionKey === '{{ $key }}'" @click="selectOccasion('{{ $key }}')">
+                            @continue($key === 'custom' || $key === 'birthday')
+                            <button type="button" class="fs-occ" data-occasion="{{ $key }}" :aria-pressed="occasionKey === '{{ $key }}'" @click="selectOccasion('{{ $key }}')">
                                 <span class="fs-occ__emoji" aria-hidden="true">{{ $occ['emoji'] }}</span>
                                 <span class="fs-occ__name">{{ $occ['short'] }}</span>
                             </button>
                         @endforeach
-                        <button type="button" class="fs-occ fs-occ--custom" :aria-pressed="occasionKey === 'custom'" @click="selectOccasion('custom')">
+                        <button type="button" class="fs-occ fs-occ--custom" data-occasion="custom" :aria-pressed="occasionKey === 'custom'" @click="selectOccasion('custom')">
                             <span class="fs-occ__emoji" aria-hidden="true">✍️</span>
                             <span class="fs-occ__name">Create your own celebration
                                 <small>Anything that matters to you — a remembrance, a retirement, a citizenship, a first home…</small>
@@ -551,8 +560,22 @@
                             'whatsapp' => $c['whatsapp_text'],
                             'posted' => !empty($c['feed_post_id']),
                         ];
+                        $editData = [
+                            'occasion' => $c['occasion'] ?? 'christmas',
+                            'custom_occasion' => $c['custom_occasion'] ?? '',
+                            'mood' => $c['mood'] ?? 'joyful',
+                            'template_style' => $c['template_style'] ?? 'classic',
+                            'theme' => $c['theme'] ?? 'royal_crimson',
+                            'headline' => $c['headline'] ?? '',
+                            'recipient_name' => $c['recipient_name'] ?? '',
+                            'verse' => $c['verse'] ?? '',
+                            'sign_off' => $c['sign_off'] ?? '',
+                            'sender_name' => $c['sender_name'] ?? '',
+                            'hero_type' => $c['hero_mode'] ?? 'art',
+                            'hero_url' => $c['hero_url'] ?? '',
+                        ];
                     @endphp
-                    <article class="fs-item" data-card='@json($sheetData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)'>
+                    <article class="fs-item" data-card='@json($sheetData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)' data-edit='@json($editData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)'>
                         <button type="button" class="fs-item__stage" @click="openSheet(JSON.parse($el.closest('[data-card]').dataset.card))" aria-label="Share {{ $c['occasion_label'] }} card">
                             @include('festive.card', ['card' => $c, 'thumb' => true, 'live' => false, 'tilt' => false, 'animateIn' => false, 'styleExpr' => 'c.style'])
                         </button>
@@ -564,6 +587,9 @@
                                 @if(!empty($c['created_at']))<span>{{ date('j M Y', strtotime((string)$c['created_at'])) }}</span>@endif
                             </div>
                             <div class="fs-item__actions">
+                                <button type="button" class="fs-icon-btn fs-icon-btn--edit" @click="editCard(JSON.parse($el.closest('[data-edit]').dataset.edit))" aria-label="Edit and customise card" title="Edit and customise this card in the studio">
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i><span>Edit</span>
+                                </button>
                                 <button type="button" class="fs-icon-btn fs-icon-btn--wa" @click="openSheet(JSON.parse($el.closest('[data-card]').dataset.card))" aria-label="Share on WhatsApp">
                                     <i class="bi bi-whatsapp" aria-hidden="true"></i><span>Share</span>
                                 </button>
@@ -685,6 +711,10 @@ function festiveStudioWizard() {
                 this.headline = qHeadline.trim().slice(0, 90);
                 this.headlineTouched = true;
             }
+            const qStep = params.get('step');
+            if (qStep && ['occasion', 'style', 'palette', 'photo', 'words'].includes(qStep)) {
+                this.mobileStep = qStep;
+            }
             if (window.FPCards) window.FPCards.initTilt(this.$el);
             if (typeof this.initPip === 'function') this.initPip();
         },
@@ -779,11 +809,15 @@ function festiveStudioWizard() {
             this.error = '';
             if (this.occasionKey === 'custom' && !this.customOccasion.trim()) {
                 this.error = 'Please name your celebration, e.g. “Dad’s 25th Remembrance”.';
-                this.$refs.customInput && this.$refs.customInput.focus();
+                this.mobileStep = 'occasion';
+                this.$nextTick(() => this.$refs.customInput && this.$refs.customInput.focus());
                 return;
             }
             if (!this.headline.trim() || !this.verse.trim() || !this.senderName.trim()) {
                 this.error = 'Please add a headline, a message and who it’s from.';
+                this.mobileStep = 'words';
+                const el = !this.headline.trim() ? document.getElementById('fsHeadline') : (!this.verse.trim() ? document.getElementById('fsVerse') : document.getElementById('fsSender'));
+                this.$nextTick(() => el && el.focus());
                 return;
             }
             this.busy = true;
@@ -820,6 +854,57 @@ function festiveStudioWizard() {
                 this.error = 'Network error — please check your connection and try again.';
             } finally {
                 this.busy = false;
+            }
+        },
+
+        editCard(card) {
+            if (!card) return;
+            if (card.occasion && Object.prototype.hasOwnProperty.call(this.occasions, card.occasion)) {
+                this.occasionKey = card.occasion;
+            } else if (card.custom_occasion) {
+                this.occasionKey = 'custom';
+                this.customOccasion = card.custom_occasion;
+            }
+            if (card.mood && Object.prototype.hasOwnProperty.call(this.moods, card.mood)) {
+                this.mood = card.mood;
+            }
+            if (card.template_style && Object.prototype.hasOwnProperty.call(this.templateStyles, card.template_style)) {
+                this.templateStyle = card.template_style;
+            }
+            if (card.theme && Object.prototype.hasOwnProperty.call(this.themes, card.theme)) {
+                this.themeKey = card.theme;
+            }
+            if (typeof card.headline === 'string') {
+                this.headline = card.headline;
+                this.headlineTouched = true;
+            }
+            if (typeof card.recipient_name === 'string') {
+                this.recipientName = card.recipient_name;
+            }
+            if (typeof card.verse === 'string') {
+                this.verse = card.verse;
+            }
+            if (typeof card.sign_off === 'string') {
+                this.signOff = card.sign_off;
+            }
+            if (typeof card.sender_name === 'string') {
+                this.senderName = card.sender_name;
+            }
+            if (card.hero_type && ['photo', 'avatar', 'crest', 'art'].includes(card.hero_type)) {
+                this.heroMode = card.hero_type === 'avatar' ? 'art' : card.hero_type;
+            }
+            if (card.hero_url) {
+                this.photoUrl = card.hero_url;
+                this.heroMode = 'photo';
+            }
+            this.mobileStep = 'words';
+            this.error = '';
+            const studioForm = document.getElementById('fsStudioForm');
+            if (studioForm) {
+                studioForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            if (window.FPCards && typeof window.FPCards.toast === 'function') {
+                window.FPCards.toast('Card loaded into the studio — make your changes');
             }
         },
 

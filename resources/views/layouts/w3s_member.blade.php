@@ -147,6 +147,7 @@ function myFunction(id) {
       
   @include('component.submitSpinner')
   @include('partials.push-notification-banner')
+  @include('partials.pwa-install')
   @include('partials.pwa-register')
 </body>
 </html> 

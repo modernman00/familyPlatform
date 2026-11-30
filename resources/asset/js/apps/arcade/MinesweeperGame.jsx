@@ -23,6 +23,8 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
     const startTimeRef = useRef(Date.now());
     const completedRef = useRef(false);
     const replayRef = useRef([]);
+    const longPressTimerRef = useRef(null);
+    const longPressFiredRef = useRef(false);
 
     useEffect(() => {
         setRevealed(Array.from({ length: rows }, () => Array(cols).fill(false)));
@@ -162,11 +164,32 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
     };
 
     const handleCellClick = (r, c) => {
+        if (longPressFiredRef.current) {
+            longPressFiredRef.current = false;
+            return;
+        }
         if (completedRef.current || gameOver || submitting) return;
         if (flagMode) {
             toggleFlag(r, c);
         } else {
             revealCellAndCascade(r, c);
+        }
+    };
+
+    const handleCellTouchStart = (r, c) => {
+        if (completedRef.current || gameOver || submitting || revealed[r][c]) return;
+        longPressFiredRef.current = false;
+        if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = window.setTimeout(() => {
+            longPressFiredRef.current = true;
+            toggleFlag(r, c);
+        }, 360);
+    };
+
+    const cancelLongPress = () => {
+        if (longPressTimerRef.current) {
+            window.clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
         }
     };
 
@@ -202,7 +225,32 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
                 </div>
             </div>
 
-            <p className={styles.gameInstruction} aria-live="polite">{statusNote}</p>
+            <p className={styles.gameInstruction} aria-live="polite">
+                {statusNote} <span className="d-inline-block opacity-75">(Tip: Tap &amp; hold any square on mobile to place a 🚩 flag)</span>
+            </p>
+
+            <div className={styles.gameControls} style={{ marginBottom: '10px', marginTop: 0 }}>
+                <button
+                    type="button"
+                    className={`${styles.ctrlBtn} ${!flagMode ? styles.ctrlBtnPrimary : ''}`}
+                    onClick={() => setFlagMode(false)}
+                    aria-pressed={!flagMode}
+                    title="Reveal safe squares"
+                >
+                    <i className="bi bi-crosshair" aria-hidden="true" />
+                    <span>Reveal ⛏️</span>
+                </button>
+                <button
+                    type="button"
+                    className={`${styles.ctrlBtn} ${flagMode ? styles.ctrlBtnPrimary : ''}`}
+                    onClick={() => setFlagMode(true)}
+                    aria-pressed={flagMode}
+                    title="Flag suspected mines"
+                >
+                    <i className="bi bi-flag-fill" aria-hidden="true" />
+                    <span>Flag 🚩</span>
+                </button>
+            </div>
 
             <div
                 className={styles.minesweeperBoard}
@@ -223,6 +271,10 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
                                     type="button"
                                     className={`${styles.mineCell} ${isRev ? (isMine ? styles.mineCellExploded : styles.mineCellRevealed) : ''} ${isFlag ? styles.mineCellFlagged : ''}`}
                                     onClick={() => handleCellClick(r, c)}
+                                    onTouchStart={() => handleCellTouchStart(r, c)}
+                                    onTouchEnd={cancelLongPress}
+                                    onTouchMove={cancelLongPress}
+                                    onTouchCancel={cancelLongPress}
                                     onContextMenu={(e) => handleCellContextMenu(e, r, c)}
                                     disabled={completedRef.current || submitting}
                                     aria-label={`Row ${r + 1}, Col ${c + 1}: ${isRev ? (isMine ? 'Mine' : val) : isFlag ? 'Flagged' : 'Unopened'}`}

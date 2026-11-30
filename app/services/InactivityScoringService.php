@@ -27,6 +27,7 @@ final class InactivityScoringService
     public const EVENT_TIER2_DELEGATE = 'inactivity_tier2_delegate_copilot';
     public const EVENT_TIER3_BANTER   = 'inactivity_tier3_sunday_banter';
     public const EVENT_TIER4_DEEP     = 'inactivity_tier4_deep_dormant_magic';
+    public const EVENT_WE_MISS_YOU    = 'inactivity_we_miss_you';
 
     /**
      * Compute comprehensive Engagement Depth Score (EDS) and inactivity metadata for a member.
@@ -44,9 +45,9 @@ final class InactivityScoringService
      *     tier: string
      * }
      */
-    public static function calculateScore(string $userId): array
+    public static function calculateScore(string $userId, ?PDO $dbOverride = null): array
     {
-        $db = Db::connect2();
+        $db = $dbOverride ?? Db::connect2();
 
         // 1. Account created_at and status
         $accStmt = $db->prepare('SELECT id, created_at, status, deleted_at FROM account WHERE id = ? LIMIT 1');
@@ -71,39 +72,72 @@ final class InactivityScoringService
         $regTime = strtotime((string)($acc['created_at'] ?? 'now')) ?: time();
         $daysSinceReg = max(0, (int)floor((time() - $regTime) / 86400));
 
-        // 2. Family Nodes Count
-        $nStmt = $db->prepare('SELECT COUNT(*) FROM family_nodes WHERE user_id = ?');
+        // 2. Family Nodes Count & Latest Node Timestamp
+        $nStmt = $db->prepare('SELECT COUNT(*), MAX(created_at) FROM family_nodes WHERE user_id = ?');
         $nStmt->execute([$userId]);
-        $nodeCount = (int)$nStmt->fetchColumn();
+        /** @var array{0: int|string, 1: string|null} $nodeRow */
+        $nodeRow = $nStmt->fetch(PDO::FETCH_NUM);
+        $nodeCount = (int)$nodeRow[0];
+        $lastNodeStr = $nodeRow[1] ?? null;
 
-        // 3. Posts Count
-        $pStmt = $db->prepare('SELECT COUNT(*) FROM post WHERE id = ? AND date_deleted IS NULL');
+        // 3. Posts Count & Latest Post Timestamp
+        $pStmt = $db->prepare('SELECT COUNT(*), MAX(date_created) FROM post WHERE id = ? AND date_deleted IS NULL');
         $pStmt->execute([$userId]);
-        $postCount = (int)$pStmt->fetchColumn();
+        /** @var array{0: int|string, 1: string|null} $postRow */
+        $postRow = $pStmt->fetch(PDO::FETCH_NUM);
+        $postCount = (int)$postRow[0];
+        $lastPostStr = $postRow[1] ?? null;
 
         // 4. Reactions Count
         $rStmt = $db->prepare('SELECT COUNT(*) FROM post_reactions WHERE user_id = ?');
         $rStmt->execute([$userId]);
         $reactionCount = (int)$rStmt->fetchColumn();
 
-        // 5. Recent Logins (Last 30 Days) and Last Activity Timestamp
-        $lStmt = $db->prepare('
-            SELECT COUNT(*), MAX(created_at) 
-            FROM audit_logs 
-            WHERE user_id = ? 
-              AND action IN (?, ?) 
-              AND created_at >= ?
-        ');
+        // 5. Recent Logins (Last 30 Days) and Last Login Timestamp from both audit_logs (status/action) and login_events
         $thirtyDaysAgo = date('Y-m-d H:i:s', strtotime('-30 days'));
-        $lStmt->execute([$userId, 'success', 'magic_login_success', $thirtyDaysAgo]);
-        /** @var array{0: int|string, 1: string|null} $logins */
+        $lStmt = $db->prepare('
+            SELECT
+                SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS logins_30d,
+                MAX(created_at) AS last_login_at
+            FROM audit_logs
+            WHERE user_id = ?
+              AND (status IN (?, ?) OR action IN (?, ?))
+        ');
+        $lStmt->execute([$thirtyDaysAgo, $userId, 'success', 'magic_login_success', 'success', 'magic_login_success']);
+        /** @var array{0: int|string|null, 1: string|null} $logins */
         $logins = $lStmt->fetch(PDO::FETCH_NUM);
-        $loginCount30d = (int)($logins[0] ?? 0);
-        $lastLoginStr = $logins[1] ?? null;
+        $auditLogins30d = (int)($logins[0] ?? 0);
+        $lastAuditLoginStr = $logins[1] ?? null;
+
+        $leLogins30d = 0;
+        $lastLoginEventStr = null;
+        try {
+            $leStmt = $db->prepare('
+                SELECT
+                    SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS logins_30d,
+                    MAX(created_at) AS last_login_at
+                FROM login_events
+                WHERE user_id = ?
+            ');
+            $leStmt->execute([$thirtyDaysAgo, $userId]);
+            /** @var array{0: int|string|null, 1: string|null} $leRow */
+            $leRow = $leStmt->fetch(PDO::FETCH_NUM);
+            $leLogins30d = (int)($leRow[0] ?? 0);
+            $lastLoginEventStr = $leRow[1] ?? null;
+        } catch (\Throwable $e) {
+            // login_events table may not exist in isolated test fixtures
+        }
+
+        $loginCount30d = max($auditLogins30d, $leLogins30d);
 
         $lastActivityTime = $regTime;
-        if ($lastLoginStr !== null) {
-            $lastActivityTime = max($lastActivityTime, (int)strtotime($lastLoginStr));
+        foreach ([$lastAuditLoginStr, $lastLoginEventStr, $lastPostStr, $lastNodeStr] as $tsStr) {
+            if ($tsStr !== null && $tsStr !== '') {
+                $parsed = strtotime($tsStr);
+                if ($parsed !== false) {
+                    $lastActivityTime = max($lastActivityTime, $parsed);
+                }
+            }
         }
 
         $daysSinceActivity = max(0, (int)floor((time() - $lastActivityTime) / 86400));
@@ -261,6 +295,137 @@ final class InactivityScoringService
                 $row['score_data'] = $scoreData;
                 $candidates[] = $row;
             } elseif ($eventType === self::EVENT_TIER4_DEEP && $scoreData['days_since_last_activity'] >= 30) {
+                $row['score_data'] = $scoreData;
+                $candidates[] = $row;
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Fetch members who have not signed in or used the app for at least $inactiveDays
+     * and have not received a "We miss you" email within $cooldownDays.
+     *
+     * @param int $inactiveDays Minimum days since last sign-in/activity (default 14)
+     * @param int $cooldownDays Minimum days between "We miss you" emails (default 30)
+     * @param ?string $forceUserId Optional override for targeted execution or testing
+     * @param int $limit Max records to process per batch
+     * @param ?PDO $dbOverride Optional PDO connection for isolated tests
+     * @return array<int, array<string, mixed>>
+     */
+    public static function fetchWeMissYouCandidates(
+        int $inactiveDays = 14,
+        int $cooldownDays = 30,
+        ?string $forceUserId = null,
+        int $limit = 100,
+        ?PDO $dbOverride = null
+    ): array {
+        $db = $dbOverride ?? Db::connect2();
+        $inactiveDays = max(1, $inactiveDays);
+        $cooldownDays = max(1, $cooldownDays);
+        $safeLimit = max(1, $limit);
+
+        $hasUnsubscribedCol = false;
+        try {
+            $driver = (string)$db->getAttribute(PDO::ATTR_DRIVER_NAME);
+            if ($driver === 'sqlite') {
+                $colCheck = $db->query('PRAGMA table_info(account)');
+                if ($colCheck instanceof \PDOStatement) {
+                    foreach ($colCheck->fetchAll(PDO::FETCH_ASSOC) as $colInfo) {
+                        if (($colInfo['name'] ?? '') === 'email_unsubscribed') {
+                            $hasUnsubscribedCol = true;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                $colCheck = $db->query("SHOW COLUMNS FROM account LIKE 'email_unsubscribed'");
+                $hasUnsubscribedCol = $colCheck instanceof \PDOStatement && (bool)$colCheck->fetch(PDO::FETCH_ASSOC);
+            }
+        } catch (\Throwable $e) {
+            $hasUnsubscribedCol = false;
+        }
+
+        $unsubFilter = $hasUnsubscribedCol ? 'AND COALESCE(a.email_unsubscribed, 0) = 0' : '';
+        $cooldownCutoff = date('Y-m-d H:i:s', strtotime('-' . $cooldownDays . ' days') ?: time());
+
+        if ($forceUserId !== null && $forceUserId !== '') {
+            $sql = sprintf(
+                "SELECT a.id, COALESCE(c.email, a.email) AS email, p.firstName, p.lastName, p.famCode, a.created_at,
+                        EXISTS (
+                            SELECT 1 FROM user_lifecycle_events pwa
+                            WHERE pwa.user_id = a.id AND pwa.event_type = ?
+                        ) AS app_installed
+                 FROM account a
+                 JOIN personal p ON a.id = p.id
+                 LEFT JOIN contact c ON a.id = c.id
+                 WHERE a.deleted_at IS NULL
+                   AND a.status IN ('active', 'approved', 'verified')
+                   AND a.id = ?
+                   %s
+                   AND COALESCE(c.email_notifications, 'on') != 'off'
+                   AND NOT EXISTS (
+                       SELECT 1 FROM user_lifecycle_events e
+                       WHERE e.user_id = a.id AND e.event_type = ? AND e.dispatched_at >= ?
+                   )
+                 LIMIT 1",
+                $unsubFilter
+            );
+            $stmt = $db->prepare($sql);
+            $stmt->execute(['pwa_app_installed', $forceUserId, self::EVENT_WE_MISS_YOU, $cooldownCutoff]);
+            /** @var array<int, array<string, mixed>> $rows */
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as &$row) {
+                $row['score_data'] = self::calculateScore((string)$row['id'], $db);
+            }
+            return $rows;
+        }
+
+        $regCutoff = date('Y-m-d H:i:s', strtotime('-' . $inactiveDays . ' days') ?: time());
+        $sql = sprintf(
+            "SELECT a.id, COALESCE(c.email, a.email) AS email, p.firstName, p.lastName, p.famCode, a.created_at,
+                    EXISTS (
+                        SELECT 1 FROM user_lifecycle_events pwa
+                        WHERE pwa.user_id = a.id AND pwa.event_type = ?
+                    ) AS app_installed
+             FROM account a
+             JOIN personal p ON a.id = p.id
+             LEFT JOIN contact c ON a.id = c.id
+             WHERE a.deleted_at IS NULL
+               AND a.status IN ('active', 'approved', 'verified')
+               AND a.type NOT IN (?, ?)
+               AND a.created_at <= ?
+               %s
+               AND COALESCE(c.email_notifications, 'on') != 'off'
+               AND NOT EXISTS (
+                   SELECT 1 FROM user_lifecycle_events e
+                   WHERE e.user_id = a.id AND e.event_type = ? AND e.dispatched_at >= ?
+               )
+             ORDER BY a.created_at DESC
+             LIMIT %d",
+            $unsubFilter,
+            $safeLimit
+        );
+
+        $stmt = $db->prepare($sql);
+        $stmt->execute([
+            'pwa_app_installed',
+            'admin',
+            'super_admin',
+            $regCutoff,
+            self::EVENT_WE_MISS_YOU,
+            $cooldownCutoff,
+        ]);
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $candidates = [];
+        foreach ($rows as $row) {
+            $uid = (string)$row['id'];
+            $scoreData = self::calculateScore($uid, $db);
+            if ($scoreData['days_since_last_activity'] >= $inactiveDays) {
                 $row['score_data'] = $scoreData;
                 $candidates[] = $row;
             }

@@ -182,4 +182,70 @@ final class MemoryMilestoneController
             echo 'Unable to launch celebration workspace right now. Please try again.';
         }
     }
+
+    /**
+     * GET /member/milestones/celebration-card
+     * Renders the Birthday / Event Day Remotion Celebratory Card alongside the
+     * signed PartyPlatform card (when available).
+     */
+    public function celebrationCard(): void
+    {
+        $userId = trim((string)($_SESSION['id'] ?? ''));
+        if ($userId === '') {
+            header('Location: /login');
+            return;
+        }
+
+        $type = strtolower(trim((string)($_GET['type'] ?? 'birthday')));
+        $entityId = trim((string)($_GET['entity_id'] ?? ''));
+        $title = trim((string)($_GET['title'] ?? 'Family Celebration'));
+        $date = trim((string)($_GET['date'] ?? date('Y-m-d')));
+
+        $db = \Src\Db::connect2();
+        $fcData = \App\model\AllMembersData::getFamCode($userId);
+        $rawCodes = $fcData['famCode'] ?? [];
+        if (!is_array($rawCodes)) {
+            $rawCodes = $rawCodes !== '' ? [$rawCodes] : [];
+        }
+        $primaryFamCode = strtoupper(trim(ltrim((string)($rawCodes[0] ?? ''), '#')));
+
+        $signedCardUrl = '';
+        $partyEventId = '';
+        if ($entityId !== '' && $primaryFamCode !== '') {
+            try {
+                $year = (int)date('Y', strtotime($date) ?: time());
+                $msKey = \App\services\MilestoneSurpriseBridgeService::buildMilestoneKey($primaryFamCode, $type, $entityId, $year);
+                $links = (new \App\services\MilestoneSurpriseBridgeService($db))->findLinksForKeys([$msKey]);
+                if (!empty($links[$msKey])) {
+                    $signedCardUrl = (string)($links[$msKey]['card_guest_url'] ?? '');
+                    $partyEventId = (string)($links[$msKey]['party_event_id'] ?? '');
+                }
+            } catch (\Throwable $e) {
+                error_log('[MemoryMilestoneController::celebrationCard] ' . $e->getMessage());
+            }
+        }
+
+        $avatarUrl = '/resources/images/profile/avatarM.png';
+        if ($entityId !== '') {
+            try {
+                $stmtImg = $db->prepare('SELECT img FROM profilePics WHERE id = ? ORDER BY no DESC LIMIT 1');
+                $stmtImg->execute([$entityId]);
+                $img = $stmtImg->fetchColumn();
+                if (is_string($img) && trim($img) !== '') {
+                    $avatarUrl = '/resources/images/profile/' . trim($img);
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        \App\controller\BaseController::viewWithCsp('member/celebrationCard', [
+            'celebrationTitle' => $title !== '' ? $title : 'Family Celebration',
+            'celebrationType' => $type,
+            'celebrationDate' => $date,
+            'avatarUrl' => $avatarUrl,
+            'signedCardUrl' => $signedCardUrl,
+            'partyEventId' => $partyEventId,
+            'familyCode' => $primaryFamCode,
+        ]);
+    }
 }

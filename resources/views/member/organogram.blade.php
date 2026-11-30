@@ -606,7 +606,7 @@
                                 <i class="bi bi-compass-fill text-warning"></i> Trace Lineage
                             </button>
                             <button type="button" class="btn-action" onclick="centerCardNode()" style="flex-shrink: 0;" title="Center on Node">
-                                <i class="bi bi-crosshair2"></i> Center
+                                <i class="bi bi-bullseye"></i> Center
                             </button>
                         </div>
                         <div id="cardRemoveActionWrapper" style="margin-top: 8px; display: none;">
@@ -670,7 +670,7 @@
                             <span class="text-warning" id="timeSliderEra">Present Era</span>
                         </div>
                         <input type="range" class="form-range custom-gold-range" id="dynastyTimeSlider" min="-3" max="2" step="1" value="2" oninput="onTimeSliderChange(this.value)" style="cursor: pointer; height: 6px;">
-                        <div class="d-flex justify-content-between text-white-50 time-slider-ticks" style="font-size: 0.65rem; margin-top: -3px;">
+                        <div class="d-flex justify-content-between time-slider-ticks" style="font-size: 0.65rem; margin-top: -3px; color: rgba(248, 250, 252, 0.8);">
                             <span>Great-Grands</span>
                             <span>Parents</span>
                             <span>You</span>
@@ -686,7 +686,7 @@
                 <div class="controls-dock" x-data="{ moreOpen: false }" @click.outside="moreOpen = false">
                     <div class="dock-secondary-group" :class="{ 'is-open': moreOpen }">
                         <button type="button" class="dock-btn" onclick="centerOnMe()" title="Centre on me" aria-label="Centre on me">
-                            <i class="bi bi-crosshair2"></i>
+                            <i class="bi bi-bullseye"></i>
                         </button>
                         <button type="button" class="dock-btn" onclick="toggleFullscreenTree()" id="btnTreeFullscreen" title="Fullscreen Canvas" aria-label="Fullscreen Canvas">
                             <i class="bi bi-arrows-fullscreen"></i>

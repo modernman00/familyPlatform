@@ -865,7 +865,11 @@ body.dark-mode .profile-image-container {
 body.dark-mode .member-search-input {
     background: #1e1e1e;
     color: #e4e6eb;
-    border-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+body.dark-mode .member-search-input::placeholder {
+    color: #cbd5e1 !important;
+    opacity: 0.85;
 }
 
 body.dark-mode .search-dropdown {
@@ -884,8 +888,20 @@ body.dark-mode .instructions {
 }
 
 body.dark-mode .instructions-toggle {
-    background: #1e1e1e;
-    border-color: rgba(255, 255, 255, 0.1);
+    background: #1e293b;
+    color: #f8fafc !important;
+    border-color: rgba(255, 255, 255, 0.22);
+}
+
+.btn-gold {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+    color: #0f172a !important;
+    border: none !important;
+}
+.btn-gold:hover,
+.btn-gold:focus-visible {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%) !important;
+    color: #0f172a !important;
 }
 
 body.dark-mode .modal-content {

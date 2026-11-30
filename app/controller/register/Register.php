@@ -245,16 +245,19 @@ final class Register extends Db
         }
     }
 
-    // public function nextStep(): void
-    // {
-    //     try {
-    //         $_SESSION['register'] = false;
-    //         view('registration/nextStep');
-    //     } catch (\Throwable $e) {
-
-    //         showError($e);
-    //     }
-    // }
+    public function nextStep(): void
+    {
+        try {
+            $_SESSION['register'] = false;
+            if (empty($_SESSION['id']) || empty($_SESSION['firstName'])) {
+                redirect('/login');
+                return;
+            }
+            view('registration/nextStep');
+        } catch (\Throwable $e) {
+            showError($e);
+        }
+    }
 
     /**
      * 
@@ -495,38 +498,79 @@ final class Register extends Db
                             $inviterContact
                         );
 
-                        // Fallback to family founder / manager if specific inviter is not matched
-                        if (!$inviter) {
+                        // Resolve the family code creator from family_codes.created_by first,
+                        // falling back to the earliest registered member (a.created_at ASC, NOT string p.id ASC).
+                        $creatorRow = null;
+                        $stmtCreator = $dbConnection->prepare(
+                            "SELECT a.id, p.firstName, p.lastName, COALESCE(NULLIF(TRIM(a.email), ''), c.email) AS email
+                             FROM family_codes fc
+                             JOIN account a ON a.id = fc.created_by
+                             LEFT JOIN personal p ON p.id = a.id
+                             LEFT JOIN contact c ON c.id = a.id
+                             WHERE UPPER(TRIM(REPLACE(fc.code, '#', ''))) = UPPER(TRIM(REPLACE(?, '#', '')))
+                               AND fc.created_by IS NOT NULL
+                               AND a.deleted_at IS NULL
+                             LIMIT 1"
+                        );
+                        $stmtCreator->execute([(string)$cleanData['famCode']]);
+                        $foundCreator = $stmtCreator->fetch(\PDO::FETCH_ASSOC);
+                        if (is_array($foundCreator) && !empty($foundCreator['id'])) {
+                            $creatorRow = $foundCreator;
+                        }
+
+                        if (!$creatorRow) {
                             $stmtManager = $dbConnection->prepare(
-                                "SELECT a.id, p.firstName, p.lastName, c.email
+                                "SELECT a.id, p.firstName, p.lastName, COALESCE(NULLIF(TRIM(a.email), ''), c.email) AS email
                                  FROM personal p
                                  JOIN account a ON a.id = p.id
                                  LEFT JOIN contact c ON c.id = p.id
-                                 WHERE p.famCode = ? AND a.deleted_at IS NULL
-                                 ORDER BY p.id ASC LIMIT 1"
+                                 WHERE UPPER(TRIM(REPLACE(p.famCode, '#', ''))) = UPPER(TRIM(REPLACE(?, '#', '')))
+                                   AND a.deleted_at IS NULL
+                                 ORDER BY a.created_at ASC, a.no ASC LIMIT 1"
                             );
                             $stmtManager->execute([(string)$cleanData['famCode']]);
                             $foundManager = $stmtManager->fetch(\PDO::FETCH_ASSOC);
                             if (is_array($foundManager) && !empty($foundManager['id'])) {
-                                $inviter = $foundManager;
+                                $creatorRow = $foundManager;
                             }
                         }
 
-                        if ($inviter) {
-                            $newUserInfo = [
-                                'id' => (string)$cleanData['id'],
-                                'firstName' => (string)($cleanData['firstName'] ?? ''),
-                                'lastName'  => (string)($cleanData['lastName'] ?? ''),
-                                'email'     => (string)($cleanData['email'] ?? '')
-                            ];
+                        if (!$inviter && $creatorRow) {
+                            $inviter = $creatorRow;
+                        }
 
+                        $newUserInfo = [
+                            'id' => (string)$cleanData['id'],
+                            'firstName' => (string)($cleanData['firstName'] ?? ''),
+                            'lastName'  => (string)($cleanData['lastName'] ?? ''),
+                            'email'     => (string)($cleanData['email'] ?? '')
+                        ];
+
+                        $notifiedApproverIds = [];
+                        if ($inviter && !empty($inviter['id'])) {
+                            $inviterId = (string)$inviter['id'];
+                            $notifiedApproverIds[$inviterId] = true;
                             $notificationService->sendFamilyApprovalNotification(
-                                (string)$inviter['id'],
+                                $inviterId,
                                 $newUserInfo,
                                 (int)$approvalData['request_id'],
                                 (string)$cleanData['famCode'],
                                 (string)$approvalData['approval_token']
                             );
+                        }
+
+                        // Always also notify the family code creator if distinct from the matched inviter
+                        if (is_array($creatorRow)) {
+                            $creatorId = (string)$creatorRow['id'];
+                            if (!isset($notifiedApproverIds[$creatorId])) {
+                                $notificationService->sendFamilyApprovalNotification(
+                                    $creatorId,
+                                    $newUserInfo,
+                                    (int)$approvalData['request_id'],
+                                    (string)$cleanData['famCode'],
+                                    (string)$approvalData['approval_token']
+                                );
+                            }
                         }
                     } catch (\Throwable $approvalEx) {
                         error_log('[Register.php] Approval request creation warning: ' . $approvalEx->getMessage());

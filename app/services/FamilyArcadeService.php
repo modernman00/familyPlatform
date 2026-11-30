@@ -19,7 +19,7 @@ use Throwable;
  */
 final class FamilyArcadeService
 {
-    public const VALID_GAMES = ['kinzip', 'kingrid', 'kinword', 'kinpulse', 'wordie', 'cheeseboard', 'chess', 'ayo', 'minesweeper'];
+    public const VALID_GAMES = ['kinzip', 'kingrid', 'kinword', 'kinpulse', 'wordie', 'cheeseboard', 'chess', 'ayo', 'minesweeper', 'kinmaths', 'kingeo'];
     public const VALID_DIFFICULTIES = ['easy', 'medium', 'hard'];
     public const VALID_MODES = ['daily', 'practice', 'ghost', 'live_race'];
 
@@ -69,6 +69,16 @@ final class FamilyArcadeService
             'key' => 'minesweeper_champion',
             'title' => 'KinSweeper Pathfinder',
             'icon' => 'bi-gem',
+        ],
+        'kinmaths' => [
+            'key' => 'kinmaths_champion',
+            'title' => 'KinMaths Maestro',
+            'icon' => 'bi-calculator-fill',
+        ],
+        'kingeo' => [
+            'key' => 'kingeo_champion',
+            'title' => 'KinGeo Global Envoy',
+            'icon' => 'bi-globe-europe-africa',
         ],
         'family_cup' => [
             'key' => 'family_cup_champion',
@@ -180,6 +190,8 @@ final class FamilyArcadeService
                 },
             ],
             'minesweeper' => self::generateMinesweeperPuzzle($seedKey, $diff, false),
+            'kinmaths' => self::generateKinMathsPuzzle($seedKey, $diff, false),
+            'kingeo' => self::generateKinGeoPuzzle($seedKey, $diff, false),
             default => self::generateKinZipPuzzle($seedKey, $diff, false),
         };
     }
@@ -1282,11 +1294,314 @@ final class FamilyArcadeService
             $bonusRounds = (int) $puzzle['totalMines'];
             $valid = true;
             $reason = 'Verified KinSweeper minefield navigation.';
+        } elseif ($game === 'kinmaths') {
+            $puzzle = self::generateKinMathsPuzzle($seedKey, $diff, true);
+            $answers = $submission['answers'] ?? null;
+            $expected = $puzzle['answers'] ?? [];
+            if (!is_array($answers) || count($answers) !== count($expected)) {
+                return ['valid' => false, 'reason' => 'All maths rounds must be answered.', 'score' => 0];
+            }
+            $correctCount = 0;
+            foreach ($expected as $idx => $ans) {
+                if (isset($answers[$idx]) && (int)$answers[$idx] === (int)$ans) {
+                    $correctCount++;
+                }
+            }
+            if ($correctCount < (int)ceil(count($expected) * 0.5)) {
+                return ['valid' => false, 'reason' => 'Answer at least half the maths rounds correctly to win.', 'score' => 0];
+            }
+            $bonusRounds = $correctCount;
+            $valid = true;
+            $reason = "Verified KinMaths ({$correctCount}/" . count($expected) . " correct).";
+        } elseif ($game === 'kingeo') {
+            $puzzle = self::generateKinGeoPuzzle($seedKey, $diff, true);
+            $answers = $submission['answers'] ?? null;
+            $expected = $puzzle['answers'] ?? [];
+            if (!is_array($answers) || count($answers) !== count($expected)) {
+                return ['valid' => false, 'reason' => 'All geo-politics rounds must be answered.', 'score' => 0];
+            }
+            $correctCount = 0;
+            foreach ($expected as $idx => $ans) {
+                if (isset($answers[$idx]) && (int)$answers[$idx] === (int)$ans) {
+                    $correctCount++;
+                }
+            }
+            if ($correctCount < (int)ceil(count($expected) * 0.5)) {
+                return ['valid' => false, 'reason' => 'Score at least 50% in Geo-Politics Affairs to win.', 'score' => 0];
+            }
+            $bonusRounds = $correctCount;
+            $valid = true;
+            $reason = "Verified KinGeo World Affairs ({$correctCount}/" . count($expected) . " correct).";
         }
 
         $score = self::computeAuthoritativeScore($diff, $elapsedMs, $hintsUsed, $mistakesCount, $bonusRounds);
 
         return ['valid' => $valid, 'reason' => $reason, 'score' => $score];
+    }
+
+    /**
+     * Generate a deterministic KinMaths mental arithmetic & logic puzzle.
+     *
+     * @return array<string, mixed>
+     */
+    private static function generateKinMathsPuzzle(string $seedKey, string $difficulty, bool $includeAnswers): array
+    {
+        $rng = self::createRng("kinmaths:{$seedKey}:{$difficulty}");
+        $roundCount = match ($difficulty) {
+            'easy' => 6,
+            'hard' => 10,
+            default => 8,
+        };
+
+        $questions = [];
+        $answers = [];
+
+        for ($i = 0; $i < $roundCount; $i++) {
+            $opType = (int) floor($rng() * 4);
+            if ($difficulty === 'easy') {
+                $a = 5 + (int) floor($rng() * 25);
+                $b = 3 + (int) floor($rng() * 18);
+                if ($opType === 2) {
+                    $a = 2 + (int) floor($rng() * 10);
+                    $b = 2 + (int) floor($rng() * 10);
+                }
+            } elseif ($difficulty === 'hard') {
+                $a = 18 + (int) floor($rng() * 85);
+                $b = 11 + (int) floor($rng() * 45);
+                if ($opType === 2) {
+                    $a = 11 + (int) floor($rng() * 19);
+                    $b = 6 + (int) floor($rng() * 14);
+                }
+            } else {
+                $a = 12 + (int) floor($rng() * 45);
+                $b = 7 + (int) floor($rng() * 28);
+                if ($opType === 2) {
+                    $a = 4 + (int) floor($rng() * 13);
+                    $b = 4 + (int) floor($rng() * 12);
+                }
+            }
+
+            if ($opType === 0) {
+                $prompt = "{$a} + {$b} = ?";
+                $ans = $a + $b;
+            } elseif ($opType === 1) {
+                $hi = max($a, $b) + 10;
+                $lo = min($a, $b);
+                $prompt = "{$hi} − {$lo} = ?";
+                $ans = $hi - $lo;
+            } elseif ($opType === 2) {
+                $prompt = "{$a} × {$b} = ?";
+                $ans = $a * $b;
+            } else {
+                $pctChoices = [10, 20, 25, 50];
+                $pct = $pctChoices[(int) floor($rng() * 4)];
+                $base = (2 + (int) floor($rng() * 12)) * ($pct === 25 ? 4 : 10);
+                $prompt = "{$pct}% of {$base} = ?";
+                $ans = (int) round(($pct / 100) * $base);
+            }
+
+            $distractors = [];
+            $offsets = [-10, -4, -2, -1, 1, 2, 4, 8, 10];
+            $guard = 0;
+            while (count($distractors) < 3 && $guard < 40) {
+                $guard++;
+                $delta = $offsets[(int) floor($rng() * count($offsets))];
+                $cand = $ans + $delta;
+                if ($cand >= 0 && $cand !== $ans && !in_array($cand, $distractors, true)) {
+                    $distractors[] = $cand;
+                }
+            }
+            $pad = 1;
+            while (count($distractors) < 3) {
+                $cand = $ans + $pad++;
+                if (!in_array($cand, $distractors, true)) {
+                    $distractors[] = $cand;
+                }
+            }
+
+            $options = array_merge([$ans], $distractors);
+            for ($k = count($options) - 1; $k > 0; $k--) {
+                $j = (int) floor($rng() * ($k + 1));
+                [$options[$k], $options[$j]] = [$options[$j], $options[$k]];
+            }
+
+            $questions[] = [
+                'id' => $i + 1,
+                'prompt' => $prompt,
+                'options' => $options,
+            ];
+            $answers[] = $ans;
+        }
+
+        $out = [
+            'game' => 'kinmaths',
+            'seedKey' => $seedKey,
+            'difficulty' => $difficulty,
+            'rounds' => $questions,
+            'totalRounds' => $roundCount,
+            'parMs' => match ($difficulty) {
+                'easy' => 45000,
+                'hard' => 90000,
+                default => 65000,
+            },
+        ];
+        if ($includeAnswers) {
+            $out['answers'] = $answers;
+        }
+        return $out;
+    }
+
+    /**
+     * Generate a deterministic KinGeo (Geo-Politics & World Affairs) quiz.
+     *
+     * @return array<string, mixed>
+     */
+    private static function generateKinGeoPuzzle(string $seedKey, string $difficulty, bool $includeAnswers): array
+    {
+        $bank = [
+            [
+                'region' => 'Africa & Diplomacy',
+                'prompt' => 'Which city hosts the headquarters of the African Union (AU)?',
+                'options' => ['Addis Ababa', 'Nairobi', 'Abuja', 'Cairo'],
+                'correct' => 0,
+                'fact' => 'Addis Ababa, Ethiopia, has been the diplomatic seat of the AU (and formerly the OAU) since 1963.',
+            ],
+            [
+                'region' => 'Global Governance',
+                'prompt' => 'How many permanent veto-holding members sit on the United Nations Security Council?',
+                'options' => ['5', '7', '10', '15'],
+                'correct' => 0,
+                'fact' => 'The P5 are the United Kingdom, United States, France, China, and Russia.',
+            ],
+            [
+                'region' => 'Maritime Trade',
+                'prompt' => 'Which strategic strait connects the Persian Gulf to the Arabian Sea and carries roughly a fifth of global oil?',
+                'options' => ['Strait of Hormuz', 'Strait of Malacca', 'Bab-el-Mandeb', 'Bosphorus Strait'],
+                'correct' => 0,
+                'fact' => 'The Strait of Hormuz lies between Iran and Oman/UAE and is one of the world’s most vital energy chokepoints.',
+            ],
+            [
+                'region' => 'Europe & Institutions',
+                'prompt' => 'Which city serves as the primary seat of the European Court of Human Rights (Council of Europe)?',
+                'options' => ['Strasbourg', 'Brussels', 'Luxembourg', 'The Hague'],
+                'correct' => 0,
+                'fact' => 'Strasbourg, France, hosts the European Court of Human Rights, distinct from the EU’s Court of Justice in Luxembourg.',
+            ],
+            [
+                'region' => 'International Law',
+                'prompt' => 'In which Dutch city is the International Court of Justice (ICJ) located?',
+                'options' => ['The Hague', 'Amsterdam', 'Rotterdam', 'Utrecht'],
+                'correct' => 0,
+                'fact' => 'The Peace Palace in The Hague is home to the UN’s principal judicial organ, the ICJ.',
+            ],
+            [
+                'region' => 'Commonwealth',
+                'prompt' => 'Approximately how many member nations belong to the Commonwealth of Nations?',
+                'options' => ['56', '28', '74', '42'],
+                'correct' => 0,
+                'fact' => 'The Commonwealth comprises 56 independent member countries, spanning every inhabited continent.',
+            ],
+            [
+                'region' => 'Economic Blocs',
+                'prompt' => 'Which West African regional bloc uses the acronym ECOWAS?',
+                'options' => [
+                    'Economic Community of West African States',
+                    'Energy Council of West African Sovereigns',
+                    'Eastern & Central Organisation for African Trade',
+                    'Euro-Continental West African Summit',
+                ],
+                'correct' => 0,
+                'fact' => 'ECOWAS was founded in Lagos in 1975 to promote economic integration across West Africa.',
+            ],
+            [
+                'region' => 'Asia-Pacific',
+                'prompt' => 'Which strait between Malaysia and Indonesia is one of the busiest shipping lanes on Earth?',
+                'options' => ['Strait of Malacca', 'Taiwan Strait', 'Torres Strait', 'Korea Strait'],
+                'correct' => 0,
+                'fact' => 'The Strait of Malacca links the Indian Ocean to the South China Sea and Pacific Ocean.',
+            ],
+            [
+                'region' => 'Climate Diplomacy',
+                'prompt' => 'In which year was the landmark Paris Agreement on climate change adopted at COP21?',
+                'options' => ['2015', '2012', '2018', '2020'],
+                'correct' => 0,
+                'fact' => 'Adopted in December 2015, the Paris Agreement united nearly 200 nations around limiting global warming.',
+            ],
+            [
+                'region' => 'Geopolitics & Capitals',
+                'prompt' => 'Which country moved its administrative capital from Lagos to Abuja in 1991?',
+                'options' => ['Nigeria', 'Ghana', 'Kenya', 'Tanzania'],
+                'correct' => 0,
+                'fact' => 'Abuja was purpose-built in central Nigeria as a neutral federal capital.',
+            ],
+            [
+                'region' => 'Middle East & Waterways',
+                'prompt' => 'Which artificial sea-level waterway in Egypt connects the Mediterranean Sea to the Red Sea?',
+                'options' => ['Suez Canal', 'Panama Canal', 'Kiel Canal', 'Corinth Canal'],
+                'correct' => 0,
+                'fact' => 'Opened in 1869, the Suez Canal allows maritime trade between Europe and Asia without sailing around Africa.',
+            ],
+            [
+                'region' => 'Global Finance',
+                'prompt' => 'Which Bretton Woods institution is headquartered in Washington, D.C., and focuses on balance-of-payments stability?',
+                'options' => ['International Monetary Fund (IMF)', 'World Trade Organization', 'Bank for International Settlements', 'European Central Bank'],
+                'correct' => 0,
+                'fact' => 'The IMF and World Bank were established at the 1944 Bretton Woods Conference.',
+            ],
+        ];
+
+        $rng = self::createRng("kingeo:{$seedKey}:{$difficulty}");
+        $count = match ($difficulty) {
+            'easy' => 5,
+            'hard' => 8,
+            default => 6,
+        };
+
+        $indices = range(0, count($bank) - 1);
+        for ($k = count($indices) - 1; $k > 0; $k--) {
+            $j = (int) floor($rng() * ($k + 1));
+            [$indices[$k], $indices[$j]] = [$indices[$j], $indices[$k]];
+        }
+        $picked = array_slice($indices, 0, $count);
+
+        $rounds = [];
+        $answers = [];
+        foreach ($picked as $idx => $bIdx) {
+            $q = $bank[$bIdx];
+            $options = $q['options'];
+            $correctText = $options[$q['correct']];
+            for ($k = count($options) - 1; $k > 0; $k--) {
+                $j = (int) floor($rng() * ($k + 1));
+                [$options[$k], $options[$j]] = [$options[$j], $options[$k]];
+            }
+            $correctIdx = (int) array_search($correctText, $options, true);
+
+            $rounds[] = [
+                'id' => $idx + 1,
+                'region' => $q['region'],
+                'prompt' => $q['prompt'],
+                'options' => $options,
+                'fact' => $q['fact'],
+            ];
+            $answers[] = $correctIdx;
+        }
+
+        $out = [
+            'game' => 'kingeo',
+            'seedKey' => $seedKey,
+            'difficulty' => $difficulty,
+            'rounds' => $rounds,
+            'totalRounds' => $count,
+            'parMs' => match ($difficulty) {
+                'easy' => 60000,
+                'hard' => 110000,
+                default => 80000,
+            },
+        ];
+        if ($includeAnswers) {
+            $out['answers'] = $answers;
+        }
+        return $out;
     }
 
     /**

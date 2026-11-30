@@ -1,11 +1,12 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(pwa): add zero-dep inline @mention & confirm-share fallback, cache-bust chunk ./index.js imports, and purge stale SW caches",
+    "title": "Feat(pwa): auto-apply service worker updates in real time on controllerchange and foreground resume",
     "notes": [
+        "Feat(pwa): auto-apply service worker updates in real time on controllerchange and foreground resume",
         "Fix(pwa): add zero-dep inline @mention & confirm-share fallback, cache-bust chunk ./index.js imports, and purge stale SW caches",
-        "Fix(composer): restore synchronous composer loading, mobile @mention reliability & SW version auto-sync",
-        "Feat(composer): improve mobile mention, emoji, and post composer UX"
+        "Fix(composer): restore synchronous composer loading, mobile @mention reliability & SW version auto-sync"
     ],
     "released_at": "2026-11-26",
-    "commit": "0a26080e"
+    "commit": "a5716969",
+    "updated_at": "2026-11-29T21:00:21+00:00"
 }

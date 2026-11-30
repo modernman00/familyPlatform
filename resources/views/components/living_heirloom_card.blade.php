@@ -160,6 +160,20 @@ html.dark-mode .lh-btn-dark {
     background: #2563eb !important;
     color: #ffffff !important;
 }
+.lh-animator-pill {
+    color: #92400e;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+}
+body.dark-mode .lh-animator-pill,
+body.dark-theme .lh-animator-pill,
+[data-bs-theme="dark"] .lh-animator-pill,
+html.dark .lh-animator-pill,
+html.dark-mode .lh-animator-pill {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.2);
+    border-color: rgba(251, 191, 36, 0.45);
+}
 body.dark-mode .lh-action-bar,
 body.dark-theme .lh-action-bar,
 [data-bs-theme="dark"] .lh-action-bar,
@@ -170,7 +184,7 @@ html.dark-mode .lh-action-bar {
 </style>
 <div class="card p-4 p-md-5 mb-4 shadow-sm lh-card" x-data="livingHeirloomPip()" x-init="initHeirloomPip()">
     <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-        <span style="font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:#d97706; background:rgba(217,119,6,0.12); border:1px solid rgba(217,119,6,0.3); padding:4px 12px; border-radius:999px;">
+        <span class="lh-animator-pill" style="font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; padding:4px 12px; border-radius:999px;">
             ✨ Living Heirloom Animator v2
         </span>
         <div class="d-flex align-items-center gap-2 flex-wrap">

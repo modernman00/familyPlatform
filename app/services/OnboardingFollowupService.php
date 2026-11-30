@@ -59,6 +59,7 @@ final class OnboardingFollowupService
     public const EVENT_INACTIVITY_TIER2_DELEGATE = 'inactivity_tier2_delegate_copilot';
     public const EVENT_INACTIVITY_TIER3_BANTER   = 'inactivity_tier3_sunday_banter';
     public const EVENT_INACTIVITY_TIER4_DEEP     = 'inactivity_tier4_deep_dormant_magic';
+    public const EVENT_INACTIVITY_WE_MISS_YOU    = InactivityScoringService::EVENT_WE_MISS_YOU;
 
     /**
      * Run all automated onboarding touchpoints across eligible cohorts.
@@ -1947,12 +1948,14 @@ final class OnboardingFollowupService
         $t2 = self::processInactivityTier2Delegate($dryRun, $forceUserId);
         $t3 = self::processInactivityTier3SundayBanter($dryRun, $forceUserId);
         $t4 = self::processInactivityTier4DeepDormant($dryRun, $forceUserId);
+        $weMissYou = self::processWeMissYouReengagement($dryRun, $forceUserId);
 
         return [
             'tier1_ghost_processed'    => $t1,
             'tier2_delegate_processed' => $t2,
             'tier3_banter_processed'   => $t3,
             'tier4_deep_processed'     => $t4,
+            'we_miss_you_processed'    => $weMissYou,
             'dry_run'                  => $dryRun,
         ];
     }
@@ -2260,6 +2263,100 @@ final class OnboardingFollowupService
                 self::recordLifecycleEvent($userId, self::EVENT_INACTIVITY_TIER4_DEEP, 'omni', [
                     'email'    => $email,
                     'fam_code' => $famCode,
+                ]);
+            }
+
+            $processed++;
+        }
+
+        return $processed;
+    }
+
+    /**
+     * General Inactivity Re-Engagement ("We Miss You")
+     * Targets members who have not signed in or used the app for $inactiveDays+ (default 14d),
+     * with a 30-day cooldown and 1-click magic sign-in link.
+     */
+    public static function processWeMissYouReengagement(
+        bool $dryRun = false,
+        ?string $forceUserId = null,
+        int $inactiveDays = 14,
+        int $cooldownDays = 30
+    ): int {
+        $candidates = InactivityScoringService::fetchWeMissYouCandidates(
+            $inactiveDays,
+            $cooldownDays,
+            $forceUserId
+        );
+        $processed = 0;
+
+        foreach ($candidates as $user) {
+            $userId       = (string)$user['id'];
+            $email        = (string)($user['email'] ?? '');
+            $famCode      = (string)($user['famCode'] ?? '');
+            $firstName    = (string)($user['firstName'] ?? 'Family Member');
+            $lastName     = (string)($user['lastName'] ?? '');
+            $appInstalled = !empty($user['app_installed']);
+            $scoreData    = is_array($user['score_data'] ?? null) ? $user['score_data'] : [];
+            $daysInactive = (int)($scoreData['days_since_last_activity'] ?? $inactiveDays);
+
+            if ($email === '' || $famCode === '') {
+                continue;
+            }
+
+            if (!$dryRun) {
+                $magicUrl = MagicAuthService::generateMagicUrl(
+                    $userId,
+                    '/profilePage',
+                    72,
+                    ['campaign' => self::EVENT_INACTIVITY_WE_MISS_YOU]
+                );
+
+                try {
+                    $emailData = [
+                        'id'           => $userId,
+                        'firstName'    => $firstName,
+                        'lastName'     => $lastName,
+                        'email'        => $email,
+                        'famCode'      => $famCode,
+                        'magicUrl'     => $magicUrl,
+                        'daysInactive' => $daysInactive,
+                        'appInstalled' => $appInstalled,
+                    ];
+                    SendEmailFunctionality::email(
+                        'msg/lifecycle/inactivity_we_miss_you',
+                        "{$firstName}, we miss you — catch up with your family",
+                        $emailData,
+                        'member'
+                    );
+                } catch (Throwable $e) {
+                    error_log("[OnboardingFollowupService] We Miss You Email error for user {$userId}: " . $e->getMessage());
+                }
+
+                try {
+                    NotificationOrchestrator::dispatch(
+                        userId: $userId,
+                        category: 'social',
+                        priority: 'medium',
+                        title: '💛 We Miss You!',
+                        body: "Hello {$firstName}! Your family sanctuary has new moments waiting. Pop back in with one tap.",
+                        actionUrl: '/profilePage',
+                        tag: 'inactivity-we-miss-you',
+                        familyCode: $famCode,
+                        metadata: [
+                            'event'         => self::EVENT_INACTIVITY_WE_MISS_YOU,
+                            'days_inactive' => $daysInactive,
+                        ]
+                    );
+                } catch (Throwable $e) {
+                    error_log("[OnboardingFollowupService] We Miss You Push error for user {$userId}: " . $e->getMessage());
+                }
+
+                self::recordLifecycleEvent($userId, self::EVENT_INACTIVITY_WE_MISS_YOU, 'omni', [
+                    'email'         => $email,
+                    'fam_code'      => $famCode,
+                    'days_inactive' => $daysInactive,
+                    'app_installed' => $appInstalled,
                 ]);
             }
 

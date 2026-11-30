@@ -351,12 +351,15 @@ class MemoryMilestoneService
         // Sort milestones chronologically (days remaining ascending)
         usort($milestones, fn(array $a, array $b) => (int)$a['days_remaining'] <=> (int)$b['days_remaining']);
 
-        // 4. Batch-enrich surprise celebration links while strictly shielding celebrants & couples
+        // 4. Batch-enrich surprise celebration links while shielding celebrants BEFORE the day,
+        //    and releasing the Remotion Celebratory Card + Signed PartyPlatform Card ON the day (days_remaining === 0).
         $candidateKeys = [];
         foreach ($milestones as $msItem) {
-            if (empty($msItem['_is_subject']) && !empty($msItem['_milestone_key'])) {
-                $candidateKeys[] = $msItem['_milestone_key'];
+            $isCelebrationDay = (int)$msItem['days_remaining'] === 0;
+            if ((!empty($msItem['_is_subject']) && !$isCelebrationDay) || empty($msItem['_milestone_key'])) {
+                continue;
             }
+            $candidateKeys[] = $msItem['_milestone_key'];
         }
 
         $linkedMap = [];
@@ -374,9 +377,23 @@ class MemoryMilestoneService
             $mKey   = $msItem['_milestone_key'];
             $mEntId = $msItem['_entity_id'];
             $mType  = $msItem['type'];
+            $isCelebrationDay = (int)$msItem['days_remaining'] === 0;
+            $linkedRow = ($mKey !== '' && isset($linkedMap[$mKey])) ? $linkedMap[$mKey] : null;
+
+            $msItem['is_celebration_day'] = $isCelebrationDay;
+            $msItem['remotion_card_url'] = $isCelebrationDay
+                ? ('/member/milestones/celebration-card?' . http_build_query([
+                    'type' => $mType,
+                    'entity_id' => $mEntId,
+                    'title' => (string)$msItem['title'],
+                    'date' => (string)$msItem['target_date'],
+                ]))
+                : '';
+            $msItem['signed_card_url'] = ($isCelebrationDay && is_array($linkedRow) && !empty($linkedRow['card_guest_url']))
+                ? (string)$linkedRow['card_guest_url']
+                : '';
 
             if (!$isSubj && $mEntId !== '' && in_array($mType, ['birthday', 'anniversary'], true)) {
-                $linkedRow = ($mKey !== '' && isset($linkedMap[$mKey])) ? $linkedMap[$mKey] : null;
                 $claimedBy = is_array($linkedRow) ? trim((string)($linkedRow['claimed_by_user_id'] ?? '')) : '';
                 $isOrganiser = ($cleanViewerId !== '' && $claimedBy !== '' && $claimedBy === $cleanViewerId);
 
@@ -819,13 +836,48 @@ class MemoryMilestoneService
             $periodKey = $eventDateIso . '_' . $intervalLabel . '_' . substr(hash('sha256', $targetId . $title . '_v2'), 0, 8);
             $cardImage = FamilyHistorianCardRenderer::renderAndSave('milestone_spotlight', $cardData, $normCode, $periodKey);
 
+            $celebratoryMetaJson = null;
+            if ($daysRemaining === 0) {
+                $targetYear = (int) date('Y', strtotime($eventDateIso) ?: time());
+                $msKey = MilestoneSurpriseBridgeService::buildMilestoneKey($normCode, $msType, $targetId, $targetYear);
+                $partyLinks = [];
+                try {
+                    $partyLinks = (new MilestoneSurpriseBridgeService($this->db))->findLinksForKeys([$msKey]);
+                } catch (\Throwable) {
+                    $partyLinks = [];
+                }
+                $partyRow = $partyLinks[$msKey] ?? null;
+                $signedCardUrl = is_array($partyRow) ? trim((string)($partyRow['card_guest_url'] ?? '')) : '';
+                $remotionUrl = '/member/milestones/celebration-card?' . http_build_query([
+                    'type' => $msType,
+                    'entity_id' => $targetId,
+                    'title' => $cardTitle,
+                    'date' => (string)($ms['target_date'] ?? $targetDateStr),
+                ]);
+
+                $message .= "\n\n🎬 Watch the Remotion Celebratory Card: {$remotionUrl}";
+                if ($signedCardUrl !== '') {
+                    $message .= "\n💌 View the Signed PartyPlatform Card: {$signedCardUrl}";
+                }
+
+                $celebratoryMetaJson = json_encode([
+                    'celebratory_remotion' => [
+                        'title' => $cardTitle,
+                        'type' => $msType,
+                        'remotion_url' => $remotionUrl,
+                        'signed_card_url' => $signedCardUrl,
+                        'party_event_id' => is_array($partyRow) ? (string)($partyRow['party_event_id'] ?? '') : '',
+                    ],
+                ], JSON_UNESCAPED_SLASHES) ?: null;
+            }
+
             try {
                 $this->db->beginTransaction();
 
                 $timeMs = function_exists('milliSeconds') ? \milliSeconds() : (string)(int)(microtime(true) * 1000);
                 $insPost = $this->db->prepare(
-                    "INSERT INTO post (id, fullName, profileImg, postMessage, postFamCode, post_img0, target_scope, post_time, post_status, date_created)
-                     VALUES (?, ?, ?, ?, ?, ?, 'all', ?, 'published', NOW())"
+                    "INSERT INTO post (id, fullName, profileImg, postMessage, postFamCode, post_img0, media_meta, target_scope, post_time, post_status, date_created)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, 'all', ?, 'published', NOW())"
                 );
                 $insPost->execute([
                     \App\services\FamilyHistorianService::HISTORIAN_ID,
@@ -834,6 +886,7 @@ class MemoryMilestoneService
                     $message,
                     $normCode,
                     $cardImage,
+                    $celebratoryMetaJson,
                     $timeMs,
                 ]);
                 $postNo = (int)$this->db->lastInsertId();

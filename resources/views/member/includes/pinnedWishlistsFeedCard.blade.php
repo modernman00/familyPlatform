@@ -505,7 +505,7 @@ html.dark .fp-fw-index-pill {
 <section
     class="fp-pw-showcase"
     aria-labelledby="fp-pinned-wishlists-heading"
-    x-data="{ dismissedSig: Alpine.$persist('').as('fp_pinned_registry_dismissed'), sig: @js($fpPwSignature) }"
+    x-data="{ dismissedSig: Alpine.$persist('').as('fp_pinned_registry_dismissed'), sig: '{{ e($fpPwSignature) }}' }"
     x-show="dismissedSig !== sig"
     x-transition.opacity.duration.200ms
     x-cloak

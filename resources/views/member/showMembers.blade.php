@@ -109,4 +109,27 @@
     <div class="members-grid-stitch membersGrid" id="allMembers"></div>
 
 </div>
+@php
+    $currentUserFamCodes = [];
+    if (!empty($_SESSION['id'])) {
+        try {
+            $fcData = \App\model\AllMembersData::getFamCode((string)$_SESSION['id']);
+            $rawCodes = $fcData['famCode'] ?? [];
+            if (!is_array($rawCodes)) {
+                $rawCodes = $rawCodes !== '' ? [$rawCodes] : [];
+            }
+            foreach ($rawCodes as $rc) {
+                $clean = strtoupper(trim(ltrim((string)$rc, '#')));
+                if ($clean !== '' && !in_array($clean, $currentUserFamCodes, true)) {
+                    $currentUserFamCodes[] = $clean;
+                }
+            }
+        } catch (\Throwable $e) {
+            $currentUserFamCodes = [];
+        }
+    }
+@endphp
+<script nonce="{{ csp_nonce($nonce ?? null) }}">
+    window.__FP_USER_FAM_CODES__ = @json($currentUserFamCodes);
+</script>
 @endsection

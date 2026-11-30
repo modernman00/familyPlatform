@@ -16,6 +16,8 @@
         'chess' => 'Family Chess',
         'ayo' => 'Ayò Olópon',
         'minesweeper' => 'Minesweeper',
+        'kinmaths' => 'KinMaths',
+        'kingeo' => 'KinGeo',
         default => 'KinZip',
     };
     $initialCaption = match ($arcadeGame) {
@@ -27,6 +29,8 @@
         'chess' => 'Queen slides in — Checkmate!',
         'ayo' => 'Sow anti-clockwise: jẹ mẹ́rin!',
         'minesweeper' => 'Cascade safe tiles & flag mines',
+        'kinmaths' => '24 × 7 = 168 — Streak ×3!',
+        'kingeo' => 'Abuja — Capital of Nigeria!',
         default => 'Trace 1 → 2 → 3 through every cell',
     };
 @endphp
@@ -722,6 +726,24 @@
                     { open: ['0,0', '0,1', '1,0', '1,1', '1,2', '2,1', '2,2', '3,1', '3,2', '3,3'], flags: ['0,2', '2,0'], pop: '2,0', caption: 'Second hazard flagged safely → 🚩' },
                     { open: ['0,0', '0,1', '0,3', '1,0', '1,1', '1,2', '1,3', '2,1', '2,2', '2,3', '3,0', '3,1', '3,2', '3,3'], flags: ['0,2', '2,0'], pop: '1,3', caption: 'All safe squares cleared! 💎' }
                 ]
+            },
+            kinmaths: {
+                intervalMs: 800,
+                reducedStep: 2,
+                frames: [
+                    { active: [0], caption: 'Round 1: 18 + 27 = 45 ✓' },
+                    { active: [0, 1], caption: 'Round 2: 24 × 7 = 168 ✓' },
+                    { active: [0, 1, 2, 3], caption: '10/10 Streak! Speed Bonus +240 ⚡' }
+                ]
+            },
+            kingeo: {
+                intervalMs: 800,
+                reducedStep: 2,
+                frames: [
+                    { active: [0], caption: 'Nigeria → Abuja ✓' },
+                    { active: [0, 1], caption: 'River Thames → London ✓' },
+                    { active: [0, 1, 2, 3], caption: 'Atlas Master: 10/10 Capitals! 🌍' }
+                ]
             }
         };
 
@@ -1124,6 +1146,26 @@
                                          x-text="mineSymbol('{{ $mk }}', {{ $mVal }})"></div>
                                 @endfor
                             @endfor
+                        </div>
+                        @break
+
+                    @case('kinmaths')
+                        <div class="fp-compact-4x4">
+                            @foreach (['18+27', '45 ✓', '24×7', '168 ✓'] as $idx => $mathLabel)
+                                <div class="fp-compact-cell fp-kinmaths-tile"
+                                     style="background-color: #1e3a8a; color: #ffffff;"
+                                     :style="{ backgroundColor: (frame.active || []).includes({{ $idx }}) ? '#2563eb' : '#1e3a8a', color: '#ffffff' }">{{ $mathLabel }}</div>
+                            @endforeach
+                        </div>
+                        @break
+
+                    @case('kingeo')
+                        <div class="fp-compact-4x4">
+                            @foreach (['🇳🇬', 'Abuja', '🇬🇧', 'London'] as $idx => $geoLabel)
+                                <div class="fp-compact-cell fp-kingeo-tile"
+                                     style="background-color: #064e3b; color: #ffffff;"
+                                     :style="{ backgroundColor: (frame.active || []).includes({{ $idx }}) ? '#059669' : '#064e3b', color: '#ffffff' }">{{ $geoLabel }}</div>
+                            @endforeach
                         </div>
                         @break
 

@@ -397,6 +397,8 @@ final class FamilyArcadeTest extends TestCase
             'chess' => 'chessPiece(',
             'ayo' => 'fp-ayo-pit',
             'minesweeper' => 'mineSymbol(',
+            'kinmaths' => 'fp-kinmaths-tile',
+            'kingeo' => 'fp-kingeo-tile',
         ];
 
         unset($GLOBALS['__fp_daily_arcade_banner_assets']);

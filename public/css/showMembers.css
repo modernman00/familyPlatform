@@ -190,44 +190,48 @@ body {
     box-shadow: var(--stitch-shadow-lg);
 }
 
-/* Top Subtle Pastel Header Halo */
+/* Full-Width Portrait Showcase (Much Larger Member Image) */
 .card-cover {
-    height: 84px;
-    background: linear-gradient(135deg, #f5dede 0%, #fbefef 50%, #f1f5f9 100%);
-    position: relative;
-    border-bottom: 1px solid rgba(226, 232, 240, 0.6);
+    display: none;
 }
 
 .avatar-wrapper {
-    position: absolute;
-    top: 36px;
-    left: 20px;
-    width: 76px;
-    height: 76px;
+    position: relative;
+    width: 100%;
+    height: 260px;
+    background: linear-gradient(135deg, #f5dede 0%, #fbefef 50%, #f1f5f9 100%);
+    overflow: hidden;
+    border-bottom: 1px solid rgba(226, 232, 240, 0.8);
     z-index: 2;
 }
 .avatar-wrapper img {
-    width: 76px;
-    height: 76px;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    border-radius: 50%;
-    border: 3.5px solid #ffffff;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    background: #ffffff;
+    object-position: center 20%;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+    background: #f8fafc;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.member-card:hover .avatar-wrapper img {
+    transform: scale(1.03);
 }
 .avatar-online-dot {
     position: absolute;
-    bottom: 2px;
-    right: 2px;
-    width: 13px;
-    height: 13px;
+    bottom: 12px;
+    right: 12px;
+    width: 14px;
+    height: 14px;
     background: #22c55e;
-    border: 2px solid #ffffff;
+    border: 2.5px solid #ffffff;
     border-radius: 50%;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
 .member-card-body {
-    padding: 40px 1.5rem 1.5rem 1.5rem;
+    padding: 1.25rem 1.5rem 1.5rem 1.5rem;
     display: flex;
     flex-direction: column;
     flex-grow: 1;
@@ -308,7 +312,7 @@ body {
 .btn-stitch-primary {
     width: 100%;
     padding: 0.48rem 1rem;
-    min-height: 40px;
+    min-height: 44px;
     border-radius: 10px;
     font-weight: 600;
     font-size: 0.85rem;
@@ -339,7 +343,7 @@ body {
 
 .btn-stitch-tonal {
     padding: 0.42rem 0.8rem;
-    min-height: 38px;
+    min-height: 44px;
     border-radius: 10px;
     font-weight: 550;
     font-size: 0.8rem;
@@ -367,7 +371,7 @@ body {
 
 .btn-stitch-danger {
     padding: 0.42rem 0.8rem;
-    min-height: 38px;
+    min-height: 44px;
     border-radius: 10px;
     font-weight: 550;
     font-size: 0.8rem;
@@ -395,7 +399,7 @@ body {
 .btn-stitch-connect {
     width: 100%;
     padding: 0.48rem 1rem;
-    min-height: 40px;
+    min-height: 44px;
     border-radius: 10px;
     font-weight: 600;
     font-size: 0.85rem;
@@ -439,8 +443,8 @@ body {
 /* Mobile Responsive Button Ergonomics */
 @media (max-width: 768px) {
     .btn-stitch-primary, .btn-stitch-connect {
-        min-height: 42px;
-        max-height: 46px;
+        min-height: 44px;
+        max-height: 48px;
         border-radius: 10px;
         font-size: 0.84rem;
         padding: 0.44rem 0.85rem;
@@ -448,8 +452,8 @@ body {
     }
 
     .btn-stitch-tonal, .btn-stitch-danger {
-        min-height: 40px;
-        max-height: 44px;
+        min-height: 44px;
+        max-height: 48px;
         border-radius: 10px;
         font-size: 0.8rem;
         padding: 0.4rem 0.75rem;
@@ -457,7 +461,7 @@ body {
     }
 
     .filter-pill-btn {
-        min-height: 38px;
+        min-height: 44px;
         border-radius: 20px;
         font-size: 0.8rem;
         padding: 6px 12px;

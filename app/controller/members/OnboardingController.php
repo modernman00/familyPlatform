@@ -7,7 +7,9 @@ use App\services\OnboardingService;
 use App\services\FeatureDiscoveryService;
 use App\services\ProfileTourService;
 use Src\CheckToken;
+use Src\Db;
 use Src\Exceptions\UnauthorisedException;
+use PDO;
 
 final class OnboardingController
 {
@@ -295,6 +297,70 @@ final class OnboardingController
             http_response_code($statusCode);
             header('Content-Type: application/json');
             echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } catch (UnauthorisedException $e) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $th) {
+            http_response_code(400);
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'message' => $th->getMessage()]);
+        }
+    }
+
+    /**
+     * POST /api/pwa/install-status
+     *
+     * Records idempotent PWA app installation status for the signed-in member.
+     */
+    public function recordPwaInstallStatus(): void
+    {
+        try {
+            CheckToken::tokenCheck();
+
+            $userId = $_SESSION['id'] ?? null;
+            if (!$userId || !is_string($userId) || trim($userId) === '') {
+                http_response_code(401);
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => 'Not authenticated']);
+                return;
+            }
+
+            $raw = file_get_contents('php://input');
+            $input = is_string($raw) && $raw !== '' ? json_decode($raw, true) : $_POST;
+            if (!is_array($input)) {
+                $input = [];
+            }
+
+            $installed = filter_var($input['installed'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+            $platform = is_string($input['platform'] ?? null) ? substr(trim($input['platform']), 0, 32) : 'web';
+            if ($platform === '') {
+                $platform = 'web';
+            }
+
+            \releaseSessionLock();
+
+            $db = Db::connect2();
+            if ($installed) {
+                $checkStmt = $db->prepare('SELECT id FROM user_lifecycle_events WHERE user_id = ? AND event_type = ? LIMIT 1');
+                $checkStmt->execute([$userId, 'pwa_app_installed']);
+                if (!$checkStmt->fetchColumn()) {
+                    $insStmt = $db->prepare('
+                        INSERT INTO user_lifecycle_events (user_id, event_type, channel, metadata, dispatched_at)
+                        VALUES (?, ?, ?, ?, NOW())
+                    ');
+                    $insStmt->execute([
+                        $userId,
+                        'pwa_app_installed',
+                        'pwa',
+                        json_encode(['platform' => $platform]) ?: '{}',
+                    ]);
+                }
+            }
+
+            http_response_code(200);
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'success', 'installed' => $installed, 'platform' => $platform]);
         } catch (UnauthorisedException $e) {
             http_response_code(403);
             header('Content-Type: application/json');

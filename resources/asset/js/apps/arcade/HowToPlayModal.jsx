@@ -159,18 +159,52 @@ const GAME_GUIDES = {
         rules: [
             'Tap a square to reveal what is underneath.',
             'Numbers tell you how many hidden mines touch that square (1 to 8).',
-            'Toggle to Flag Mode (🚩) or right-click to protect squares you suspect contain mines.',
+            'On mobile, tap & hold any square (or switch to Flag 🚩 mode above the board) to mark suspected mines.',
             'Clear all safe squares across the 8×8 grid to win!',
         ],
         strategyTips: [
+            { icon: 'bi-phone', title: 'Mobile Quick-Flagging', desc: 'Use the Reveal ⛏️ / Flag 🚩 toggle right above the grid, or press and hold any unopened square for 0.4s to drop a flag.' },
             { icon: 'bi-shield-check', title: 'The "1-1" Flat Wall Pattern', desc: 'When two 1s sit against a flat unopened wall, the 3rd square out is 100% safe to click.' },
             { icon: 'bi-diagram-2', title: 'The "1-2" Edge Clue', desc: 'When a 1 and a 2 sit side-by-side on an edge, the mine is always under the square touching the 2.' },
-            { icon: 'bi-bullseye', title: 'Corner Freebies', desc: 'A 1 in an outer corner touching only one single unrevealed tile means that tile is definitely a mine!' },
             { icon: 'bi-water', title: 'Zero Cascade Rewards', desc: 'Hitting an empty 0 square clears a whole cluster automatically — use that open ground to expand safely.' },
         ],
         proTip: 'Never guess unless mathematically forced. Scan numbers that touch their exact quota of flags.',
         totalSteps: 8,
         intervalMs: 700,
+    },
+    kinmaths: {
+        name: 'KinMaths',
+        subtitle: 'Sharp mental arithmetic & percentage sprints',
+        rules: [
+            'Read each arithmetic or percentage question carefully.',
+            'Tap the correct answer from the 4 choices as fast as you can.',
+            'Complete all rounds accurately to earn Family Cup speed & accuracy points!',
+        ],
+        strategyTips: [
+            { icon: 'bi-percent', title: 'Anchor on 10%', desc: 'For percentages like 20% or 25%, find 10% (divide by 10) or a quarter (divide by 4) first.' },
+            { icon: 'bi-lightning', title: 'Last-Digit Check', desc: 'For multiplication, check the units digit first (e.g. 14 × 7 ends in 8) to eliminate wrong options instantly.' },
+            { icon: 'bi-stopwatch', title: 'Steady Pace', desc: 'Accuracy counts! At least 50% must be correct to qualify, and faster completion boosts your score.' },
+        ],
+        proTip: 'Break tricky multiplications into tens and ones: 16 × 12 = (16 × 10) + (16 × 2) = 192.',
+        totalSteps: 6,
+        intervalMs: 800,
+    },
+    kingeo: {
+        name: 'KinGeo',
+        subtitle: 'Geo-Politics, diplomacy & world affairs',
+        rules: [
+            'Read each world affairs, maritime trade, or diplomatic institution question.',
+            'Select your answer and read the Diplomatic Brief to learn the context.',
+            'Tap Next Question to advance and submit your Family Cup score at the end!',
+        ],
+        strategyTips: [
+            { icon: 'bi-globe-europe-africa', title: 'Know Key Institutions', desc: 'Remember the headquarters of major bodies: AU (Addis Ababa), ICJ (The Hague), ECHR (Strasbourg).' },
+            { icon: 'bi-compass', title: 'Strategic Waterways', desc: 'Major global trade chokepoints include Hormuz, Malacca, Suez, and Bab-el-Mandeb.' },
+            { icon: 'bi-book', title: 'Read Every Brief', desc: 'Each round includes a concise diplomatic fact so every game builds your world affairs mastery.' },
+        ],
+        proTip: 'Eliminate options from the wrong continent or era first before locking in your answer.',
+        totalSteps: 6,
+        intervalMs: 800,
     },
 };
 

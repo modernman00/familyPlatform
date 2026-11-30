@@ -79,6 +79,55 @@ class PWAManager {
     this.setupBottomNav();
     this.setupHaptics();
     this.setupPushAutoSync();
+    if (this.isInstalled()) {
+      this.syncInstallStatusToServer();
+    }
+  }
+
+  /**
+   * Read active CSRF token from cookie or meta tag
+   */
+  getCsrfToken() {
+    try {
+      const fromCookie = (document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/) || [])[1];
+      if (fromCookie) return decodeURIComponent(fromCookie);
+    } catch (_) {}
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  }
+
+  /**
+   * Sync installed app status to the server once per signed-in user/device
+   */
+  syncInstallStatusToServer() {
+    try {
+      if (this.isAuthOrRegistrationRoute()) return;
+      const userId = document.querySelector('meta[name="user-id"]')?.getAttribute('content')?.trim() || '';
+      if (!userId) return;
+
+      const syncKey = `fp_pwa_install_synced_${userId}`;
+      if (this.safeStorageGet('localStorage', syncKey) === 'true') return;
+
+      const csrfToken = this.getCsrfToken();
+      if (!csrfToken) return;
+
+      const platform = this.isIOS ? 'ios' : (this.detectStandalone() ? 'standalone' : 'web');
+      fetch('/api/pwa/install-status', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRF-TOKEN': csrfToken,
+          'X-XSRF-TOKEN': csrfToken
+        },
+        body: JSON.stringify({ installed: true, platform })
+      }).then((res) => {
+        if (res.ok) {
+          this.safeStorageSet('localStorage', syncKey, 'true');
+        }
+      }).catch(() => {});
+    } catch (_) {}
   }
 
   /**
@@ -378,6 +427,7 @@ class PWAManager {
       document.getElementById('pwa-install-banner')?.remove();
       document.getElementById('pwa-ios-overlay')?.remove();
       this.updateAmbientInstallButtons(false);
+      this.syncInstallStatusToServer();
       if (window.familyTelemetry) window.familyTelemetry.track('pwa_installed');
       console.log('[PWA] FamilyPlatform successfully installed!');
     });
@@ -499,6 +549,7 @@ class PWAManager {
         if (outcome === 'accepted') {
           this.safeStorageSet('localStorage', 'fp_pwa_installed', 'true');
           this.updateAmbientInstallButtons(false);
+          this.syncInstallStatusToServer();
           if (window.familyTelemetry) window.familyTelemetry.track('pwa_installed');
         }
         this.deferredPrompt = null;

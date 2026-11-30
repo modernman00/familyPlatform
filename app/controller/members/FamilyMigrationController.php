@@ -74,6 +74,7 @@ final class FamilyMigrationController extends BaseController
 
         $targetUserId = trim((string)($input['target_user_id'] ?? $_POST['target_user_id'] ?? ''));
         $note = isset($input['note']) ? (string)$input['note'] : (isset($_POST['note']) ? (string)$_POST['note'] : null);
+        $familyCode = isset($input['family_code']) ? (string)$input['family_code'] : (isset($_POST['family_code']) ? (string)$_POST['family_code'] : null);
 
         if ($targetUserId === '') {
             http_response_code(400);
@@ -81,7 +82,7 @@ final class FamilyMigrationController extends BaseController
             return;
         }
 
-        $result = $this->migrationService->createNudge($userId, $targetUserId, $note);
+        $result = $this->migrationService->createNudge($userId, $targetUserId, $note, $familyCode);
         if (!$result['success']) {
             http_response_code(422);
             echo json_encode(['error' => $result['message']]); // nosemgrep: php.lang.security.injection.echoed-request.echoed-request

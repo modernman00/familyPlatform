@@ -32,11 +32,17 @@ body.dark-theme .pwa-bottom-nav,
 /* Active Tab Micro-Dot & Tonal Icon Fill */
 .pwa-tab-item {
     color: var(--text-tertiary, #475569) !important;
-    min-height: 44px;
-    min-width: 44px;
+    min-height: 48px;
+    min-width: 48px;
     touch-action: manipulation !important;
     -webkit-tap-highlight-color: transparent !important;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: pointer;
     transition: color 150ms ease, transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pwa-tab-item > * {
+    pointer-events: none;
 }
 .pwa-tab-item:active {
     transform: scale(0.92);
@@ -239,6 +245,29 @@ body.dark-mode #pwaWhisperTab .pwa-tab-label,
                 }, { once: true, passive: true });
             }
         });
+
+        // Reliable 1-Tap Alerts Tab Fallback (works even before pwaManager.js finishes booting)
+        var notifTabEl = document.getElementById('pwaNotifTab');
+        if (notifTabEl && !notifTabEl.hasAttribute('data-notif-tab-bound')) {
+            notifTabEl.setAttribute('data-notif-tab-bound', 'true');
+            notifTabEl.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var dropdown = document.getElementById('notificationDropdown');
+                var desktopBtn = document.getElementById('notificationBtn');
+                if (dropdown && window.innerWidth < 992) {
+                    if (dropdown.parentNode !== document.body) {
+                        document.body.appendChild(dropdown);
+                        dropdown.classList.add('mobile-pwa-dropdown');
+                    }
+                    dropdown.classList.toggle('show');
+                } else if (desktopBtn) {
+                    desktopBtn.click();
+                } else {
+                    window.location.href = '/notifications';
+                }
+            });
+        }
 
         // Universal 1-Tap Mobile Camera Roll Trigger
         var cameraBtn = document.getElementById('pwaQuickCameraBtn');

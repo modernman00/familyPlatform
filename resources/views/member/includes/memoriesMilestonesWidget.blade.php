@@ -524,6 +524,35 @@ $wId = $widgetId ?? 'memoriesWidgetDesktop';
                                         </div>
                                     </template>
 
+                                    <!-- Celebration Day Remotion Card & Signed PartyPlatform Card Release (Day 0) -->
+                                    <template x-if="milestone.is_celebration_day">
+                                        <div class="ms-surprise-panel" style="border-color: rgba(217, 119, 6, 0.35);">
+                                            <div class="d-flex align-items-center gap-1.5 small fw-bold mb-2" style="color: #8a1019;">
+                                                <i class="bi bi-stars flex-shrink-0" aria-hidden="true"></i>
+                                                <span>Celebration Day Release</span>
+                                            </div>
+                                            <div class="ms-surprise-actions">
+                                                <a :href="milestone.remotion_card_url"
+                                                   class="ms-btn-3d-primary btn-spin-on-click"
+                                                   data-spin="true"
+                                                   :aria-label="'Watch Remotion Celebratory Card — ' + (milestone.full_name || milestone.title)">
+                                                    <i class="bi bi-film" aria-hidden="true"></i>
+                                                    <span>Watch Celebratory Card</span>
+                                                </a>
+                                                <template x-if="milestone.signed_card_url">
+                                                    <a :href="milestone.signed_card_url"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer"
+                                                       class="ms-btn-3d-secondary"
+                                                       :aria-label="'View Signed PartyPlatform Card — ' + (milestone.full_name || milestone.title)">
+                                                        <i class="bi bi-envelope-paper-heart-fill" aria-hidden="true"></i>
+                                                        <span>Signed PartyPlatform Card</span>
+                                                    </a>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+
                                     <!-- Surprise Group Card & Goodwill Video Actions (Strictly hidden from celebrant / anniversary couple) -->
                                     <template x-if="milestone.can_contribute_surprise">
                                         <div class="ms-surprise-panel">

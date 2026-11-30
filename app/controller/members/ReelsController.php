@@ -1824,4 +1824,241 @@ final class ReelsController extends BaseController
             echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
         }
     }
+
+    /**
+     * API: Compile Sovereign Kinship Studio timeline into a real H.264/AAC MP4 master via FFmpeg.
+     */
+    public function studioRenderMaster(): void
+    {
+        header('Content-Type: application/json');
+
+        $userId = (string) ($_SESSION['id'] ?? '');
+        if ($userId === '') {
+            http_response_code(401);
+            echo json_encode(['status' => 401, 'message' => 'Authentication required.']);
+            return;
+        }
+
+        $rawBody = file_get_contents('php://input');
+        $decoded = is_string($rawBody) && $rawBody !== '' ? json_decode($rawBody, true) : null;
+        $payload = is_array($decoded) ? $decoded : $_POST;
+
+        $sessionToken = (string) ($_SESSION['token'] ?? '');
+        $providedToken = (string) ($payload['token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        if ($sessionToken === '' || $providedToken === '' || !hash_equals($sessionToken, $providedToken)) {
+            http_response_code(403);
+            echo json_encode(['status' => 403, 'message' => 'Invalid CSRF security token.']);
+            return;
+        }
+
+        $rootDir = dirname(__DIR__, 3);
+        $rawClips = is_array($payload['clips'] ?? null) ? $payload['clips'] : [];
+        $resolvedClips = [];
+        foreach ($rawClips as $clip) {
+            if (!is_array($clip)) {
+                continue;
+            }
+            $rel = trim((string) ($clip['file_path'] ?? ''));
+            if ($rel === '' || str_contains($rel, '..') || preg_match('/^(https?|file|data|javascript):/i', $rel) === 1) {
+                continue;
+            }
+            if (!str_starts_with($rel, '/public/uploads/') && !str_starts_with($rel, '/uploads/')) {
+                continue;
+            }
+            $abs = $rootDir . $rel;
+            if (!is_file($abs)) {
+                continue;
+            }
+            $resolvedClips[] = [
+                'file_path'    => $abs,
+                'media_type'   => (string) ($clip['media_type'] ?? 'video'),
+                'duration_sec' => (float) ($clip['duration_sec'] ?? 5.0),
+                'trim_in_sec'  => (float) ($clip['trim_in_sec'] ?? 0.0),
+                'speed'        => (float) ($clip['speed'] ?? 1.0),
+                'label'        => (string) ($clip['label'] ?? ''),
+            ];
+        }
+
+        if (empty($resolvedClips)) {
+            http_response_code(422);
+            echo json_encode(['status' => 422, 'message' => 'No uploaded video or photo clips found on the timeline.']);
+            return;
+        }
+
+        $safeUserId = preg_replace('/[^a-zA-Z0-9_-]/', '', $userId) ?: 'member';
+        $renderUuid = 'fvs_' . bin2hex(random_bytes(8));
+        $aspectRatio = in_array((string) ($payload['aspect_ratio'] ?? '9:16'), ['9:16', '16:9', '1:1'], true)
+            ? (string) $payload['aspect_ratio']
+            : '9:16';
+        $resKey = strtolower((string) ($payload['target_resolution'] ?? '1080p'));
+        $dims = match ($resKey) {
+            '4k' => match ($aspectRatio) {
+                '16:9'  => [3840, 2160],
+                '1:1'   => [2160, 2160],
+                default => [2160, 3840],
+            },
+            default => match ($aspectRatio) {
+                '16:9'  => [1920, 1080],
+                '1:1'   => [1080, 1080],
+                default => [1080, 1920],
+            },
+        };
+
+        try {
+            $bins = \Src\Media\SovereignVideoJobHandler::resolveFfmpegBinaries();
+            if ($bins['ffmpeg'] === null || $bins['ffprobe'] === null) {
+                throw new \RuntimeException('FFMPEG_UNAVAILABLE: ffmpeg/ffprobe binaries are not installed on this host.');
+            }
+
+            $userDir = $rootDir . '/storage/renders/family_' . $safeUserId;
+            if (!is_dir($userDir)) {
+                @mkdir($userDir, 0755, true);
+            }
+            $outputPath = $userDir . '/' . $renderUuid . '.mp4';
+            $statusPath = $userDir . '/' . $renderUuid . '.status.json';
+            $jobPath = $userDir . '/' . $renderUuid . '.job.json';
+            $downloadUrl = '/api/family-studio/download/' . rawurlencode($renderUuid);
+            $statusUrl = '/api/family-studio/render-status/' . rawurlencode($renderUuid);
+
+            file_put_contents($statusPath, json_encode([
+                'render_status'   => 'rendering',
+                'render_progress' => 10,
+                'download_url'    => '',
+                'message'         => 'Compiling MP4 master...',
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+            $pipAbsPath = '';
+            $enablePip = ($payload['enable_pip'] ?? true) !== false;
+            if ($enablePip) {
+                $rawPip = trim((string) ($payload['pip_file_path'] ?? ''));
+                if ($rawPip !== '' && !str_contains($rawPip, '..') && (str_starts_with($rawPip, '/public/uploads/') || str_starts_with($rawPip, '/uploads/')) && is_file($rootDir . $rawPip)) {
+                    $pipAbsPath = $rootDir . $rawPip;
+                } elseif (count($resolvedClips) >= 2) {
+                    $pipAbsPath = $resolvedClips[1]['file_path'];
+                }
+            }
+
+            file_put_contents($jobPath, json_encode([
+                'clips'        => $resolvedClips,
+                'output_path'  => $outputPath,
+                'status_path'  => $statusPath,
+                'download_url' => $downloadUrl,
+                'options'      => [
+                    'width'         => $dims[0],
+                    'height'        => $dims[1],
+                    'fps'           => (int) ($payload['frame_rate'] ?? 30),
+                    'pip_file_path' => $pipAbsPath,
+                ],
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+            $phpBin = '';
+            $phpCandidates = [
+                trim((string) ($_ENV['PHP_CLI_BIN'] ?? getenv('PHP_CLI_BIN') ?: '')),
+                PHP_SAPI === 'cli' && defined('PHP_BINARY') ? (string) PHP_BINARY : '',
+                '/usr/local/bin/php',
+                '/usr/bin/php',
+                '/opt/homebrew/bin/php',
+            ];
+            foreach ($phpCandidates as $candidate) {
+                if ($candidate !== '' && is_executable($candidate) && !str_contains(basename($candidate), 'lsphp') && !str_contains(basename($candidate), 'php-fpm')) {
+                    $phpBin = $candidate;
+                    break;
+                }
+            }
+            if ($phpBin === '') {
+                $phpBin = 'php';
+            }
+
+            $workerScript = $rootDir . '/scripts/compile_family_video_job.php';
+            $cmd = sprintf(
+                'nohup %s %s %s > /dev/null 2>&1 &',
+                escapeshellarg($phpBin),
+                escapeshellarg($workerScript),
+                escapeshellarg($jobPath)
+            );
+            @exec($cmd);
+
+            http_response_code(202);
+            echo json_encode([
+                'status'        => 202,
+                'render_status' => 'rendering',
+                'message'       => 'Compiling your MP4 master in the background...',
+                'render_uuid'   => $renderUuid,
+                'status_url'    => $statusUrl,
+            ]);
+        } catch (\RuntimeException $e) {
+            $msg = $e->getMessage();
+            $isUnavailable = str_starts_with($msg, 'FFMPEG_UNAVAILABLE:');
+            http_response_code($isUnavailable ? 503 : 422);
+            echo json_encode([
+                'status'               => $isUnavailable ? 503 : 422,
+                'message'              => $isUnavailable ? 'Server compiler unavailable; falling back to browser export.' : $msg,
+                'fallback_recommended' => $isUnavailable ? 'browser' : null,
+            ]);
+        } catch (\Throwable) {
+            http_response_code(500);
+            echo json_encode(['status' => 500, 'message' => 'Failed to compile master MP4.']);
+        }
+    }
+
+    /**
+     * Poll background FamilyPlatform MP4 master compilation status.
+     */
+    public function studioRenderStatus(?string $renderUuid = null): void
+    {
+        header('Content-Type: application/json');
+        $userId = (string) ($_SESSION['id'] ?? '');
+        if ($userId === '') {
+            http_response_code(401);
+            echo json_encode(['status' => 401, 'message' => 'Authentication required.']);
+            return;
+        }
+        $safeUserId = preg_replace('/[^a-zA-Z0-9_-]/', '', $userId) ?: '';
+        $safeUuid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $renderUuid) ?: '';
+        $statusPath = dirname(__DIR__, 3) . '/storage/renders/family_' . $safeUserId . '/' . $safeUuid . '.status.json';
+        if ($safeUserId === '' || $safeUuid === '' || !is_file($statusPath)) {
+            http_response_code(404);
+            echo json_encode(['status' => 404, 'message' => 'Render job not found.']);
+            return;
+        }
+        $decoded = json_decode((string) file_get_contents($statusPath), true);
+        if (!is_array($decoded)) {
+            http_response_code(500);
+            echo json_encode(['status' => 500, 'message' => 'Invalid render status file.']);
+            return;
+        }
+        echo json_encode(['status' => 200] + $decoded);
+    }
+
+    /**
+     * Stream/download a compiled FamilyPlatform MP4 master from private storage/renders/.
+     */
+    public function studioDownloadMaster(?string $renderUuid = null): void
+    {
+        $userId = (string) ($_SESSION['id'] ?? '');
+        if ($userId === '') {
+            http_response_code(401);
+            echo 'Authentication required.';
+            return;
+        }
+        $safeUserId = preg_replace('/[^a-zA-Z0-9_-]/', '', $userId) ?: '';
+        $safeUuid = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $renderUuid) ?: '';
+        $path = dirname(__DIR__, 3) . '/storage/renders/family_' . $safeUserId . '/' . $safeUuid . '.mp4';
+        if ($safeUserId === '' || $safeUuid === '' || !is_file($path)) {
+            http_response_code(404);
+            echo 'Compiled master video not found.';
+            return;
+        }
+        header('Content-Type: video/mp4');
+        header('Content-Length: ' . (int) filesize($path));
+        header('Accept-Ranges: bytes');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, max-age=3600');
+        if (isset($_GET['download']) && (string) $_GET['download'] === '1') {
+            header('Content-Disposition: attachment; filename="family-studio-' . $safeUuid . '.mp4"');
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') {
+            readfile($path);
+        }
+    }
 }

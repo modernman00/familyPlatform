@@ -199,7 +199,7 @@ html.dark-mode #discoveryJourneyWidget .dj-status-text--completed {
             <button type="button"
                     class="btn btn-outline-light rounded-pill px-3.5 py-2 fw-semibold small d-inline-flex align-items-center gap-2"
                     @click="showAllStudiosModal = true"
-                    style="min-height: 44px; white-space: nowrap; flex-shrink: 0; border-color: rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.08);">
+                    style="min-height: 44px; white-space: nowrap; flex-shrink: 0; color: #ffffff; border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.12);">
                 <i class="bi bi-grid-fill"></i>
                 <span>Explore All 15 Studios</span>
             </button>

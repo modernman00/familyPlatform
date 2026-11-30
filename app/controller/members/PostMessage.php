@@ -542,8 +542,11 @@ final class PostMessage
                     error_log('[PostMessage::deleteComment replies] ' . $e->getMessage());
                 }
 
-                // trigger pusher to update all the UI elements for the deleted comment
-                Pusher::broadcastToFamily((string) ($post['postFamCode'] ?? ''), 'delete-comment', ['commentNo' => $commentNo, 'postNo' => $commentPostNo]);
+                // trigger pusher to update all the UI elements for the deleted comment across all targeted family channels
+                self::broadcastToPostFamilies($commentPostNo, (string) ($post['postFamCode'] ?? ''), 'delete-comment', [
+                    'commentNo' => $commentNo,
+                    'postNo' => $commentPostNo,
+                ]);
 
                 msgSuccess(200, "comment deleted successfully");
             } else {
@@ -661,11 +664,42 @@ final class PostMessage
                 error_log('[PostMessage::deletePost hashtags] ' . $th->getMessage());
             }
 
-            Pusher::broadcastToFamily((string) ($post['postFamCode'] ?? ''), 'delete-post', ['postNo' => $postNo]);
+            self::broadcastToPostFamilies($postNo, (string) ($post['postFamCode'] ?? ''), 'delete-post', ['postNo' => $postNo]);
 
             msgSuccess(200, "post deleted successfully");
         } catch (\Throwable $th) {
             \showError($th);
+        }
+    }
+
+    /**
+     * Broadcasts a post/comment Pusher event to the post's primary family code
+     * and any additional family codes in `post_family_targets`.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private static function broadcastToPostFamilies(string|int $postNo, string $primaryFamCode, string $event, array $payload): void
+    {
+        $codes = [];
+        $cleanPrimary = strtoupper(trim(ltrim($primaryFamCode, '#')));
+        if ($cleanPrimary !== '') {
+            $codes[$cleanPrimary] = true;
+        }
+        try {
+            $stmt = \Src\Db::connect2()->prepare('SELECT family_code FROM post_family_targets WHERE post_no = ?');
+            $stmt->execute([(string) $postNo]);
+            while ($row = $stmt->fetch(\PDO::FETCH_ASSOC)) {
+                $c = strtoupper(trim(ltrim((string) ($row['family_code'] ?? ''), '#')));
+                if ($c !== '') {
+                    $codes[$c] = true;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[PostMessage::broadcastToPostFamilies] ' . $e->getMessage());
+        }
+
+        foreach (array_keys($codes) as $famCode) {
+            Pusher::broadcastToFamily($famCode, $event, $payload);
         }
     }
 

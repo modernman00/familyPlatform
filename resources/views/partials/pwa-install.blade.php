@@ -262,6 +262,13 @@
     color: #ffffff !important;
     background: rgba(255, 255, 255, 0.1) !important;
   }
+  body.dark-mode #pwa-ios-overlay .pwa-ios-steps {
+    background: rgba(15, 23, 42, 0.8) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+  body.dark-mode #pwa-ios-overlay .pwa-step {
+    color: #f8fafc !important;
+  }
   @media (prefers-reduced-motion: reduce) {
     #pwa-install-banner,
     #pwa-ios-overlay {

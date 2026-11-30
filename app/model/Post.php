@@ -73,6 +73,7 @@ final class Post extends Select
         $query = "SELECT post.*, profilePics.img 
                   FROM post 
                   LEFT JOIN profilePics ON post.id = profilePics.id 
+                  WHERE post.date_deleted IS NULL
                   ORDER BY post.post_no DESC";
         return parent::selectFn2($query);
     }
@@ -82,6 +83,7 @@ final class Post extends Select
         $query = "SELECT post.*, profilePics.img 
                   FROM post 
                   LEFT JOIN profilePics ON post.id = profilePics.id 
+                  WHERE post.date_deleted IS NULL
                   ORDER BY post.date_created ASC";
         return parent::selectFn2($query);
     }
@@ -92,6 +94,7 @@ final class Post extends Select
         $query = "SELECT comment.*, profilePics.img 
                   FROM comment 
                   LEFT JOIN profilePics ON comment.id = profilePics.id 
+                  WHERE comment.date_deleted IS NULL
                   ORDER BY comment.date_created ASC";
         return parent::selectFn2($query);
     }

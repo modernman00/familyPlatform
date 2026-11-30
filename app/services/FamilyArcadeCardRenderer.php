@@ -139,6 +139,28 @@ final class FamilyArcadeCardRenderer
                 'accentSoft' => [15, 118, 110],
                 'badgeFill' => [19, 78, 74],
             ],
+            'kinmaths' => [
+                'slug' => 'kinmaths',
+                'name' => 'KinMaths',
+                'tag' => 'Speed Arithmetic',
+                'hook' => 'Solve rapid-fire mental maths rounds for streak points',
+                'summary' => 'Race the clock through crisp addition, multiplication, and algebraic puzzles built for every generation.',
+                'gridLabel' => ['easy' => '8 ROUNDS • WARM-UP', 'medium' => '10 ROUNDS • SPRINT', 'hard' => '12 ROUNDS • MASTER'],
+                'accent' => [96, 165, 250],
+                'accentSoft' => [37, 99, 235],
+                'badgeFill' => [30, 58, 138],
+            ],
+            'kingeo' => [
+                'slug' => 'kingeo',
+                'name' => 'KinGeo',
+                'tag' => 'World Heritage',
+                'hook' => 'Pinpoint capitals, landmarks & diaspora geography',
+                'summary' => 'Test your family\'s global knowledge across world capitals, iconic rivers, and heritage landmarks.',
+                'gridLabel' => ['easy' => '8 ROUNDS • EXPLORER', 'medium' => '10 ROUNDS • NAVIGATOR', 'hard' => '12 ROUNDS • ATLAS'],
+                'accent' => [52, 211, 153],
+                'accentSoft' => [5, 150, 105],
+                'badgeFill' => [6, 78, 59],
+            ],
             default => [
                 'slug' => 'kinzip',
                 'name' => 'KinZip',
@@ -441,6 +463,8 @@ final class FamilyArcadeCardRenderer
             'chess' => self::drawChessArtwork($img, $bx, $by, $bSize, $fontBold),
             'ayo' => self::drawAyoArtwork($img, $bx, $by, $bSize, $fontBold),
             'minesweeper' => self::drawMinesweeperArtwork($img, $bx, $by, $bSize, $fontBold),
+            'kinmaths' => self::drawQuizCardArtwork($img, $bx, $by, $bSize, $fontBold, '24 × 7 = ?', ['148', '168', '174', '156'], 1, [96, 165, 250]),
+            'kingeo' => self::drawQuizCardArtwork($img, $bx, $by, $bSize, $fontBold, 'CAPITAL OF NIGERIA', ['Lagos', 'Abuja', 'Ibadan', 'Kano'], 1, [52, 211, 153]),
             default => self::drawKinZipArtwork($img, $bx, $by, $bSize, $fontBold),
         };
 
@@ -1125,6 +1149,47 @@ final class FamilyArcadeCardRenderer
         $tw = self::measureTextWidth($font, $size, $text);
         $x = $cx - intdiv($tw, 2);
         self::drawText($img, $font, $size, $x, $baselineY, $rgb, $text);
+    }
+
+    /**
+     * Draw a crisp 2x2 quiz card artwork for KinMaths and KinGeo preview cards.
+     *
+     * @param list<string> $options
+     * @param array{0:int,1:int,2:int} $accent
+     */
+    private static function drawQuizCardArtwork(
+        GdImage $img,
+        int $bx,
+        int $by,
+        int $bSize,
+        string $fontBold,
+        string $prompt,
+        array $options,
+        int $correctIdx,
+        array $accent
+    ): void {
+        self::drawFilledRoundedRect($img, $bx + 24, $by + 48, $bx + $bSize - 24, $by + 250, 28, [15, 23, 42], 18);
+        self::drawRoundedRectOutline($img, $bx + 24, $by + 48, $bx + $bSize - 24, $by + 250, 28, $accent, 40, 3);
+        self::drawCenteredText($img, $prompt, $fontBold, 34, $bx + intdiv($bSize, 2), $by + 162, [255, 255, 255]);
+
+        $gap = 22;
+        $cellW = intdiv($bSize - 48 - $gap, 2);
+        $cellH = 168;
+        $startY = $by + 292;
+        for ($i = 0; $i < 4; $i++) {
+            $row = intdiv($i, 2);
+            $col = $i % 2;
+            $x1 = $bx + 24 + $col * ($cellW + $gap);
+            $y1 = $startY + $row * ($cellH + $gap);
+            $x2 = $x1 + $cellW;
+            $y2 = $y1 + $cellH;
+            $isCorrect = ($i === $correctIdx);
+            $fill = $isCorrect ? $accent : [30, 41, 59];
+            $textCol = $isCorrect ? [15, 23, 42] : [226, 232, 240];
+            self::drawFilledRoundedRect($img, $x1, $y1, $x2, $y2, 22, $fill, $isCorrect ? 10 : 22);
+            self::drawRoundedRectOutline($img, $x1, $y1, $x2, $y2, 22, $accent, $isCorrect ? 0 : 75, 2);
+            self::drawCenteredText($img, $options[$i] ?? '', $fontBold, 28, intdiv($x1 + $x2, 2), intdiv($y1 + $y2, 2) + 10, $textCol);
+        }
     }
 
     private static function measureTextWidth(string $font, int $size, string $text): int

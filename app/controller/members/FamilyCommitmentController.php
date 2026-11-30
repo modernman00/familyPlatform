@@ -51,6 +51,7 @@ final class FamilyCommitmentController extends BaseController
             $commitments = [];
         }
         try {
+            $this->service->dispatchDueReminders();
             $dueReminders = $this->service->getDueInAppReminders($userId);
         } catch (\Throwable $e) {
             error_log('FamilyCommitmentController::index getDueInAppReminders error: ' . $e->getMessage());
@@ -83,6 +84,7 @@ final class FamilyCommitmentController extends BaseController
 
         $famCodes = $this->currentFamCodes($userId);
         try {
+            $this->service->dispatchDueReminders();
             $commitments = $this->service->listForUser($userId, $famCodes);
             $reminders = $this->service->getDueInAppReminders($userId);
         } catch (\Throwable $e) {
@@ -269,6 +271,43 @@ final class FamilyCommitmentController extends BaseController
             $this->sendApiPayload(403, ['status' => 'error', 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {
             $this->sendApiPayload(500, ['status' => 'error', 'message' => 'Unable to dismiss reminder right now.']);
+        }
+    }
+
+    /**
+     * Send an immediate Web Push and in-app notification reminder for a commitment.
+     * POST /api/commitments/[*:id]/remind
+     */
+    public function remind(string $id): void
+    {
+        $userId = $this->requireApiUserId();
+        if ($userId === '') {
+            return;
+        }
+
+        $payload = $this->readRequestPayload();
+        if (!$this->verifyCsrf($payload)) {
+            $this->sendApiPayload(403, ['status' => 'error', 'message' => 'Invalid or missing CSRF token.']);
+            return;
+        }
+
+        $famCodes = $this->currentFamCodes($userId);
+
+        try {
+            $result = $this->service->sendManualReminder($userId, $famCodes, $id);
+            $this->sendApiPayload(200, [
+                'status' => 'success',
+                'message' => 'Web Push & in-app notification sent.',
+                'dispatched' => $result['dispatched'],
+                'push_dispatched' => $result['push_dispatched'],
+            ]);
+        } catch (NotFoundException $e) {
+            $this->sendApiPayload(404, ['status' => 'error', 'message' => $e->getMessage()]);
+        } catch (ForbiddenException $e) {
+            $this->sendApiPayload(403, ['status' => 'error', 'message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            error_log('FamilyCommitmentController::remind error: ' . $e->getMessage());
+            $this->sendApiPayload(500, ['status' => 'error', 'message' => 'Unable to send reminder right now.']);
         }
     }
 

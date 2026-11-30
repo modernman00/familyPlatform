@@ -1,11 +1,169 @@
 @extends('layouts.profileBase')
 
 @section('content')
+<style nonce="{{ csp_nonce($nonce ?? null) }}">
+    .lh-studio-pill {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #92400e;
+        background: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(217, 119, 6, 0.35);
+        padding: 4px 14px;
+        border-radius: 999px;
+    }
+    body.dark-mode .lh-studio-pill,
+    body.dark-theme .lh-studio-pill,
+    [data-bs-theme="dark"] .lh-studio-pill {
+        color: #fde68a;
+        background: rgba(245, 158, 11, 0.2);
+        border-color: rgba(251, 191, 36, 0.45);
+    }
+    .lh-mode-tabs {
+        background: var(--surface-elevated, #f1f5f9);
+        border: 1px solid var(--border-subtle, #e2e8f0);
+    }
+    .heirloom-tab-btn {
+        min-height: 44px;
+        min-width: 44px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--text-secondary, #334155);
+        border: 0;
+        transition: all 0.2s ease;
+    }
+    .heirloom-tab-btn:hover {
+        color: var(--text-main, #0f172a);
+        background: rgba(148, 163, 184, 0.14);
+    }
+    .heirloom-tab-btn.is-active {
+        background: #0f172a;
+        color: #ffffff;
+    }
+    body.dark-mode .heirloom-tab-btn.is-active,
+    body.dark-theme .heirloom-tab-btn.is-active,
+    [data-bs-theme="dark"] .heirloom-tab-btn.is-active {
+        background: var(--brand-primary, #ff4d61);
+        color: #ffffff;
+    }
+    .lh-panel-card {
+        background: var(--surface-card, #ffffff);
+        border: 1px solid var(--border-subtle, #e2e8f0);
+        border-radius: 20px;
+    }
+    .lh-subpanel {
+        background: var(--surface-elevated, #f8fafc);
+        border: 1px solid var(--border-subtle, #e2e8f0);
+    }
+    .lh-heading-main {
+        color: var(--text-main, #0f172a);
+    }
+    .lh-text-muted {
+        color: var(--text-secondary, #475569);
+    }
+    .lh-badge-soft {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text-secondary, #475569);
+        background: var(--surface-elevated, #f1f5f9);
+        border: 1px solid var(--border-subtle, #e2e8f0);
+        padding: 4px 12px;
+        border-radius: 999px;
+    }
+    .lh-badge-blue {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #1d4ed8;
+        background: rgba(37, 99, 235, 0.1);
+        border: 1px solid rgba(37, 99, 235, 0.22);
+        padding: 4px 12px;
+        border-radius: 999px;
+    }
+    body.dark-mode .lh-badge-blue,
+    body.dark-theme .lh-badge-blue,
+    [data-bs-theme="dark"] .lh-badge-blue {
+        color: #93c5fd;
+        background: rgba(59, 130, 246, 0.2);
+        border-color: rgba(96, 165, 250, 0.35);
+    }
+    .lh-badge-purple {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #6d28d9;
+        background: rgba(124, 58, 237, 0.1);
+        border: 1px solid rgba(124, 58, 237, 0.22);
+        padding: 4px 12px;
+        border-radius: 999px;
+    }
+    body.dark-mode .lh-badge-purple,
+    body.dark-theme .lh-badge-purple,
+    [data-bs-theme="dark"] .lh-badge-purple {
+        color: #c4b5fd;
+        background: rgba(139, 92, 246, 0.2);
+        border-color: rgba(167, 139, 250, 0.35);
+    }
+    .lh-cal-box {
+        background: #faf5ff;
+        border: 1px solid #e9d5ff;
+    }
+    .lh-cal-title { color: #4c1d95; }
+    .lh-cal-sub { color: #5b21b6; }
+    body.dark-mode .lh-cal-box,
+    body.dark-theme .lh-cal-box,
+    [data-bs-theme="dark"] .lh-cal-box {
+        background: rgba(109, 40, 217, 0.14);
+        border-color: rgba(167, 139, 250, 0.3);
+    }
+    body.dark-mode .lh-cal-title,
+    body.dark-theme .lh-cal-title,
+    [data-bs-theme="dark"] .lh-cal-title { color: #ede9fe; }
+    body.dark-mode .lh-cal-sub,
+    body.dark-theme .lh-cal-sub,
+    [data-bs-theme="dark"] .lh-cal-sub { color: #ddd6fe; }
+    .lh-cal-metric {
+        background: var(--surface-card, #ffffff);
+        border: 1px solid var(--border-subtle, #ddd6fe);
+    }
+    .lh-summary-blue {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1e3a8a;
+        font-size: 13px;
+    }
+    body.dark-mode .lh-summary-blue,
+    body.dark-theme .lh-summary-blue,
+    [data-bs-theme="dark"] .lh-summary-blue {
+        background: rgba(30, 58, 138, 0.25);
+        border-color: rgba(96, 165, 250, 0.35);
+        color: #dbeafe;
+    }
+    .lh-empty-warn {
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: #9a3412;
+        font-size: 13px;
+    }
+    body.dark-mode .lh-empty-warn,
+    body.dark-theme .lh-empty-warn,
+    [data-bs-theme="dark"] .lh-empty-warn {
+        background: rgba(180, 83, 9, 0.18);
+        border-color: rgba(251, 191, 36, 0.35);
+        color: #fde68a;
+    }
+</style>
 <div class="container py-4" id="livingHeirloomStudioRoot">
     @include('member.creativeStudioTabs', ['creativeTab' => 'heirloom'])
 
     <div class="mb-4 text-center">
-        <span style="display:inline-block; font-size:12px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:#b45309; background:rgba(217,119,6,0.1); border:1px solid rgba(217,119,6,0.25); padding:4px 14px; border-radius:999px;">
+        <span class="lh-studio-pill">
             🏛️ Sovereign Heritage &amp; Portrait Studio
         </span>
         <h1 class="lh-title" style="font-size:2rem; font-weight:800; margin-top:10px; letter-spacing:-0.02em;">
@@ -18,17 +176,14 @@
 
     <!-- 3-Mode Studio Navigation Tabs (44x44px safe touch targets, nowrap) -->
     <div class="d-flex justify-content-center mb-4" style="overflow-x:auto;">
-        <div class="d-inline-flex flex-wrap justify-content-center gap-2 p-2 rounded-4" style="background:#f1f5f9; border:1px solid #e2e8f0;" role="tablist" aria-label="Portrait Studio Modes">
-            <button type="button" class="heirloom-tab-btn btn fw-bold px-3" data-tab="motion" role="tab" aria-selected="true"
-                style="min-height:44px; min-width:44px; white-space:nowrap; flex-shrink:0; border-radius:12px; background:#0f172a; color:#ffffff; border:0;">
+        <div class="d-inline-flex flex-wrap justify-content-center gap-2 p-2 rounded-4 lh-mode-tabs" role="tablist" aria-label="Portrait Studio Modes">
+            <button type="button" class="heirloom-tab-btn btn fw-bold px-3 is-active" data-tab="motion" role="tab" aria-selected="true">
                 ✨ Living Motion &amp; Talk
             </button>
-            <button type="button" class="heirloom-tab-btn btn fw-bold px-3" data-tab="ageing" role="tab" aria-selected="false"
-                style="min-height:44px; min-width:44px; white-space:nowrap; flex-shrink:0; border-radius:12px; background:transparent; color:#334155; border:0;">
+            <button type="button" class="heirloom-tab-btn btn fw-bold px-3" data-tab="ageing" role="tab" aria-selected="false">
                 ⏳ Age Progression (+10/+20… Yrs)
             </button>
-            <button type="button" class="heirloom-tab-btn btn fw-bold px-3" data-tab="ancestral" role="tab" aria-selected="false"
-                style="min-height:44px; min-width:44px; white-space:nowrap; flex-shrink:0; border-radius:12px; background:transparent; color:#334155; border:0;">
+            <button type="button" class="heirloom-tab-btn btn fw-bold px-3" data-tab="ancestral" role="tab" aria-selected="false">
                 🧬 Ancestral Reverse Computation
             </button>
         </div>
@@ -47,30 +202,30 @@
     <div id="tabPanelAgeing" class="heirloom-tab-panel d-none">
         <div class="row justify-content-center">
             <div class="col-lg-10">
-                <div class="card p-4 p-md-5 mb-4 shadow-sm" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:20px;">
+                <div class="card p-4 p-md-5 mb-4 shadow-sm lh-panel-card">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                        <span style="font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:#1d4ed8; background:rgba(37,99,235,0.1); border:1px solid rgba(37,99,235,0.22); padding:4px 12px; border-radius:999px;">
+                        <span class="lh-badge-blue">
                             ⏳ Chronological Ageing Engine
                         </span>
-                        <span id="ageProgBadge" style="font-size:12px; font-weight:700; color:#475569; background:#f1f5f9; padding:4px 12px; border-radius:999px;">
+                        <span id="ageProgBadge" class="lh-badge-soft">
                             Ready to Forecast
                         </span>
                     </div>
-                    <h2 style="font-size:1.35rem; font-weight:800; color:#0f172a; margin-bottom:6px;">
+                    <h2 class="lh-heading-main" style="font-size:1.35rem; font-weight:800; margin-bottom:6px;">
                         Predict How Someone Will Look in 10, 20, 30 or 40 Years
                     </h2>
-                    <p style="color:#475569; font-size:14px; margin-bottom:20px;">
+                    <p class="lh-text-muted" style="font-size:14px; margin-bottom:20px;">
                         Identity-locked facial ageing projection preserving bone structure, eye geometry, and complexion while modelling natural chronological maturity.
                     </p>
 
                     <div class="row g-4 align-items-start">
                         <div class="col-md-5">
-                            <div class="p-3 rounded-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
-                                <label for="ageProgPhotoInput" class="form-label fw-bold" style="color:#0f172a; font-size:13px;">1. Upload or Choose Portrait</label>
+                            <div class="p-3 rounded-4 lh-subpanel">
+                                <label for="ageProgPhotoInput" class="form-label fw-bold lh-heading-main" style="font-size:13px;">1. Upload or Choose Portrait</label>
                                 <input type="file" id="ageProgPhotoInput" accept="image/jpeg,image/png,image/webp" class="form-control mb-3" style="min-height:44px;">
 
                                 @if(!empty($treeInventory['photographed']))
-                                <label for="ageProgTreeSelect" class="form-label fw-bold" style="color:#0f172a; font-size:13px;">Or Pick from Family Tree</label>
+                                <label for="ageProgTreeSelect" class="form-label fw-bold lh-heading-main" style="font-size:13px;">Or Pick from Family Tree</label>
                                 <select id="ageProgTreeSelect" class="form-select mb-3" style="min-height:44px;">
                                     <option value="">-- Select photographed relative --</option>
                                     @foreach($treeInventory['photographed'] as $pm)
@@ -81,11 +236,11 @@
 
                                 <div class="row g-2 mb-3">
                                     <div class="col-6">
-                                        <label for="ageProgCurrentAge" class="form-label fw-bold" style="color:#0f172a; font-size:13px;">Current Age</label>
+                                        <label for="ageProgCurrentAge" class="form-label fw-bold lh-heading-main" style="font-size:13px;">Current Age</label>
                                         <input type="number" id="ageProgCurrentAge" class="form-control" value="30" min="1" max="90" style="min-height:44px;">
                                     </div>
                                     <div class="col-6">
-                                        <label for="ageProgDelta" class="form-label fw-bold" style="color:#0f172a; font-size:13px;">Years Ahead</label>
+                                        <label for="ageProgDelta" class="form-label fw-bold lh-heading-main" style="font-size:13px;">Years Ahead</label>
                                         <select id="ageProgDelta" class="form-select" style="min-height:44px;">
                                             <option value="10">+10 Years</option>
                                             <option value="20" selected>+20 Years</option>
@@ -106,21 +261,21 @@
                         <div class="col-md-7">
                             <div class="row g-3">
                                 <div class="col-6 text-center">
-                                    <div class="p-2 rounded-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
-                                        <span class="d-block fw-bold mb-2" style="font-size:12px; color:#475569;">Original Portrait</span>
+                                    <div class="p-2 rounded-4 lh-subpanel">
+                                        <span class="d-block fw-bold mb-2 lh-text-muted" style="font-size:12px;">Original Portrait</span>
                                         <img id="ageProgBeforeImg" src="" alt="Original Portrait Preview" class="img-fluid rounded-3 d-none" style="max-height:260px; object-fit:cover; width:100%;">
-                                        <div id="ageProgBeforeEmpty" class="py-5" style="color:#64748b; font-size:13px;">Select or upload a photo</div>
+                                        <div id="ageProgBeforeEmpty" class="py-5 lh-text-muted" style="font-size:13px;">Select or upload a photo</div>
                                     </div>
                                 </div>
                                 <div class="col-6 text-center">
-                                    <div class="p-2 rounded-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
-                                        <span class="d-block fw-bold mb-2" style="font-size:12px; color:#1d4ed8;">Projected Future</span>
+                                    <div class="p-2 rounded-4 lh-subpanel">
+                                        <span class="d-block fw-bold mb-2 text-primary" style="font-size:12px;">Projected Future</span>
                                         <img id="ageProgAfterImg" src="" alt="Age-Progressed Portrait" class="img-fluid rounded-3 d-none" style="max-height:260px; object-fit:cover; width:100%;">
-                                        <div id="ageProgAfterEmpty" class="py-5" style="color:#64748b; font-size:13px;">Projection appears here</div>
+                                        <div id="ageProgAfterEmpty" class="py-5 lh-text-muted" style="font-size:13px;">Projection appears here</div>
                                     </div>
                                 </div>
                             </div>
-                            <div id="ageProgSummary" class="mt-3 p-3 rounded-3 d-none" style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; font-size:13px;"></div>
+                            <div id="ageProgSummary" class="mt-3 p-3 rounded-3 d-none lh-summary-blue"></div>
                             <div class="d-flex flex-wrap gap-2 mt-3">
                                 <button type="button" id="sendAgedToMotionBtn" class="btn d-none fw-bold" style="min-height:44px; background:#0f172a; color:#ffffff; border-radius:12px; white-space:nowrap;">
                                     Animate This Portrait ✨
@@ -143,30 +298,30 @@
     <div id="tabPanelAncestral" class="heirloom-tab-panel d-none">
         <div class="row justify-content-center">
             <div class="col-lg-10">
-                <div class="card p-4 p-md-5 mb-4 shadow-sm" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:20px;">
+                <div class="card p-4 p-md-5 mb-4 shadow-sm lh-panel-card">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                        <span style="font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:#7c3aed; background:rgba(124,58,237,0.1); border:1px solid rgba(124,58,237,0.22); padding:4px 12px; border-radius:999px;">
+                        <span class="lh-badge-purple">
                             🧬 Family Tree Reverse Computation
                         </span>
-                        <span id="ancestralStatusBadge" style="font-size:12px; font-weight:700; color:#475569; background:#f1f5f9; padding:4px 12px; border-radius:999px;">
+                        <span id="ancestralStatusBadge" class="lh-badge-soft">
                             {{ count($treeInventory['photographed'] ?? []) }} Photographed · {{ count($treeInventory['unphotographed_ancestors'] ?? []) }} Unphotographed
                         </span>
                     </div>
-                    <h2 style="font-size:1.35rem; font-weight:800; color:#0f172a; margin-bottom:6px;">
+                    <h2 class="lh-heading-main" style="font-size:1.35rem; font-weight:800; margin-bottom:6px;">
                         Calibrate &amp; Synthesise Lost Ancestors from Your Family Tree
                     </h2>
-                    <p style="color:#475569; font-size:14px; margin-bottom:20px;">
+                    <p class="lh-text-muted" style="font-size:14px; margin-bottom:20px;">
                         First, calibrate the engine against your known photographed relatives to measure its <strong>Closeness to Exact</strong>. Then select any unphotographed grandparent, great-grandparent, or great-great-grandparent to reverse-compute their likely portrait.
                     </p>
 
                     <!-- Step 1: Tree Calibration -->
-                    <div class="p-3 p-md-4 rounded-4 mb-4" style="background:#faf5ff; border:1px solid #e9d5ff;">
+                    <div class="p-3 p-md-4 rounded-4 mb-4 lh-cal-box">
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                             <div>
-                                <h3 style="font-size:1rem; font-weight:800; color:#4c1d95; margin:0 0 4px 0;">
+                                <h3 class="lh-cal-title" style="font-size:1rem; font-weight:800; margin:0 0 4px 0;">
                                     Step 1: Calibrate Accuracy ("Check Closeness to Exact")
                                 </h3>
-                                <p id="calibrationSummaryText" style="font-size:13px; color:#5b21b6; margin:0;">
+                                <p id="calibrationSummaryText" class="lh-cal-sub" style="font-size:13px; margin:0;">
                                     Runs Leave-One-Out Cross-Validation across connected relatives in your Family Tree.
                                 </p>
                             </div>
@@ -178,17 +333,17 @@
                         </div>
                         <div id="calibrationMetricsBox" class="mt-3 d-none">
                             <div class="d-flex flex-wrap gap-3 align-items-center">
-                                <div class="px-3 py-2 rounded-3" style="background:#ffffff; border:1px solid #ddd6fe;">
-                                    <span style="font-size:11px; color:#6b7280; display:block;">Closeness to Exact</span>
-                                    <strong id="calClosenessScore" style="font-size:1.25rem; color:#5b21b6;">--%</strong>
+                                <div class="px-3 py-2 rounded-3 lh-cal-metric">
+                                    <span class="lh-text-muted" style="font-size:11px; display:block;">Closeness to Exact</span>
+                                    <strong id="calClosenessScore" class="lh-cal-sub" style="font-size:1.25rem;">--%</strong>
                                 </div>
-                                <div class="px-3 py-2 rounded-3" style="background:#ffffff; border:1px solid #ddd6fe;">
-                                    <span style="font-size:11px; color:#6b7280; display:block;">Calibrated Pairs</span>
-                                    <strong id="calPairsCount" style="font-size:1.25rem; color:#0f172a;">0</strong>
+                                <div class="px-3 py-2 rounded-3 lh-cal-metric">
+                                    <span class="lh-text-muted" style="font-size:11px; display:block;">Calibrated Pairs</span>
+                                    <strong id="calPairsCount" class="lh-heading-main" style="font-size:1.25rem;">0</strong>
                                 </div>
-                                <div class="px-3 py-2 rounded-3" style="background:#ffffff; border:1px solid #ddd6fe;">
-                                    <span style="font-size:11px; color:#6b7280; display:block;">Decay Weight (α)</span>
-                                    <strong id="calAlphaVal" style="font-size:1.25rem; color:#0f172a;">0.50</strong>
+                                <div class="px-3 py-2 rounded-3 lh-cal-metric">
+                                    <span class="lh-text-muted" style="font-size:11px; display:block;">Decay Weight (α)</span>
+                                    <strong id="calAlphaVal" class="lh-heading-main" style="font-size:1.25rem;">0.50</strong>
                                 </div>
                             </div>
                         </div>
@@ -197,8 +352,8 @@
                     <!-- Step 2: Select Unphotographed Ancestor & Synthesise -->
                     <div class="row g-4 align-items-start">
                         <div class="col-md-5">
-                            <div class="p-3 rounded-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
-                                <label for="targetAncestorSelect" class="form-label fw-bold" style="color:#0f172a; font-size:13px;">
+                            <div class="p-3 rounded-4 lh-subpanel">
+                                <label for="targetAncestorSelect" class="form-label fw-bold lh-heading-main" style="font-size:13px;">
                                     Step 2: Select Lost / Unphotographed Ancestor
                                 </label>
                                 <select id="targetAncestorSelect" class="form-select mb-3" style="min-height:44px;">
@@ -211,8 +366,8 @@
                                 </select>
 
                                 @if(empty($treeInventory['unphotographed_ancestors']))
-                                    <div class="p-3 rounded-3 mb-3" style="background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; font-size:13px;">
-                                        No unphotographed ancestors found in your Family Tree yet. <a href="/organogram/{{ $_SESSION['id'] ?? '' }}?mode=canvas" style="color:#b45309; font-weight:700;">Open your Family Tree</a> to add grandparents or great-grandparents.
+                                    <div class="p-3 rounded-3 mb-3 lh-empty-warn">
+                                        No unphotographed ancestors found in your Family Tree yet. <a href="/organogram/{{ $_SESSION['id'] ?? '' }}?mode=canvas" class="fw-bold text-decoration-underline" style="color:inherit;">Open your Family Tree</a> to add grandparents or great-grandparents.
                                     </div>
                                 @endif
 
@@ -225,17 +380,17 @@
                         </div>
 
                         <div class="col-md-7 text-center">
-                            <div class="p-3 rounded-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
+                            <div class="p-3 rounded-4 lh-subpanel">
                                 <span id="reverseResultBadge" class="d-inline-block mb-2 px-3 py-1 rounded-pill" style="font-size:11px; font-weight:700; background:#fef3c7; color:#92400e;">
                                     Calibrated Ancestral Reconstruction
                                 </span>
                                 <div class="my-2">
                                     <img id="reverseAncestorImg" src="" alt="Synthesised Ancestor Portrait" class="img-fluid rounded-4 d-none" style="max-height:300px; object-fit:cover;">
-                                    <div id="reverseAncestorEmpty" class="py-5" style="color:#64748b; font-size:13.5px;">
+                                    <div id="reverseAncestorEmpty" class="py-5 lh-text-muted" style="font-size:13.5px;">
                                         Select an unphotographed ancestor and click <strong>Synthesise Ancestor Portrait</strong>.
                                     </div>
                                 </div>
-                                <div id="reverseRelativesList" class="text-start mt-3 d-none" style="font-size:12.5px; color:#334155;"></div>
+                                <div id="reverseRelativesList" class="text-start mt-3 d-none lh-text-muted" style="font-size:12.5px;"></div>
                                 <div class="d-flex justify-content-center flex-wrap gap-2 mt-3">
                                     <button type="button" id="animateAncestorBtn" class="btn d-none fw-bold" style="min-height:44px; background:#0f172a; color:#ffffff; border-radius:12px; white-space:nowrap;">
                                         Bring Ancestor to Life ✨
@@ -257,20 +412,20 @@
 
     @if(!empty($heirlooms))
     <div class="mt-5">
-        <h3 style="font-size:1.35rem; font-weight:800; color:#0f172a; margin-bottom:16px;">
+        <h3 class="lh-heading-main" style="font-size:1.35rem; font-weight:800; margin-bottom:16px;">
             Family Heirloom Gallery ({{ count($heirlooms) }})
         </h3>
         <div class="row g-4">
             @foreach($heirlooms as $item)
             <div class="col-md-4 col-sm-6">
-                <div class="card p-3 shadow-sm rounded-4 h-100" style="background:#ffffff; border:1px solid #e2e8f0;">
+                <div class="card p-3 shadow-sm rounded-4 h-100 lh-panel-card">
                     <img src="{{ $item['image_url'] }}" alt="{{ $item['ancestor_name'] }}" style="width:100%; height:200px; object-fit:cover; border-radius:12px;">
                     <div class="mt-3">
                         <div class="d-flex justify-content-between align-items-center gap-2">
-                            <h5 class="text-truncate" title="{{ $item['ancestor_name'] }}" style="font-size:1.05rem; font-weight:700; color:#0f172a; margin:0;">{{ $item['ancestor_name'] }}</h5>
+                            <h5 class="text-truncate lh-heading-main" title="{{ $item['ancestor_name'] }}" style="font-size:1.05rem; font-weight:700; margin:0;">{{ $item['ancestor_name'] }}</h5>
                             <span class="badge bg-light text-dark" style="flex-shrink:0;">{{ $item['era_year'] }}</span>
                         </div>
-                        <p style="color:#475569; font-size:13px; margin:6px 0 0 0;">{{ $item['story_note'] }}</p>
+                        <p class="lh-text-muted" style="font-size:13px; margin:6px 0 0 0;">{{ $item['story_note'] }}</p>
                     </div>
                 </div>
             </div>
@@ -296,8 +451,7 @@ document.addEventListener('DOMContentLoaded', function() {
         tabButtons.forEach(function(btn) {
             var active = btn.getAttribute('data-tab') === tabKey;
             btn.setAttribute('aria-selected', active ? 'true' : 'false');
-            btn.style.background = active ? '#0f172a' : 'transparent';
-            btn.style.color = active ? '#ffffff' : '#334155';
+            btn.classList.toggle('is-active', active);
         });
         Object.keys(panels).forEach(function(k) {
             if (panels[k]) {

@@ -54,6 +54,15 @@ final class NotificationController extends Select
                 } catch (\Throwable) {}
             }
 
+            // Trigger idempotent per-minute check for due Family Commitment Web Push & in-app reminders
+            $commitmentMinKey = 'commitments_notif_checked_' . date('Y-m-d_H:i');
+            if (empty($_SESSION[$commitmentMinKey])) {
+                $_SESSION[$commitmentMinKey] = true;
+                try {
+                    (new \App\services\FamilyCommitmentService())->dispatchDueReminders();
+                } catch (\Throwable) {}
+            }
+
             // Read-only: drop the session lock so this does not block the profile
             // page's other concurrent AJAX calls sharing the same session file.
             \releaseSessionLock();
@@ -102,6 +111,15 @@ final class NotificationController extends Select
                     $primaryFam = is_string($_SESSION['famCode'] ?? null) ? $_SESSION['famCode'] : '';
                     $codes = $_SESSION['famCodes'] ?? ($primaryFam !== '' ? [$primaryFam] : []);
                     $memoryService->dispatchDailyMemoriesAndMilestonesForUser($userId, (array)$codes);
+                } catch (\Throwable) {}
+            }
+
+            // Trigger idempotent per-minute check for due Family Commitment Web Push & in-app reminders
+            $commitmentMinKey = 'commitments_notif_checked_' . date('Y-m-d_H:i');
+            if (empty($_SESSION[$commitmentMinKey])) {
+                $_SESSION[$commitmentMinKey] = true;
+                try {
+                    (new \App\services\FamilyCommitmentService())->dispatchDueReminders();
                 } catch (\Throwable) {}
             }
 
@@ -385,6 +403,13 @@ final class NotificationController extends Select
                 }
             } catch (\Throwable) {}
             return '/member/trivia';
+        }
+
+        // 3c. Family Commitments (reminders, shared commitments, check-ins)
+        if (str_starts_with(strtolower($type), 'commitment')
+            || stripos($name, 'Commitment') !== false
+            || stripos($content, 'family commitment') !== false) {
+            return '/commitments';
         }
 
         // 4. Events: Party, Birthday, Wedding, Anniversary, House Warming, Meeting, Reunion, etc.

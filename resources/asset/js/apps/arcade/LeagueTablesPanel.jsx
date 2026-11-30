@@ -13,6 +13,8 @@ const TABS = [
     { key: 'chess', label: 'Family Chess' },
     { key: 'ayo', label: 'Ayò Olópon' },
     { key: 'minesweeper', label: 'Minesweeper' },
+    { key: 'kinmaths', label: 'KinMaths' },
+    { key: 'kingeo', label: 'KinGeo' },
 ];
 
 export function LeagueTablesPanel({

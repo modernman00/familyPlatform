@@ -235,4 +235,76 @@ final class FamilyCommitmentTest extends TestCase
         $this->expectException(ForbiddenException::class);
         $this->service->getForUser($this->outsiderId, [$this->otherFamCode], $commitmentId);
     }
+
+    public function testWebPushAndInAppNotificationsOnShareDueCheckinAndManualRemind(): void
+    {
+        $tz = new DateTimeZone('Europe/London');
+        $fridayAt20 = new DateTimeImmutable('2026-11-20 20:00:15', $tz);
+
+        // 1. Creating a shared commitment dispatches an in-app 'new' notification to partner
+        $dinner = $this->service->createCommitment($this->ownerId, $this->famCode, [
+            'title' => 'Friday Family Dinner',
+            'target_statement' => 'Weekly catch-up dinner together',
+            'schedule_mode' => 'fixed',
+            'period_unit' => 'week',
+            'target_count' => 1,
+            'days_of_week' => ['fri'],
+            'preferred_time' => '20:00',
+            'visibility' => 'specific',
+            'participant_ids' => [$this->partnerId],
+            'in_app_reminder' => true,
+            'timezone' => 'Europe/London',
+        ]);
+        $commitmentId = (string)$dinner['id'];
+        $this->createdCommitmentIds[] = $commitmentId;
+
+        $sharedStmt = $this->pdo->prepare(
+            "SELECT * FROM notification WHERE receiver_id = ? AND notification_type = 'commitment_shared' AND notification_status = 'new' ORDER BY no DESC LIMIT 1"
+        );
+        $sharedStmt->execute([$this->partnerId]);
+        $sharedNotif = $sharedStmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($sharedNotif);
+        self::assertSame('/commitments', $sharedNotif['action_url']);
+        self::assertStringContainsString('Friday Family Dinner', (string)$sharedNotif['notification_content']);
+
+        // 2. Due reminder inserts 'new' notification with sender_id = 'system' so owner & partner both see it in bell feed
+        $stats = $this->service->dispatchDueReminders($fridayAt20);
+        self::assertGreaterThanOrEqual(2, $stats['dispatched']);
+
+        $ownerRemStmt = $this->pdo->prepare(
+            "SELECT * FROM notification WHERE receiver_id = ? AND notification_type = 'commitment_reminder' AND notification_status = 'new' ORDER BY no DESC LIMIT 1"
+        );
+        $ownerRemStmt->execute([$this->ownerId]);
+        $ownerRemNotif = $ownerRemStmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($ownerRemNotif);
+        self::assertSame('system', $ownerRemNotif['sender_id']);
+        self::assertStringStartsWith('/commitments?checkin=' . rawurlencode($commitmentId), (string)$ownerRemNotif['action_url']);
+
+        // Verify NotificationController::resolveNotificationActionUrl preserves the commitment deep link
+        $resolvedUrl = \App\controller\NotificationController::resolveNotificationActionUrl($ownerRemNotif, $this->ownerId);
+        self::assertStringStartsWith('/commitments?checkin=' . rawurlencode($commitmentId), $resolvedUrl);
+
+        // 3. Partner logs a check-in -> owner receives a 'commitment_checkin' notification
+        $slotKey = '2026-11-20_20:00';
+        $this->service->logCheckin($this->partnerId, [$this->famCode], $commitmentId, [
+            'slot_key' => $slotKey,
+            'reflection_note' => 'Lovely dinner together at home!',
+            'rating' => 5,
+        ], $fridayAt20);
+
+        $checkinStmt = $this->pdo->prepare(
+            "SELECT * FROM notification WHERE receiver_id = ? AND notification_type = 'commitment_checkin' AND notification_status = 'new' ORDER BY no DESC LIMIT 1"
+        );
+        $checkinStmt->execute([$this->ownerId]);
+        $checkinNotif = $checkinStmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($checkinNotif);
+        self::assertStringContainsString('Lovely dinner together at home!', (string)$checkinNotif['notification_content']);
+
+        // 4. Manual reminder dispatches immediate alert and blocks outsiders
+        $manualResult = $this->service->sendManualReminder($this->ownerId, [$this->famCode], $commitmentId, $fridayAt20);
+        self::assertGreaterThanOrEqual(2, $manualResult['dispatched']);
+
+        $this->expectException(ForbiddenException::class);
+        $this->service->sendManualReminder($this->outsiderId, [$this->otherFamCode], $commitmentId, $fridayAt20);
+    }
 }

@@ -76,6 +76,36 @@
     line-height: 1.2;
     white-space: nowrap;
 }
+.commitment-badge--mode {
+    background: rgba(37, 99, 235, 0.12);
+    color: #1d4ed8;
+}
+body.dark-mode .commitment-badge--mode,
+body.dark-theme .commitment-badge--mode,
+[data-bs-theme="dark"] .commitment-badge--mode {
+    background: rgba(59, 130, 246, 0.22);
+    color: #93c5fd;
+}
+.commitment-badge--visibility {
+    background: rgba(15, 23, 42, 0.08);
+    color: var(--text-main, #1e293b);
+}
+body.dark-mode .commitment-badge--visibility,
+body.dark-theme .commitment-badge--visibility,
+[data-bs-theme="dark"] .commitment-badge--visibility {
+    background: rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+}
+.commitment-badge--streak {
+    background: rgba(245, 158, 11, 0.18);
+    color: #92400e;
+}
+body.dark-mode .commitment-badge--streak,
+body.dark-theme .commitment-badge--streak,
+[data-bs-theme="dark"] .commitment-badge--streak {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fde68a;
+}
 .commitment-progress-panel {
     background: rgba(15, 23, 42, 0.035);
     border: 1px solid var(--border-color, #cbd5e1);
@@ -170,6 +200,9 @@ body.dark-theme .commitment-day-chip,
                     </span>
                     <span class="commitment-badge" style="background: rgba(56, 189, 248, 0.2); color: #e0f2fe;">
                         <i class="bi bi-arrow-repeat"></i> Synced with Family Calendar
+                    </span>
+                    <span class="commitment-badge" style="background: rgba(16, 185, 129, 0.22); color: #a7f3d0;">
+                        <i class="bi bi-bell-fill"></i> Web Push &amp; In-App Alerts
                     </span>
                 </div>
                 <h1 class="fw-bold mb-2" style="color: #ffffff; font-size: clamp(1.65rem, 2.5vw, 2.15rem); letter-spacing: -0.02em;">Family Commitments &amp; Targets</h1>
@@ -324,20 +357,17 @@ body.dark-theme .commitment-day-chip,
                         <!-- Top Badges Row -->
                         <div class="d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap">
                             <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <span class="commitment-badge"
-                                      style="background: rgba(37, 99, 235, 0.12); color: #1d4ed8;">
+                                <span class="commitment-badge commitment-badge--mode">
                                     <i class="bi" :class="item.schedule_mode === 'fixed' ? 'bi-calendar-event-fill' : 'bi-sliders'"></i>
                                     <span x-text="item.schedule_mode === 'fixed' ? 'Fixed Schedule' : 'Flexible Quota'"></span>
                                 </span>
-                                <span class="commitment-badge"
-                                      style="background: rgba(15, 23, 42, 0.08); color: var(--text-color, #1e293b);">
+                                <span class="commitment-badge commitment-badge--visibility">
                                     <i class="bi" :class="item.visibility === 'family' ? 'bi-people-fill' : (item.visibility === 'specific' ? 'bi-person-check-fill' : 'bi-lock-fill')"></i>
                                     <span x-text="visibilityLabel(item.visibility)"></span>
                                 </span>
                             </div>
                             <template x-if="item.streak_periods > 0">
-                                <span class="commitment-badge"
-                                      style="background: rgba(245, 158, 11, 0.18); color: #92400e;">
+                                <span class="commitment-badge commitment-badge--streak">
                                     <i class="bi bi-fire"></i>
                                     <span x-text="item.streak_periods + ' ' + item.period_unit + (item.streak_periods > 1 ? 's' : '') + ' streak'"></span>
                                 </span>
@@ -396,7 +426,7 @@ body.dark-theme .commitment-day-chip,
                                     <span x-text="item.next_occurrence ? ('Next: ' + item.next_occurrence.label) : 'Flexible schedule'"></span>
                                 </span>
                                 <span x-show="item.in_app_reminder" style="color: var(--text-muted-aa, #334155);">
-                                    <i class="bi bi-bell-fill me-1"></i>Reminder on
+                                    <i class="bi bi-bell-fill me-1"></i>Web Push &amp; App Alert On
                                 </span>
                             </div>
                         </div>
@@ -421,12 +451,24 @@ body.dark-theme .commitment-day-chip,
                     </div>
 
                     <!-- Card Actions -->
-                    <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top" style="border-color: var(--border-color, #cbd5e1) !important;">
+                    <div class="d-flex align-items-center justify-content-between gap-2 pt-3 border-top flex-wrap" style="border-color: var(--border-color, #cbd5e1) !important;">
                         <button type="button"
                                 class="btn fw-bold text-white commitment-btn flex-grow-1"
                                 style="background-color: #a31621; border-radius: 14px; font-size: 1.05rem;"
                                 @click="openCheckinModal(item)">
                             <i class="bi bi-check2-circle me-1"></i> Log Check-in
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline-secondary commitment-btn px-3 fw-semibold"
+                                style="border-radius: 14px;"
+                                title="Send Web Push &amp; in-app reminder alert"
+                                aria-label="Send Web Push and in-app reminder alert"
+                                :disabled="submittingId === ('remind_' + item.id)"
+                                @click="sendReminderAlert(item)">
+                            <span x-show="submittingId !== ('remind_' + item.id)">
+                                <i class="bi bi-bell-fill me-1"></i>Notify
+                            </span>
+                            <span x-show="submittingId === ('remind_' + item.id)" class="spinner-border spinner-border-sm"></span>
                         </button>
                         <template x-if="item.is_owner">
                             <div class="d-flex align-items-center gap-2">
@@ -548,7 +590,7 @@ body.dark-theme .commitment-day-chip,
                                 <div class="form-check py-2">
                                     <input class="form-check-input" type="checkbox" id="inAppReminderToggle" x-model="form.in_app_reminder" style="width: 22px; height: 22px;">
                                     <label class="form-check-label fw-bold ms-2" for="inAppReminderToggle" style="color: var(--text-color, #0f172a); font-size: 1rem;">
-                                        Trigger exact-time in-app reminder
+                                        Send exact-time Web Push &amp; in-app notification
                                     </label>
                                 </div>
                             </div>
@@ -907,6 +949,27 @@ window.familyCommitmentsApp = function familyCommitmentsApp() {
                 if (res.ok) {
                     this.reminders = this.reminders.filter(r => !(r.commitment_id === commitmentId && r.slot_key === slotKey));
                 }
+            } finally {
+                this.submittingId = '';
+            }
+        },
+        async sendReminderAlert(item) {
+            this.submittingId = 'remind_' + item.id;
+            this.errorMessage = '';
+            try {
+                const res = await fetch(`/api/commitments/${encodeURIComponent(item.id)}/remind`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrfToken },
+                    body: JSON.stringify({ csrf_token: this.csrfToken })
+                });
+                const body = await res.json();
+                if (!res.ok) throw new Error(body.error || body.message || 'Unable to send reminder alert.');
+                await this.refreshList();
+                if (typeof this.$toast === 'function') {
+                    this.$toast('Web Push & in-app alert sent', 'success');
+                }
+            } catch (e) {
+                this.errorMessage = e.message || 'Unable to send reminder alert.';
             } finally {
                 this.submittingId = '';
             }

@@ -11,6 +11,8 @@ import { CheeseboardGame } from './CheeseboardGame';
 import { AyoGame } from './AyoGame';
 import { FamilyChessGame } from './FamilyChessGame';
 import { MinesweeperGame } from './MinesweeperGame';
+import { KinMathsGame } from './KinMathsGame';
+import { KinGeoGame } from './KinGeoGame';
 import { TrophyStage3D } from './TrophyStage3D';
 import { LeagueTablesPanel } from './LeagueTablesPanel';
 import { VictoryReplayModal } from './VictoryReplayModal';
@@ -28,6 +30,8 @@ const GAMES = [
     { slug: 'chess', name: 'Family Chess', tag: 'Classic 8x8 Strategy', icon: 'bi-suit-club-fill' },
     { slug: 'ayo', name: 'Ayò Olópon', tag: 'Yorùbá Board of Kings', icon: 'bi-circle-square' },
     { slug: 'minesweeper', name: 'Minesweeper', tag: 'Safe Path', icon: 'bi-gem' },
+    { slug: 'kinmaths', name: 'KinMaths', tag: 'Mental Arithmetic', icon: 'bi-calculator-fill' },
+    { slug: 'kingeo', name: 'KinGeo', tag: 'Geo-Politics & World Affairs', icon: 'bi-globe-europe-africa' },
 ];
 
 export function ArcadeShell({ bootstrap = {} }) {
@@ -633,6 +637,12 @@ export function ArcadeShell({ bootstrap = {} }) {
                             {activeGame === 'minesweeper' && (
                                 <MinesweeperGame puzzle={puzzle} onProgress={handleProgress} onComplete={handleComplete} submitting={submitting} sound={sound} />
                             )}
+                            {activeGame === 'kinmaths' && (
+                                <KinMathsGame puzzle={puzzle} onProgress={handleProgress} onComplete={handleComplete} submitting={submitting} sound={sound} />
+                            )}
+                            {activeGame === 'kingeo' && (
+                                <KinGeoGame puzzle={puzzle} onProgress={handleProgress} onComplete={handleComplete} submitting={submitting} sound={sound} />
+                            )}
                         </>
                     )}
                 </section>
@@ -644,7 +654,7 @@ export function ArcadeShell({ bootstrap = {} }) {
                             Save Your Score &amp; Join the Family Cup
                         </h2>
                         <p className="small mb-3" style={{ color: 'var(--arc-muted)', lineHeight: 1.5 }}>
-                            Members unlock all 7 daily brain games, live family races, weekly Family Cup trophies, and dynamic crowns on their Family Tree.
+                            Members unlock all 11 daily brain games, live family races, weekly Family Cup trophies, and dynamic crowns on their Family Tree.
                         </p>
                         {challenger && (
                             <div className={styles.ghostBar} style={{ marginBottom: '14px' }}>

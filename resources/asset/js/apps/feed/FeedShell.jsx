@@ -621,7 +621,26 @@ export function FeedShell({ bootstrap = {} }) {
 
         channel.bind('delete-post', (data) => {
             if (!data?.postNo) return;
-            setPosts((prev) => prev.filter((p) => String(p.post_no) !== String(data.postNo)));
+            const deletedId = String(data.postNo);
+            setPosts((prev) => prev.filter((p) => String(p.post_no) !== deletedId));
+            setPendingLivePosts((prev) => prev.filter((p) => String(p.post_no) !== deletedId));
+        });
+
+        channel.bind('delete-comment', (data) => {
+            if (!data?.commentNo) return;
+            const deletedCommentNo = String(data.commentNo);
+            const targetPostNo = data.postNo ? String(data.postNo) : null;
+            setPosts((prev) =>
+                prev.map((p) => {
+                    if (targetPostNo && String(p.post_no) !== targetPostNo) return p;
+                    const existing = Array.isArray(p.comments) ? p.comments : [];
+                    const filtered = existing.filter(
+                        (c) => String(c.comment_no) !== deletedCommentNo && String(c.parent_comment_no || '') !== deletedCommentNo
+                    );
+                    if (filtered.length === existing.length) return p;
+                    return { ...p, comments: filtered };
+                })
+            );
         });
 
         channel.bind('new-comment', (raw) => {

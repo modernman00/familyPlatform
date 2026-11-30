@@ -14,3 +14,4 @@ $router->map('DELETE', '/api/commitments/[*:id]', 'App\controller\members\Family
 $router->map('POST', '/api/commitments/[*:id]/delete', 'App\controller\members\FamilyCommitmentController@destroy', 'api_commitments_destroy_post');
 $router->map('POST', '/api/commitments/[*:id]/checkin', 'App\controller\members\FamilyCommitmentController@checkin', 'api_commitments_checkin');
 $router->map('POST', '/api/commitments/[*:id]/dismiss-reminder', 'App\controller\members\FamilyCommitmentController@dismissReminder', 'api_commitments_dismiss_reminder');
+$router->map('POST', '/api/commitments/[*:id]/remind', 'App\controller\members\FamilyCommitmentController@remind', 'api_commitments_remind');

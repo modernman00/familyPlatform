@@ -21,9 +21,21 @@
             --stitch-radius-md: 14px;
             --stitch-radius-pill: 9999px;
         }
+        body.dark-mode,
+        body.dark-theme,
+        [data-bs-theme="dark"] {
+            --stitch-surface: var(--surface-card, #141416);
+            --stitch-surface-container: var(--canvas-ground, #000000);
+            --stitch-surface-container-high: var(--surface-elevated, #1e293b);
+            --stitch-outline: var(--border-subtle, rgba(255, 255, 255, 0.12));
+            --stitch-outline-variant: rgba(255, 255, 255, 0.18);
+            --stitch-primary-container: rgba(255, 77, 97, 0.16);
+            --stitch-on-primary-container: #fecdd3;
+        }
 
         body {
-            background-color: #f8fafc;
+            background-color: var(--canvas-ground, #f8fafc);
+            color: var(--text-main, #0f172a);
         }
 
         /* Hero Header with Mesh Gradient & Glassmorphism */
