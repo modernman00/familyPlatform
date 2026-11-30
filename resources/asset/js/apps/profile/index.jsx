@@ -1,7 +1,10 @@
 import { render } from 'preact';
+import '../../../css/profileWidgets.css';
+import './profileWidgets';
+import './seeProfile';
+import './leftColumnCover';
 import { readIslandBootstrap } from '../shared/bootstrap';
 import { IslandErrorBoundary } from '../shared/IslandErrorBoundary';
-import { KinRequestsIsland } from './KinRequestsIsland';
 import { UpcomingEventsIsland } from './UpcomingEventsIsland';
 
 function formatTitleCase(str) {
@@ -46,17 +49,6 @@ export function applyProfileUpdateToDom(detail = {}) {
 
 export function mountProfileSidebars() {
     if (typeof document === 'undefined') return;
-
-    const kinRoot = document.getElementById('kin-requests-root');
-    if (kinRoot) {
-        const kinBootstrap = readIslandBootstrap('kin-requests-bootstrap', {});
-        render(
-            <IslandErrorBoundary name="KinRequests" fallbackTitle="Unable to load kinship requests." compact>
-                <KinRequestsIsland bootstrap={kinBootstrap} />
-            </IslandErrorBoundary>,
-            kinRoot
-        );
-    }
 
     const eventsRoot = document.getElementById('upcoming-events-root');
     if (eventsRoot) {

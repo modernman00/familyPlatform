@@ -1047,8 +1047,88 @@ final class Reel extends Select
         $videoUrl = (string)($reel['video_url'] ?? '');
         if (str_starts_with($videoUrl, '/api/weekly-reel/canvas-player') && empty($reel['weekly_storyboard'])) {
             $reel['weekly_storyboard'] = self::resolveWeeklyStoryboardForReel($reel);
+        } elseif (str_starts_with($videoUrl, '/api/reels/time-warp-player') && empty($reel['weekly_storyboard'])) {
+            $reel['weekly_storyboard'] = self::resolveTimeWarpStoryboardForReel($reel);
         }
         return $reel;
+    }
+
+    /**
+     * Resolve the 60fps Time-Warp Comparison storyboard for a Then & Now Reel.
+     *
+     * @param array<string, mixed> $reel
+     * @return array<string, mixed>
+     */
+    private static function resolveTimeWarpStoryboardForReel(array $reel): array
+    {
+        $videoUrl = (string)($reel['video_url'] ?? '');
+        $queryStr = (string)(parse_url($videoUrl, PHP_URL_QUERY) ?? '');
+        $q = [];
+        parse_str($queryStr, $q);
+
+        $postNo = isset($q['post_no']) ? (int)$q['post_no'] : 0;
+        $beforeFile = isset($q['before']) && is_string($q['before']) ? basename($q['before']) : '';
+        $afterFile = isset($q['after']) && is_string($q['after']) ? basename($q['after']) : '';
+        $beforeLabel = isset($q['before_label']) && is_string($q['before_label']) ? trim($q['before_label']) : 'Then';
+        $afterLabel = isset($q['after_label']) && is_string($q['after_label']) ? trim($q['after_label']) : 'Now';
+        $mode = isset($q['mode']) && is_string($q['mode']) ? PostComparison::cleanMode($q['mode']) : 'classic';
+
+        if ($postNo > 0) {
+            try {
+                $cmpMap = PostComparison::getForPosts([$postNo]);
+                if (isset($cmpMap[$postNo])) {
+                    $c = $cmpMap[$postNo];
+                    $beforeFile = basename((string)($c['before_img'] ?? $beforeFile));
+                    $afterFile = basename((string)($c['after_img'] ?? $afterFile));
+                    $beforeLabel = trim((string)($c['before_label'] ?? $beforeLabel)) ?: 'Then';
+                    $afterLabel = trim((string)($c['after_label'] ?? $afterLabel)) ?: 'Now';
+                    $mode = PostComparison::cleanMode($c['comparison_mode'] ?? $mode);
+                }
+            } catch (\Throwable $e) {
+                error_log('[Reel::resolveTimeWarpStoryboardForReel] ' . $e->getMessage());
+            }
+        }
+
+        $yearsDelta = PostComparison::computeYearsDelta($beforeLabel, $afterLabel);
+        $deltaBadge = $mode === 'echo'
+            ? '🧬 Like Parent, Like Child'
+            : ($yearsDelta !== null && $yearsDelta > 0
+                ? ($yearsDelta === 1 ? '⏳ 1 Year Apart' : "⏳ {$yearsDelta} Years Apart")
+                : '⏳ TIME-WARP COMPARISON');
+
+        $beforeUrl = $beforeFile !== '' ? '/resources/images/post/' . rawurlencode($beforeFile) : '';
+        $afterUrl = $afterFile !== '' ? '/resources/images/post/' . rawurlencode($afterFile) : '';
+        $creatorName = trim(((string)($reel['firstName'] ?? 'Family')) . ' ' . ((string)($reel['lastName'] ?? '')));
+        if ($creatorName === '') {
+            $creatorName = 'Family Member';
+        }
+        $caption = trim((string)($reel['caption'] ?? "Then & Now Time-Warp ({$beforeLabel} → {$afterLabel})"));
+
+        return [
+            'title' => $caption,
+            'is_time_warp' => true,
+            'post_no' => $postNo,
+            'duration_seconds' => 14,
+            'audio_url' => (string)($reel['audio_url'] ?? '/audio/reels/library/acoustic_warmth.wav'),
+            'music_title' => (string)($reel['music_title'] ?? 'Acoustic Warmth & Memories'),
+            'aspect_ratio' => (string)($reel['aspect_ratio'] ?? '9:16'),
+            'scenes' => [
+                [
+                    'type' => 'time_warp_comparison',
+                    'duration' => 14,
+                    'before_url' => $beforeUrl,
+                    'after_url' => $afterUrl,
+                    'before_label' => $beforeLabel !== '' ? $beforeLabel : 'Then',
+                    'after_label' => $afterLabel !== '' ? $afterLabel : 'Now',
+                    'delta_badge' => $deltaBadge,
+                    'comparison_mode' => $mode,
+                    'author' => $creatorName,
+                    'caption' => $caption,
+                    'accent' => '#f59e0b',
+                ],
+            ],
+            'fun_facts' => [],
+        ];
     }
 
     /**

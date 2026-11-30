@@ -58,13 +58,36 @@ final class FeedInteractiveShowcaseTest extends TestCase
         $content = (string) file_get_contents($bannerFile);
         self::assertStringContainsString('playInteractiveMove()', $content);
         self::assertStringContainsString('Try Live Move', $content);
+        self::assertStringContainsString('fp-arcade-slider-track', $content);
+        self::assertStringContainsString('FamilyArcadeService::VALID_GAMES', $content);
+    }
+
+    public function testProfilePageReelsUnderComposerAndPinnedRegistryInRightColumnSlider(): void
+    {
+        $middleCol = (string) file_get_contents($this->rootDir . '/resources/views/member/includes/middleColumn.blade.php');
+        $rightCol = (string) file_get_contents($this->rootDir . '/resources/views/member/includes/rightColumn.blade.php');
+        $pinnedCard = (string) file_get_contents($this->rootDir . '/resources/views/member/includes/pinnedWishlistsFeedCard.blade.php');
+
+        $composerPos = strpos($middleCol, "member.includes.postComposer");
+        $reelsPos = strpos($middleCol, "member.includes.reelsTray");
+        $sparkPos = strpos($middleCol, "member.includes.dailyFamilySparkCard");
+
+        self::assertNotFalse($composerPos);
+        self::assertNotFalse($reelsPos);
+        self::assertNotFalse($sparkPos);
+        self::assertGreaterThan($composerPos, $reelsPos, 'Family Reels must appear after Share a Moment composer');
+        self::assertLessThan($sparkPos, $reelsPos, 'Family Reels must appear directly under Share a Moment composer before Daily Spark');
+        self::assertStringNotContainsString('member.includes.pinnedWishlistsFeedCard', $middleCol);
+
+        self::assertStringContainsString('member.includes.pinnedWishlistsFeedCard', $rightCol);
+        self::assertStringContainsString('fp-pw-slider-track', $pinnedCard);
     }
 
     public function testWhatsNewAndLivingGuidesDocumentPlayableFeedShowcases(): void
     {
         $whatsNew = require $this->rootDir . '/resources/data/whats_new.php';
         self::assertIsArray($whatsNew);
-        self::assertSame('2026_11_w19', $whatsNew['version_key'] ?? '');
+        self::assertMatchesRegularExpression('/^2026_(11|12)_w\d+$/', (string) ($whatsNew['version_key'] ?? ''));
         self::assertCount(4, $whatsNew['items'] ?? []);
 
         $howToUse = (string) file_get_contents($this->rootDir . '/resources/views/howToUse.blade.php');

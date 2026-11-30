@@ -844,7 +844,14 @@ export function FeedShell({ bootstrap = {} }) {
 
     const handleOpenSharePortal = useCallback((post) => {
         if (!post?.post_no) return;
+        LazySharePortalModal.preload?.();
         setSharePortalPost(post);
+    }, []);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            window.__fpPreloadSharePortal = () => LazySharePortalModal.preload?.();
+        }
     }, []);
 
     // Record post & comment views when cards/comments scroll into view (idle-debounced so active scrolling stays 60fps)
@@ -1609,10 +1616,10 @@ export function FeedShell({ bootstrap = {} }) {
 
             {/* Posts List + Interleaved Live-Playable Games & App Functionality Adverts */}
             {!loading && posts.map((post, postIdx) => {
-                // Weave a live interactive game or app-feature advert after the 1st post and every 2 posts thereafter
+                // Weave a live interactive app-feature spotlight after the 1st post and every 2 posts thereafter (all games now live in Daily Family Arcade horizontal slider)
                 const shouldShowInterleavedShowcase = postIdx === 0 || (postIdx + 1) % 2 === 0;
                 const showcaseSlot = postIdx === 0 ? 0 : Math.floor((postIdx + 1) / 2);
-                const slotCategory = showcaseSlot % 2 === 0 ? 'game' : 'feature';
+                const slotCategory = 'feature';
 
                 return (
                     <div key={post.post_no} data-feed-item-wrapper={post.post_no}>

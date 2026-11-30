@@ -198,7 +198,15 @@ final class WeeklyReelApprovalController extends BaseController
             }
 
             $userId = (string)$_SESSION['id'];
-            $famCode = (string)($_SESSION['famCode'] ?? '');
+            $famCode = trim((string)($_SESSION['famCode'] ?? ''));
+            if ($famCode === '' && $userId !== '') {
+                $pStmt = \Src\Db::connect2()->prepare('SELECT famCode FROM personal WHERE id = ? LIMIT 1');
+                $pStmt->execute([$userId]);
+                $famCode = trim((string)$pStmt->fetchColumn());
+                if ($famCode !== '') {
+                    $_SESSION['famCode'] = $famCode;
+                }
+            }
 
             // Rate-limit on-demand reel generation (max 5 requests per 60 seconds per user)
             $rateKey = 'weekly_reel_gen_rate_' . $userId;
@@ -213,12 +221,35 @@ final class WeeklyReelApprovalController extends BaseController
             $history[] = $now;
             $_SESSION[$rateKey] = $history;
 
-            $reel = WeeklyActivityVideoCuratorService::curateWeeklyActivity($userId, $famCode, true);
+            $userName = trim(strip_tags((string)($_SESSION['fullName'] ?? (($_SESSION['fName'] ?? $_SESSION['firstName'] ?? '') . ' ' . ($_SESSION['lName'] ?? $_SESSION['lastName'] ?? '')))));
+            $profileImg = isset($_SESSION['profile_pix']) ? (string)$_SESSION['profile_pix'] : null;
+            $aspectRatio = in_array(($input['aspect_ratio'] ?? '16:9'), ['16:9', '9:16'], true)
+                ? (string)$input['aspect_ratio']
+                : '16:9';
+
+            $result = WeeklyActivityVideoCuratorService::curateAndPublishWeeklyReel(
+                $userId,
+                $famCode,
+                $userName,
+                $profileImg,
+                $aspectRatio
+            );
+
+            if (empty($result['success'])) {
+                http_response_code(422);
+                echo json_encode([
+                    'success' => false,
+                    'error' => (string)($result['error'] ?? 'Could not curate weekly family numbers.'),
+                ], JSON_UNESCAPED_SLASHES);
+                return;
+            }
 
             echo json_encode([
                 'success' => true,
-                'message' => 'Weekly reel generated successfully.',
-                'reel' => $reel
+                'message' => (string)($result['message'] ?? 'Our Family Week in Numbers published successfully.'),
+                'post_no' => (int)($result['post_no'] ?? 0),
+                'refreshed' => !empty($result['refreshed']),
+                'reel' => $result['reel'] ?? null,
             ], JSON_UNESCAPED_SLASHES);
 
         } catch (Throwable $e) {

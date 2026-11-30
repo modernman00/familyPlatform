@@ -2,13 +2,13 @@
 @section('title', 'Photo Gallery')
 @section('data-page-id', 'images')
 @push('styles')
-    <link rel="stylesheet" href="/public/css/images.css">
+    <link rel="stylesheet" href="/public/css/images.css?v={{ assetVersion('css/images.css') }}">
     <style>
         .gallery-header-box {
             background: linear-gradient(135deg, rgba(30, 96, 64, 0.08) 0%, rgba(245, 238, 220, 0.5) 100%);
             border: 1px solid var(--border-color);
             border-radius: 20px;
-            padding: 30px;
+            padding: 30px 30px 30px 64px;
             margin-bottom: 35px;
             backdrop-filter: blur(10px);
         }
@@ -25,13 +25,15 @@
         }
         .gallery-back-btn {
             position: absolute;
-            top: 20px;
-            left: 20px;
+            top: 28px;
+            left: 24px;
             background: transparent;
             color: var(--text-color);
             border: none;
-            width: 36px;
-            height: 36px;
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            min-height: 44px;
             border-radius: 50%;
             text-decoration: none;
             font-weight: 600;
@@ -312,11 +314,12 @@
                             onclick="openLightboxByIndex({{ $index }})"
                             onerror="this.onerror=null; this.closest('.grid-item').style.display='none';"
                             loading="lazy"
+                            decoding="async"
                         >
 
                         <div class="img-meta">
                             @if(!empty($image['caption']))
-                                <p class="description mb-2" title="{{ $image['caption'] }}">{{ $image['caption'] }}</p>
+                                <p class="description mb-2" title="{{ $image['caption'] }}" onclick="this.classList.toggle('is-expanded')">{{ $image['caption'] }}</p>
                             @else
                                 <p class="description mb-2 text-muted fst-italic">Shared memory</p>
                             @endif
@@ -468,12 +471,14 @@
                 captionText += (captionText ? ' • ' : '') + dateStr;
             }
             lightboxCaption.innerHTML = captionText;
+            document.documentElement.style.overflow = 'hidden';
             document.body.style.overflow = 'hidden';
         }
 
         function closeLightbox() {
             lightbox.style.display = "none";
-            document.body.style.overflow = 'auto';
+            document.documentElement.style.removeProperty('overflow');
+            document.body.style.removeProperty('overflow');
         }
 
         function navigateLightbox(direction) {

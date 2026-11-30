@@ -2,86 +2,120 @@ import Pusher from 'pusher-js';
 
 /**
  * Shared Hybrid Realtime Client (Pusher primary + SovereignBroadcaster SSE failover).
- * Handles both WebSocket failures AND server-side Pusher daily quota exhaustion
- * (via /api/broadcasting/status) using named EventSource listeners.
+ * Reference-counted singleton per (key, cluster) and per channel so multiple islands
+ * on /profilePage share 1 WebSocket connection safely without premature disconnects.
  */
-export function createHybridRealtimeClient({ key = '', cluster = 'eu', getCsrfToken = () => '' } = {}) {
+const singletonPool = new Map();
+
+function getOrCreatePoolEntry(key, cluster, getCsrfToken) {
+    const poolKey = `${String(key || '')}::${String(cluster || 'eu')}`;
+    const existing = singletonPool.get(poolKey);
+    if (existing) {
+        existing.refCount += 1;
+        return existing;
+    }
+
     const channelMap = new Map();
     let pusherInstance = null;
     let usingSseFallback = false;
-    let disconnected = false;
 
-    const activateSseForChannel = (channelName, entry) => {
-        if (disconnected || entry.es || typeof window === 'undefined' || typeof EventSource === 'undefined') {
-            return;
-        }
-
-        const connect = () => {
-            if (disconnected || !channelMap.has(channelName)) return;
-
-            const url = new URL('/api/broadcasting/events', window.location.origin);
-            url.searchParams.set('channel', channelName);
-            if (entry.lastEventId > 0) {
-                url.searchParams.set('last_event_id', String(entry.lastEventId));
-            } else {
-                url.searchParams.set('since_now', '1');
+    const entryRecord = {
+        poolKey,
+        refCount: 1,
+        channelMap,
+        get pusherInstance() {
+            return pusherInstance;
+        },
+        get usingSseFallback() {
+            return usingSseFallback;
+        },
+        activateSseForChannel(channelName, channelEntry) {
+            if (channelEntry.es || typeof window === 'undefined' || typeof EventSource === 'undefined') {
+                return;
             }
 
-            const es = new EventSource(url.toString(), { withCredentials: true });
-            entry.es = es;
+            const connect = () => {
+                if (!channelMap.has(channelName) || entryRecord.refCount <= 0) return;
 
-            const attachListener = (eventName) => {
-                if (entry.attachedEvents.has(eventName)) return;
-                entry.attachedEvents.add(eventName);
-                es.addEventListener(eventName, (ev) => {
-                    if (ev.lastEventId) {
-                        const parsedId = parseInt(ev.lastEventId, 10);
-                        if (!Number.isNaN(parsedId)) entry.lastEventId = parsedId;
-                    }
-                    let payload = ev.data;
-                    try {
-                        payload = JSON.parse(ev.data);
-                    } catch (_) {
-                        // Keep raw string payload if not JSON
-                    }
-                    const cbs = entry.events.get(eventName) || [];
-                    cbs.forEach((cb) => {
-                        try {
-                            cb(payload);
-                        } catch (err) {
-                            console.warn(`[SovereignSSE] Handler error on ${eventName}:`, err);
-                        }
-                    });
-                });
-            };
-
-            entry.events.forEach((_, eventName) => attachListener(eventName));
-            entry.attachListener = attachListener;
-
-            es.onopen = () => {
-                entry.reconnectAttempts = 0;
-            };
-
-            es.onerror = () => {
-                if (es.readyState === EventSource.CLOSED && !disconnected) {
-                    entry.es = null;
-                    entry.attachedEvents.clear();
-                    entry.reconnectAttempts = (entry.reconnectAttempts || 0) + 1;
-                    const delay = Math.min(1000 * Math.pow(1.5, entry.reconnectAttempts), 15000);
-                    setTimeout(connect, delay);
+                const url = new URL('/api/broadcasting/events', window.location.origin);
+                url.searchParams.set('channel', channelName);
+                if (channelEntry.lastEventId > 0) {
+                    url.searchParams.set('last_event_id', String(channelEntry.lastEventId));
+                } else {
+                    url.searchParams.set('since_now', '1');
                 }
-            };
-        };
 
-        connect();
+                const es = new EventSource(url.toString(), { withCredentials: true });
+                channelEntry.es = es;
+
+                const attachListener = (eventName) => {
+                    if (channelEntry.attachedEvents.has(eventName)) return;
+                    channelEntry.attachedEvents.add(eventName);
+                    es.addEventListener(eventName, (ev) => {
+                        if (ev.lastEventId) {
+                            const parsedId = parseInt(ev.lastEventId, 10);
+                            if (!Number.isNaN(parsedId)) channelEntry.lastEventId = parsedId;
+                        }
+                        let payload = ev.data;
+                        try {
+                            payload = JSON.parse(ev.data);
+                        } catch (_) {
+                            // Keep raw string payload if not JSON
+                        }
+                        const cbs = channelEntry.events.get(eventName) || [];
+                        cbs.forEach((cb) => {
+                            try {
+                                cb(payload);
+                            } catch (err) {
+                                console.warn(`[SovereignSSE] Handler error on ${eventName}:`, err);
+                            }
+                        });
+                    });
+                };
+
+                channelEntry.events.forEach((_, eventName) => attachListener(eventName));
+                channelEntry.attachListener = attachListener;
+
+                es.onopen = () => {
+                    channelEntry.reconnectAttempts = 0;
+                };
+
+                es.onerror = () => {
+                    if (es.readyState === EventSource.CLOSED && entryRecord.refCount > 0 && channelMap.has(channelName)) {
+                        channelEntry.es = null;
+                        channelEntry.attachedEvents.clear();
+                        channelEntry.reconnectAttempts = (channelEntry.reconnectAttempts || 0) + 1;
+                        const delay = Math.min(1000 * Math.pow(1.5, channelEntry.reconnectAttempts), 15000);
+                        setTimeout(connect, delay);
+                    }
+                };
+            };
+
+            connect();
+        },
+        destroy() {
+            if (pusherInstance && typeof pusherInstance.disconnect === 'function') {
+                try {
+                    pusherInstance.disconnect();
+                } catch (_) {}
+            }
+            channelMap.forEach((ch) => {
+                if (ch.es) {
+                    ch.es.close();
+                    ch.es = null;
+                }
+            });
+            channelMap.clear();
+            singletonPool.delete(poolKey);
+        },
     };
 
     const failoverToSse = (reason) => {
-        if (usingSseFallback || disconnected) return;
+        if (usingSseFallback || entryRecord.refCount <= 0) return;
         usingSseFallback = true;
         console.warn(`[HybridRealtime] Failing over to SovereignBroadcaster SSE (${reason})`);
-        channelMap.forEach((entry, channelName) => {
-            activateSseForChannel(channelName, entry);
+        channelMap.forEach((ch, channelName) => {
+            entryRecord.activateSseForChannel(channelName, ch);
         });
     };
 
@@ -111,7 +145,7 @@ export function createHybridRealtimeClient({ key = '', cluster = 'eu', getCsrfTo
                     }
                 }, 5000);
             }
-        } catch (err) {
+        } catch (_) {
             failoverToSse('pusher init exception');
         }
     } else {
@@ -133,38 +167,60 @@ export function createHybridRealtimeClient({ key = '', cluster = 'eu', getCsrfTo
             .catch(() => {});
     }
 
+    singletonPool.set(poolKey, entryRecord);
+    return entryRecord;
+}
+
+export function createHybridRealtimeClient({ key = '', cluster = 'eu', getCsrfToken = () => '' } = {}) {
+    const pool = getOrCreatePoolEntry(key, cluster, getCsrfToken);
+    const subscribedChannels = new Set();
+    const localBindings = [];
+    let localDisconnected = false;
+
     return {
         subscribe(channelName) {
-            let entry = channelMap.get(channelName);
-            if (!entry) {
-                entry = {
+            if (localDisconnected) {
+                return { bind: () => {} };
+            }
+
+            let channelEntry = pool.channelMap.get(channelName);
+            if (!channelEntry) {
+                channelEntry = {
+                    channelRefCount: 0,
                     events: new Map(),
                     attachedEvents: new Set(),
-                    pusherChannel: pusherInstance ? pusherInstance.subscribe(channelName) : null,
+                    pusherChannel: pool.pusherInstance ? pool.pusherInstance.subscribe(channelName) : null,
                     es: null,
                     lastEventId: 0,
                     reconnectAttempts: 0,
                     attachListener: null,
                 };
-                channelMap.set(channelName, entry);
+                pool.channelMap.set(channelName, channelEntry);
 
-                if (usingSseFallback) {
-                    activateSseForChannel(channelName, entry);
+                if (pool.usingSseFallback) {
+                    pool.activateSseForChannel(channelName, channelEntry);
                 }
+            }
+
+            if (!subscribedChannels.has(channelName)) {
+                subscribedChannels.add(channelName);
+                channelEntry.channelRefCount += 1;
             }
 
             const proxy = {
                 bind(eventName, callback) {
-                    if (!entry.events.has(eventName)) {
-                        entry.events.set(eventName, []);
+                    if (localDisconnected) return proxy;
+                    if (!channelEntry.events.has(eventName)) {
+                        channelEntry.events.set(eventName, []);
                     }
-                    entry.events.get(eventName).push(callback);
+                    channelEntry.events.get(eventName).push(callback);
+                    localBindings.push({ channelName, eventName, callback });
 
-                    if (entry.pusherChannel) {
-                        entry.pusherChannel.bind(eventName, callback);
+                    if (channelEntry.pusherChannel) {
+                        channelEntry.pusherChannel.bind(eventName, callback);
                     }
-                    if (usingSseFallback && entry.attachListener) {
-                        entry.attachListener(eventName);
+                    if (pool.usingSseFallback && channelEntry.attachListener) {
+                        channelEntry.attachListener(eventName);
                     }
                     return proxy;
                 },
@@ -174,19 +230,48 @@ export function createHybridRealtimeClient({ key = '', cluster = 'eu', getCsrfTo
         },
 
         disconnect() {
-            disconnected = true;
-            if (pusherInstance && typeof pusherInstance.disconnect === 'function') {
-                try {
-                    pusherInstance.disconnect();
-                } catch (_) {}
-            }
-            channelMap.forEach((entry) => {
-                if (entry.es) {
-                    entry.es.close();
-                    entry.es = null;
+            if (localDisconnected) return;
+            localDisconnected = true;
+
+            for (const { channelName, eventName, callback } of localBindings) {
+                const ch = pool.channelMap.get(channelName);
+                if (!ch) continue;
+                const list = ch.events.get(eventName);
+                if (Array.isArray(list)) {
+                    const idx = list.indexOf(callback);
+                    if (idx !== -1) list.splice(idx, 1);
                 }
-            });
-            channelMap.clear();
+                if (ch.pusherChannel && typeof ch.pusherChannel.unbind === 'function') {
+                    try {
+                        ch.pusherChannel.unbind(eventName, callback);
+                    } catch (_) {}
+                }
+            }
+            localBindings.length = 0;
+
+            for (const channelName of subscribedChannels) {
+                const ch = pool.channelMap.get(channelName);
+                if (!ch) continue;
+                ch.channelRefCount = Math.max(0, ch.channelRefCount - 1);
+                if (ch.channelRefCount === 0) {
+                    if (ch.es) {
+                        ch.es.close();
+                        ch.es = null;
+                    }
+                    if (pool.pusherInstance && typeof pool.pusherInstance.unsubscribe === 'function') {
+                        try {
+                            pool.pusherInstance.unsubscribe(channelName);
+                        } catch (_) {}
+                    }
+                    pool.channelMap.delete(channelName);
+                }
+            }
+            subscribedChannels.clear();
+
+            pool.refCount = Math.max(0, pool.refCount - 1);
+            if (pool.refCount === 0) {
+                pool.destroy();
+            }
         },
     };
 }

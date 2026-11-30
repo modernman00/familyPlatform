@@ -85,7 +85,7 @@ foreach ($requiredLayouts as $relPath) {
 $navbarPath = $root . '/resources/views/layouts/navbar.blade.php';
 $navContent = file_get_contents($navbarPath) ?: '';
 assertCondition(str_contains($navContent, 'title="Search activities, memories, and family members"'), 'Navbar mobile search has explanatory tooltip', $failures, $checks);
-assertCondition(str_contains($navContent, 'title="{{ __(\'nav.my_page\', \'My Page\') }} - View and manage your family profile"'), 'Navbar My Page has explanatory tooltip', $failures, $checks);
+assertCondition(str_contains($navContent, 'title="{{ __(\'nav.home\', \'Home Feed\') }} - Go to main family updates and posts"'), 'Navbar Home Feed has explanatory tooltip', $failures, $checks);
 assertCondition(str_contains($navContent, 'View alerts and family notifications'), 'Navbar notification bell has explanatory tooltip', $failures, $checks);
 assertCondition(str_contains($navContent, 'href="/accountSetting"') && str_contains($navContent, 'id="userMenu"') && !str_contains($navContent, 'stitch-user-dropdown'), 'Navbar user avatar links directly to Settings without a dropdown menu', $failures, $checks);
 assertCondition(str_contains($navContent, 'id="darkModeToggle"') && str_contains($navContent, 'id="navbarLogoutBtn"'), 'Navbar provides standalone Theme Mode and Log Out icon controls', $failures, $checks);

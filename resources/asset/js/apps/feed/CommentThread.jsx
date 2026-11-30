@@ -520,6 +520,8 @@ export const CommentThread = memo(function CommentThread({
     const renderSingleComment = (comment, isReplyItem = false) => {
         const avatarKey = `${comment.comment_no}_${comment.id}`;
         const fullName = comment.fullName || `${comment.firstName || ''} ${comment.lastName || ''}`.trim() || 'Family Member';
+        const commenterIdStr = String(comment.id || '').trim();
+        const commenterProfileHref = commenterIdStr ? `/allMembers/seeProfile/${encodeURIComponent(commenterIdStr)}` : null;
         const isEditing = String(editingId) === String(comment.comment_no);
         const mediaSrc = comment.gif_url || comment.media_url || '';
         const topReactions = getTopCommentReactions(comment.reactions);
@@ -535,31 +537,45 @@ export const CommentThread = memo(function CommentThread({
                 data-comment-no={comment.comment_no}
                 data-reply={isReplyItem ? 'true' : 'false'}
             >
-                {brokenAvatars[avatarKey] ? (
-                    <div
-                        className="rounded-circle flex-shrink-0 d-inline-flex align-items-center justify-content-center fw-bold text-white"
-                        style={{ width: '32px', height: '32px', backgroundColor: '#a31621', fontSize: '0.72rem', marginTop: '2px' }}
-                    >
-                        {getInitials(comment.firstName, comment.lastName)}
-                    </div>
-                ) : (
-                    <img
-                        src={getAvatarUrl(comment)}
-                        alt={fullName}
-                        className="rounded-circle flex-shrink-0 feed-comment-avatar"
-                        width="32"
-                        height="32"
-                        style={{
-                            width: '32px',
-                            height: '32px',
-                            minWidth: '32px',
-                            minHeight: '32px',
-                            objectFit: 'cover',
-                            marginTop: '2px',
-                        }}
-                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [avatarKey]: true }))}
-                    />
-                )}
+                {(() => {
+                    const commentAvatarNode = brokenAvatars[avatarKey] ? (
+                        <div
+                            className="rounded-circle flex-shrink-0 d-inline-flex align-items-center justify-content-center fw-bold text-white"
+                            style={{ width: '32px', height: '32px', backgroundColor: '#a31621', fontSize: '0.72rem', marginTop: '2px' }}
+                        >
+                            {getInitials(comment.firstName, comment.lastName)}
+                        </div>
+                    ) : (
+                        <img
+                            src={getAvatarUrl(comment)}
+                            alt={fullName}
+                            className="rounded-circle flex-shrink-0 feed-comment-avatar"
+                            width="32"
+                            height="32"
+                            style={{
+                                width: '32px',
+                                height: '32px',
+                                minWidth: '32px',
+                                minHeight: '32px',
+                                objectFit: 'cover',
+                                marginTop: '2px',
+                            }}
+                            onError={() => setBrokenAvatars((prev) => ({ ...prev, [avatarKey]: true }))}
+                        />
+                    );
+
+                    return commenterProfileHref ? (
+                        <a
+                            href={commenterProfileHref}
+                            className="flex-shrink-0 text-decoration-none d-inline-flex align-items-start justify-content-center"
+                            style={{ minWidth: '44px', minHeight: '44px' }}
+                            title={`View ${fullName}'s profile`}
+                            aria-label={`View ${fullName}'s profile`}
+                        >
+                            {commentAvatarNode}
+                        </a>
+                    ) : commentAvatarNode;
+                })()}
 
                 <div className="flex-grow-1 min-w-0">
                     {isEditing ? (

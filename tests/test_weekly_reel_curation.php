@@ -123,7 +123,30 @@ $dedupResult = WeeklyActivityVideoCuratorService::ensureAutoPublishedWeeklyReel(
 assert($dedupResult === null, "Expected family-level deduplication to prevent duplicate weekly posts");
 echo "✓ ensureAutoPublishedWeeklyReel auto-publish and family-level deduplication verified\n";
 
+// 11. Test curateAndPublishWeeklyReel refreshes existing current-week post in-place without duplicating
+$refreshResult = WeeklyActivityVideoCuratorService::curateAndPublishWeeklyReel(
+    $testUserIdA,
+    $testFamCode,
+    'Test Curated User'
+);
+assert(!empty($refreshResult['success']), "Expected curateAndPublishWeeklyReel to succeed");
+assert(!empty($refreshResult['refreshed']), "Expected in-place refresh when current week already has an approved post");
+assert((int)$refreshResult['post_no'] === (int)$autoPubResult['post_no'], "Expected refreshed post_no to match existing current-week post_no");
+echo "✓ curateAndPublishWeeklyReel in-place refresh verified (no duplicate feed post)\n";
+
+// 12. Test getLatestWeekInNumbersSummary returns structured numbers for Sunday Digest
+$summary = WeeklyActivityVideoCuratorService::getLatestWeekInNumbersSummary($testFamCode, $testUserIdA, false);
+assert(is_array($summary), "Expected getLatestWeekInNumbersSummary to return summary array");
+assert((int)($summary['post_no'] ?? 0) === (int)$autoPubResult['post_no'], "Expected summary post_no to match");
+assert((int)($summary['total_posts'] ?? 0) >= 1, "Expected summary total_posts >= 1");
+echo "✓ getLatestWeekInNumbersSummary structured digest summary verified\n";
+
 // Cleanup fixtures
+$safeTestFam = preg_replace('/[^A-Za-z0-9_]/', '', strtoupper($testFamCode)) ?: 'FAM';
+$testStamp = sys_get_temp_dir() . '/fp_weekly_reel_' . $safeTestFam . '_sun_' . WeeklyActivityVideoCuratorService::getCurrentSundayAnchor() . '.stamp';
+if (is_file($testStamp)) {
+    @unlink($testStamp);
+}
 $db->prepare("DELETE FROM weekly_activity_reels WHERE user_id IN (?, ?)")->execute([$testUserIdA, $testUserIdB]);
 $db->prepare("DELETE FROM post WHERE postFamCode = ?")->execute([$testFamCode]);
 $db->prepare("DELETE FROM family_reels WHERE famCode = ?")->execute([$testFamCode]);

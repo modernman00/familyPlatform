@@ -3216,7 +3216,19 @@ export function profileFeed(opts = {}) {
                 .replace(/\s+/g, ' ').trim();
             const hasVideo = !!(post && (post.video || (Array.isArray(post.videos) && post.videos.length)));
             const hasPhoto = !!(post && Array.isArray(post.images) && post.images.length);
-            const kind = hasVideo ? ['🎬', 'a video'] : hasPhoto ? ['📸', 'a photo'] : (post && post.voice_capsule_url) ? ['🎙️', 'a voice note'] : ['💬', 'an update'];
+            const hasComparison = !!(post && post.comparison && post.comparison.before_img && post.comparison.after_img);
+            let kind = ['💬', 'an update'];
+            if (hasComparison) {
+                const bLbl = String(post.comparison.before_label || 'Then').trim() || 'Then';
+                const aLbl = String(post.comparison.after_label || 'Now').trim() || 'Now';
+                kind = ['⏳', `a *Then & Now* comparison (${bLbl} → ${aLbl})`];
+            } else if (hasVideo) {
+                kind = ['🎬', 'a video'];
+            } else if (hasPhoto) {
+                kind = ['📸', 'a photo'];
+            } else if (post && post.voice_capsule_url) {
+                kind = ['🎙️', 'a voice note'];
+            }
             const lines = [`${kind[0]} *${author}* shared ${kind[1]}`];
             if (raw) {
                 const teaser = raw.length > 120 ? raw.slice(0, 117).replace(/\s+\S*$/, '') + '…' : raw;

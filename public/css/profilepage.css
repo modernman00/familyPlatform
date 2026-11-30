@@ -74,10 +74,6 @@ body::before {
   position: sticky;
   top: calc(80px + env(safe-area-inset-top, 0px));
   height: fit-content;
-  max-height: calc(100vh - 100px);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
 }
 
 .feed-column {
@@ -105,6 +101,10 @@ body::before {
 .kinship-carousel-track,
 .kinship-suggestions-scroll,
 .reels-tray-scroll,
+.fp-pw-slider-track,
+.fp-pw-items-stack,
+.fp-arcade-slider-track,
+.fp-arcade-game-pills,
 .fp-stage-converter__row {
   touch-action: pan-x pan-y;
 }
@@ -114,10 +114,6 @@ body::before {
   position: sticky;
   top: calc(80px + env(safe-area-inset-top, 0px));
   height: fit-content;
-  max-height: calc(100vh - 100px);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
 }
 
 .card {
@@ -581,7 +577,7 @@ img.rounded-circle {
   .reaction-buttons button {
     flex: 1 0 33%;
     text-align: center;
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 8px;
     font-size: 0.82rem;
   }
@@ -593,7 +589,7 @@ img.rounded-circle {
   }
   
   .container-main {
-    padding: 10px;
+    padding: 10px 10px calc(76px + env(safe-area-inset-bottom, 0px)) 10px;
   }
 
   .card {
@@ -614,12 +610,12 @@ img.rounded-circle {
 
   .rsvp-buttons {
     flex-direction: column;
-    gap: 5px;
+    gap: 8px;
   }
 
   .rsvp-buttons .btn {
     margin: 2px 0;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0.42rem 0.85rem;
     border-radius: 8px;
   }

@@ -129,6 +129,7 @@ final class DailyFamilySparkController extends BaseController
                 authorName: $authorName,
                 payload: $input
             );
+            ProfileWidgetsController::forgetSummaryForSession($userId);
 
             $httpCode = (int)($result['http_code'] ?? 200);
             unset($result['http_code']);
@@ -202,6 +203,7 @@ final class DailyFamilySparkController extends BaseController
                 promptText: $promptText,
                 options: $options
             );
+            ProfileWidgetsController::forgetSummaryForSession($userId);
 
             $httpCode = (int)($result['http_code'] ?? 200);
             unset($result['http_code']);
@@ -278,6 +280,7 @@ final class DailyFamilySparkController extends BaseController
                 userId: $userId,
                 body: $body
             );
+            ProfileWidgetsController::forgetSummaryForSession($userId);
 
             $httpCode = (int)($result['http_code'] ?? 200);
             unset($result['http_code']);
@@ -352,6 +355,7 @@ final class DailyFamilySparkController extends BaseController
                 famCode: $familyCode,
                 userId: $userId
             );
+            ProfileWidgetsController::forgetSummaryForSession($userId);
 
             $httpCode = (int)($result['http_code'] ?? 200);
             unset($result['http_code']);

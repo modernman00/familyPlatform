@@ -978,6 +978,15 @@ body.dark-mode .omni-kbd {
         }
     }
 
+    window.openOmniSearch = openOmniSearch;
+    window.openOmniSearchTools = function() {
+        openOmniSearch();
+        const actionsChip = document.querySelector('#omniSearchModal .omni-filter-chip[data-filter="actions"]');
+        if (actionsChip) {
+            actionsChip.click();
+        }
+    };
+
     function showInitialState() {
         if (spinnerEl) spinnerEl.style.display = 'none';
         if (initialStateEl) initialStateEl.style.display = 'block';

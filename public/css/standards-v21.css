@@ -5179,6 +5179,17 @@ body.dark-theme .ev-widget-action-btn--danger,
   color: #fca5a5 !important;
 }
 
+/* Eliminate 300ms mobile double-tap-to-zoom delay across all interactive controls */
+a,
+button,
+.btn,
+[role="button"],
+.btn-action-glyph,
+.btn-action-share {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 
 
 

@@ -7,7 +7,8 @@ declare(strict_types=1);
  *
  * Scans active families and automatically generates a weekly Sunday heritage
  * trivia challenge from ground-truth family tree records if one has not yet
- * been published for the current 7-day cycle.
+ * been published for the current 7-day cycle. Member notifications are
+ * scheduled per-user for 14:00 (2:00 PM) Sunday in each member's local time zone.
  *
  * Execution:
  * php /path/to/familyPlatform/cron/weekly_trivia_cron.php
@@ -29,13 +30,15 @@ require __DIR__ . '/../app/config/init.php';
 use App\services\FamilyTriviaService;
 use Src\Db;
 
-echo "Starting Sunday Family Trivia Generator Engine (" . date('Y-m-d H:i:s') . ")...\n";
+$dryRun = in_array('--dry-run', $argv ?? [], true) || (isset($_GET['dry_run']) && $_GET['dry_run'] === '1');
+
+echo "Starting Sunday Family Trivia Generator Engine (" . date('Y-m-d H:i:s') . ") [DryRun: " . ($dryRun ? 'YES' : 'NO') . "]...\n";
 
 try {
     $db = Db::connect2();
     $stmt = $db->query('SELECT DISTINCT family_code FROM family_nodes WHERE family_code IS NOT NULL AND family_code != ""');
     /** @var array<int, array<string, mixed>> $families */
-    $families = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    $families = ($stmt instanceof \PDOStatement) ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 
     $generatedCount = 0;
     $skippedCount = 0;
@@ -48,6 +51,11 @@ try {
 
         if (FamilyTriviaService::hasActiveWeeklyTrivia($famCode)) {
             $skippedCount++;
+            continue;
+        }
+
+        if ($dryRun) {
+            $generatedCount++;
             continue;
         }
 

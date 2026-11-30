@@ -1050,6 +1050,43 @@ final class PostMessage
             ]);
             $newPostNo = (int)$db->lastInsertId();
 
+            // If the original (or root) post is a Then & Now comparison, clone its post_comparisons row
+            // so the reposted card in the feed remains a full interactive Then & Now slider & Time-Warp card.
+            $clonedComparison = null;
+            try {
+                \App\model\PostComparison::ensureColumns();
+                $cmpStmt = $db->prepare(
+                    'SELECT before_img, after_img, before_label, after_label, parent_post_no, comparison_mode, mystery_year
+                       FROM post_comparisons
+                      WHERE post_no IN (?, ?)
+                      ORDER BY (post_no = ?) DESC
+                      LIMIT 1'
+                );
+                $cmpStmt->execute([$postNo, $rootNo, $postNo]);
+                $origCmp = $cmpStmt->fetch(\PDO::FETCH_ASSOC);
+                if (is_array($origCmp) && !empty($origCmp['before_img']) && !empty($origCmp['after_img'])) {
+                    $parentCmpNo = !empty($origCmp['parent_post_no']) ? (int)$origCmp['parent_post_no'] : $rootNo;
+                    $insCmp = $db->prepare(
+                        'INSERT INTO post_comparisons (post_no, before_img, after_img, before_label, after_label, parent_post_no, comparison_mode, mystery_year)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $insCmp->execute([
+                        $newPostNo,
+                        (string)$origCmp['before_img'],
+                        (string)$origCmp['after_img'],
+                        $origCmp['before_label'] !== null ? (string)$origCmp['before_label'] : null,
+                        $origCmp['after_label'] !== null ? (string)$origCmp['after_label'] : null,
+                        $parentCmpNo,
+                        \App\model\PostComparison::cleanMode($origCmp['comparison_mode'] ?? 'classic'),
+                        !empty($origCmp['mystery_year']) ? 1 : 0,
+                    ]);
+                    $hydratedMap = \App\model\PostComparison::getForPosts([$newPostNo]);
+                    $clonedComparison = $hydratedMap[$newPostNo] ?? null;
+                }
+            } catch (\Throwable $cmpErr) {
+                error_log('[PostMessage::repostPost comparison clone] ' . $cmpErr->getMessage());
+            }
+
             $notifiedAuthor = false;
             if (!$isAuthor && $origAuthorId !== '') {
                 $notifiedAuthor = self::notifyAuthorOfPostShare(
@@ -1070,6 +1107,8 @@ final class PostMessage
                     'postMessage' => $message,
                     'postFamCode' => $famCode,
                     'post_img0' => $orig['post_img0'] ?? null,
+                    'post_img1' => $orig['post_img1'] ?? null,
+                    'comparison' => $clonedComparison,
                     'repost_of_post_no' => $rootNo,
                     'allow_sharing' => true,
                     'date_created' => date('Y-m-d H:i:s'),
@@ -1081,8 +1120,9 @@ final class PostMessage
             header('Content-Type: application/json');
             echo json_encode([
                 'status' => 'success',
-                'message' => 'Post shared to family feed',
+                'message' => $clonedComparison !== null ? 'Then & Now comparison shared to family feed' : 'Post shared to family feed',
                 'new_post_no' => $newPostNo,
+                'comparison' => $clonedComparison,
                 'author_notified' => $notifiedAuthor,
             ]);
         } catch (\Throwable $th) {

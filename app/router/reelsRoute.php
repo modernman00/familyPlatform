@@ -10,6 +10,9 @@ $router->map('GET', '/api/reels/feed', 'App\controller\members\ReelsController@g
 // Create & Upload Reel
 $router->map('POST', '/api/reels/upload', 'App\controller\members\ReelsController@uploadReel', 'family_reels_upload_api');
 
+// Publish / Repost a Then & Now Comparison as a 60fps Time-Warp Reel
+$router->map('POST', '/api/reels/then-now-time-warp', 'App\controller\members\ReelsController@createThenNowTimeWarpReel', 'family_reels_then_now_time_warp_api');
+
 // Reactions (Heart/Celebrate)
 $router->map('POST', '/api/reels/react', 'App\controller\members\ReelsController@toggleReaction', 'family_reels_react_api');
 

@@ -33,9 +33,11 @@ class CreativeStudioHeirloomAiNavigationTest extends TestCase
         $this->assertStringContainsString('id="creativeStudioNavTrigger"', $navbarContent);
         $this->assertStringContainsString('data-no-family-tooltip="true"', $navbarContent);
 
-        // 3. Creative Studio dropdown must include Heirloom AI and all creative tools as interactive links
+        // 3. Creative Studio dropdown must include Heirloom AI, 3D Avatar Studio, and all creative tools as interactive links
         $this->assertStringContainsString('/family/living-heirloom', $navbarContent);
         $this->assertStringContainsString('Heirloom AI', $navbarContent);
+        $this->assertStringContainsString('/member/emoji-studio', $navbarContent);
+        $this->assertStringContainsString('3D Avatar Studio', $navbarContent);
         $this->assertStringContainsString('/familyStudio', $navbarContent);
         $this->assertStringContainsString('/poster-studio', $navbarContent);
         $this->assertStringContainsString('/member/festive-cards', $navbarContent);
@@ -82,6 +84,9 @@ class CreativeStudioHeirloomAiNavigationTest extends TestCase
         // Grid Card
         $this->assertStringContainsString('Heirloom AI Studio', $hubContent);
         $this->assertStringContainsString('Launch Heirloom AI', $hubContent);
+        $this->assertStringContainsString('/member/emoji-studio', $hubContent);
+        $this->assertStringContainsString('3D Avatar Studio', $hubContent);
+        $this->assertStringContainsString('Open 3D Avatar Studio', $hubContent);
     }
 
     public function testCreativeStudioTabsIncludesHeirloomAi(): void
@@ -91,6 +96,8 @@ class CreativeStudioHeirloomAiNavigationTest extends TestCase
 
         $this->assertStringContainsString('/family/living-heirloom', $tabsContent);
         $this->assertStringContainsString('Heirloom AI', $tabsContent);
+        $this->assertStringContainsString('/member/emoji-studio', $tabsContent);
+        $this->assertStringContainsString('3D Avatar Studio', $tabsContent);
     }
 
     public function testLivingHeirloomViewIncludesCreativeStudioTabs(): void
@@ -99,6 +106,10 @@ class CreativeStudioHeirloomAiNavigationTest extends TestCase
         $viewContent = (string)file_get_contents($viewPath);
 
         $this->assertStringContainsString("@include('member.creativeStudioTabs', ['creativeTab' => 'heirloom'])", $viewContent);
+
+        $avatarViewPath = $this->root . '/resources/views/member/emojiStudio.blade.php';
+        $avatarViewContent = (string)file_get_contents($avatarViewPath);
+        $this->assertStringContainsString("@include('member.creativeStudioTabs', ['creativeTab' => 'avatar'])", $avatarViewContent);
     }
 
     public function testHowToUsePlaybookDocumentsHeirloomAiUnderCreativeStudio(): void
@@ -107,5 +118,6 @@ class CreativeStudioHeirloomAiNavigationTest extends TestCase
         $howToUseContent = (string)file_get_contents($howToUsePath);
 
         $this->assertStringContainsString('Creative Studio &rarr; Heirloom AI', $howToUseContent);
+        $this->assertStringContainsString('Creative Studio &rarr; 3D Avatar Studio', $howToUseContent);
     }
 }

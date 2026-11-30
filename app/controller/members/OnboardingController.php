@@ -101,6 +101,7 @@ final class OnboardingController
             }
 
             $result = $this->onboardingService->completeStep($userId, $stepKey);
+            ProfileWidgetsController::forgetSummaryForSession($userId);
 
             $statusCode = ($result['status'] === 'success') ? 200 : 400;
             http_response_code($statusCode);
@@ -186,6 +187,7 @@ final class OnboardingController
             }
 
             $result = $this->discoveryService->markMilestoneCompleted($userId, $featureKey);
+            ProfileWidgetsController::forgetSummaryForSession($userId);
 
             $statusCode = ($result['status'] === 'success') ? 200 : 400;
             http_response_code($statusCode);

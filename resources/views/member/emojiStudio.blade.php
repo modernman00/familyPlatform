@@ -11,6 +11,7 @@
 <div class="atg-studio-wrapper" x-data="livingPhotoPip()" x-init="initLivingPhotoPip()">
     @include('csrf')
     @include('component.submitSpinner')
+    @include('member.creativeStudioTabs', ['creativeTab' => 'avatar'])
 
     <!-- Header & Hero -->
     <div class="atg-studio-header">

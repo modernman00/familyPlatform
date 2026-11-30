@@ -298,10 +298,30 @@ final class FamilyRequestController extends BaseController
    */
   public static function approveDelete($req, $appr, $dec, $reqCode = null, $src = null): void
   {
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    if ($method === 'POST') {
+      \Src\CheckToken::tokenCheck();
+    } elseif (!isTestEnv()) {
+      // Block cross-site GET state mutations (Sec-Fetch-Site: cross-site) while preserving same-origin UI links & email clicks
+      $secFetchSite = strtolower(trim((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '')));
+      if ($secFetchSite === 'cross-site' && $src !== 'email') {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Forbidden: cross-site request blocked.']);
+        return;
+      }
+    }
 
-    // Check if the code has already run in this session
-    // if ($_SESSION['preventReload'] != $_GET['appr']) {
-
+    $approverCheck = is_string($appr) ? trim($appr) : '';
+    if (!isTestEnv() && empty($_SESSION['id'])) {
+      http_response_code(401);
+      header('Location: /login');
+      return;
+    }
+    if (!empty($_SESSION['id']) && $approverCheck !== '' && !hash_equals((string)$_SESSION['id'], $approverCheck)) {
+      http_response_code(403);
+      echo json_encode(['status' => 'error', 'message' => 'Forbidden: you cannot act on another member\'s request.']);
+      return;
+    }
 
     // Set the session variable to indicate that the code has executed
     $_SESSION['preventReload'] = checkInput($appr);

@@ -166,13 +166,42 @@ final class FamilyTriviaService
         array $triviaData,
         string $authorId
     ): void {
+        $db = Db::connect2();
         $cleanFam = strtoupper(trim(str_replace('#', '', $familyCode)));
         $featuredUid = !empty($triviaData['featured_user_id']) ? (string)$triviaData['featured_user_id'] : '';
         $postUrl = '/profilePage?post_no=' . $postNo . '#post' . $postNo;
 
+        $familyMembers = [];
+        try {
+            $familyMembers = AllMembersData::AllMembersEmailByFamCode($familyCode, $authorId);
+        } catch (\Throwable $e) {
+            error_log('[FamilyTriviaService] Family member lookup failed: ' . $e->getMessage());
+        }
+
+        // Batch-resolve each recipient's IANA time zone so Sunday trivia is
+        // scheduled for Sunday afternoon (14:00) in their own local time zone.
+        $targetUserIds = [];
+        if ($featuredUid !== '') {
+            $targetUserIds[] = $featuredUid;
+        }
+        foreach ($familyMembers as $member) {
+            $uid = is_scalar($member['id'] ?? null) ? trim((string)$member['id']) : '';
+            if ($uid !== '') {
+                $targetUserIds[] = $uid;
+            }
+        }
+        $userTimezones = UserTimezoneService::getUserTimezonesBatch($db, $targetUserIds);
+        $deferredCount = 0;
+
         // 1. Featured Member Spotlight Notification (In-App & OS WebPush)
         if ($featuredUid !== '') {
             try {
+                $featuredTz = $userTimezones[$featuredUid] ?? UserTimezoneService::DEFAULT_TIMEZONE;
+                $scheduledAt = UserTimezoneService::computeSundayAfternoonDispatchAt($featuredTz);
+                if ($scheduledAt !== null) {
+                    $deferredCount++;
+                }
+
                 NotificationOrchestrator::dispatch(
                     userId: $featuredUid,
                     category: 'trivia',
@@ -187,7 +216,9 @@ final class FamilyTriviaService
                         'sender_name' => 'FamilyPlatform Heritage',
                         'post_no' => $postNo,
                         'featured' => true,
-                    ]
+                        'user_timezone' => $featuredTz,
+                    ],
+                    scheduledAt: $scheduledAt
                 );
             } catch (\Throwable $e) {
                 error_log('[FamilyTriviaService] Featured member notification failed: ' . $e->getMessage());
@@ -196,11 +227,16 @@ final class FamilyTriviaService
 
         // 2. Family Network Multi-Channel Notification (In-App & OS WebPush)
         try {
-            $familyMembers = AllMembersData::AllMembersEmailByFamCode($familyCode, $authorId);
             foreach ($familyMembers as $member) {
-                $targetUid = is_scalar($member['id'] ?? null) ? (string)$member['id'] : '';
+                $targetUid = is_scalar($member['id'] ?? null) ? trim((string)$member['id']) : '';
                 if ($targetUid === '' || ($featuredUid !== '' && $targetUid === $featuredUid)) {
                     continue;
+                }
+
+                $memberTz = $userTimezones[$targetUid] ?? UserTimezoneService::DEFAULT_TIMEZONE;
+                $scheduledAt = UserTimezoneService::computeSundayAfternoonDispatchAt($memberTz);
+                if ($scheduledAt !== null) {
+                    $deferredCount++;
                 }
 
                 NotificationOrchestrator::dispatch(
@@ -216,17 +252,23 @@ final class FamilyTriviaService
                         'sender_id' => $authorId,
                         'sender_name' => 'FamilyPlatform Heritage',
                         'post_no' => $postNo,
-                    ]
+                        'user_timezone' => $memberTz,
+                    ],
+                    scheduledAt: $scheduledAt
                 );
             }
         } catch (\Throwable $e) {
             error_log('[FamilyTriviaService] Family network notification failed: ' . $e->getMessage());
         }
 
-        // 3. Realtime Pusher Feed Broadcast & Email Dispatch
+        // 3. Realtime Pusher Feed Broadcast & Immediate Push Fallback
+        // When notifications are deferred to each member's local Sunday afternoon,
+        // skip immediate getNewPostAndEmail() so members do not receive an early push.
         try {
             PostMessage::getNewPostPusher($postNo);
-            PostMessage::getNewPostAndEmail($postNo);
+            if ($deferredCount === 0) {
+                PostMessage::getNewPostAndEmail($postNo);
+            }
         } catch (\Throwable $e) {
             error_log('[FamilyTriviaService] Pusher/Email dispatch failed: ' . $e->getMessage());
         }

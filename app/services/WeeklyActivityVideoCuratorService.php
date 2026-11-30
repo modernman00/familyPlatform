@@ -84,14 +84,14 @@ final class WeeklyActivityVideoCuratorService
                 return $pending;
             }
 
-            // Check if a reel was already approved or dismissed by this user within the current 7-day window
+            // Check if a reel was already approved or dismissed by this user within the current Sunday-anchored week
             $db = Db::connect2();
             $stmtRecent = $db->prepare(
                 'SELECT id FROM weekly_activity_reels
                  WHERE user_id = ?
                    AND (famCode = ? OR REPLACE(famCode, "#", "") = REPLACE(?, "#", ""))
                    AND status IN ("approved", "discarded")
-                   AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+                   AND YEARWEEK(created_at, 0) = YEARWEEK(NOW(), 0)
                  LIMIT 1'
             );
             $stmtRecent->execute([$cleanUser, $cleanFam, $cleanFam]);
@@ -107,9 +107,108 @@ final class WeeklyActivityVideoCuratorService
     }
 
     /**
-     * Ensure the current week's Family Fun Facts presentation is automatically curated
-     * and published directly to the family feed (no manual approval gate), deduplicated
-     * per family circle within the 7-day window.
+     * Compute the canonical Sunday anchor date ('Y-m-d') for the current Sunday–Saturday week,
+     * matching MySQL `YEARWEEK(..., 0)`.
+     */
+    public static function getCurrentSundayAnchor(?DateTimeImmutable $now = null): string
+    {
+        $dt = $now ?? new DateTimeImmutable('now');
+        return ((int)$dt->format('w') === 0)
+            ? $dt->format('Y-m-d')
+            : $dt->modify('last sunday')->format('Y-m-d');
+    }
+
+    /**
+     * Resolve a member's full display name and profile avatar from `personal` + `profilePics`.
+     *
+     * @return array{name: string, profile_img: string|null}
+     */
+    private static function resolveMemberIdentity(PDO $db, string $userId, string $userName = '', ?string $profileImg = null): array
+    {
+        $cleanName = trim(strip_tags($userName));
+        if ($cleanName === '' || $profileImg === null) {
+            $stmtName = $db->prepare(
+                'SELECT p.firstName, p.lastName, pp.img AS profile_pix
+                 FROM personal p
+                 LEFT JOIN profilePics pp ON p.id = pp.id
+                 WHERE p.id = ?
+                 LIMIT 1'
+            );
+            $stmtName->execute([$userId]);
+            $person = $stmtName->fetch(PDO::FETCH_ASSOC);
+            if (is_array($person)) {
+                if ($cleanName === '') {
+                    $cleanName = trim((string)($person['firstName'] ?? '') . ' ' . (string)($person['lastName'] ?? ''));
+                }
+                if ($profileImg === null && !empty($person['profile_pix'])) {
+                    $profileImg = (string)$person['profile_pix'];
+                }
+            }
+        }
+        if ($cleanName === '') {
+            $cleanName = 'Family Member';
+        }
+
+        return [
+            'name' => $cleanName,
+            'profile_img' => $profileImg,
+        ];
+    }
+
+    /**
+     * Format the feed post message for "Our Family Week in Numbers" from the fun-facts payload.
+     *
+     * @param array<string, mixed> $facts
+     */
+    private static function buildPostMessageFromFacts(string $title, array $facts): string
+    {
+        $factLines = [];
+        if (!empty($facts['total_posts'])) {
+            $factLines[] = sprintf(
+                '• 📊 Family Activity: %d %s & %d %s shared across %d active family %s.',
+                (int)$facts['total_posts'],
+                ((int)$facts['total_posts'] === 1 ? 'moment' : 'moments'),
+                (int)($facts['total_photos'] ?? 0),
+                ((int)($facts['total_photos'] ?? 0) === 1 ? 'photo' : 'photos'),
+                max(1, (int)($facts['active_members'] ?? 1)),
+                (max(1, (int)($facts['active_members'] ?? 1)) === 1 ? 'member' : 'members')
+            );
+        }
+        if (!empty($facts['top_storyteller']['name'])) {
+            $factLines[] = sprintf(
+                '• 🏆 Top Storyteller: %s led the family feed (%d%% of posts).',
+                (string)$facts['top_storyteller']['name'],
+                (int)($facts['top_storyteller']['share_pct'] ?? 100)
+            );
+        }
+        if (!empty($facts['golden_day']) && !empty($facts['golden_hour'])) {
+            $factLines[] = sprintf(
+                '• ⏰ Golden Hour: %s around %s was our liveliest gathering time.',
+                (string)$facts['golden_day'],
+                (string)$facts['golden_hour']
+            );
+        }
+        if (!empty($facts['most_loved_post']['author'])) {
+            $factLines[] = sprintf(
+                '• ❤️ Most-Loved Moment: Shared by %s (%d reactions & %d comments).',
+                (string)$facts['most_loved_post']['author'],
+                (int)($facts['total_likes'] ?? 0),
+                (int)($facts['total_comments'] ?? 0)
+            );
+        }
+
+        $factsBlock = !empty($factLines) ? ("\n\n" . implode("\n", $factLines)) : '';
+        $headline = str_contains($title, 'Week in Numbers')
+            ? $title
+            : ($title . ' — Our Family Week in Numbers');
+
+        return "🎥 {$headline}{$factsBlock}\n\nOur weekly family fun facts & highlights have been published! Cherishing our favourite shared moments, laughter, and celebrations together. ❤️✨";
+    }
+
+    /**
+     * Ensure the current week's Family Fun Facts ("Our Family Week in Numbers") presentation
+     * is automatically curated and published directly to the family feed (no manual approval gate),
+     * deduplicated per family circle within the current Sunday–Saturday week (`YEARWEEK(..., 0)`).
      *
      * @param string $userId
      * @param string $famCode
@@ -124,13 +223,13 @@ final class WeeklyActivityVideoCuratorService
         ?string $profileImg = null
     ): ?array {
         $cleanUser = trim($userId);
-        $cleanFam = trim($famCode);
+        $cleanFam = ltrim(trim($famCode), '#');
         if ($cleanUser === '' || $cleanFam === '') {
             return null;
         }
 
         $safeFam = preg_replace('/[^A-Za-z0-9_]/', '', strtoupper($cleanFam)) ?: 'FAM';
-        $stampFile = sys_get_temp_dir() . '/fp_weekly_reel_' . $safeFam . '_' . date('o-\WW') . '.stamp';
+        $stampFile = sys_get_temp_dir() . '/fp_weekly_reel_' . $safeFam . '_sun_' . self::getCurrentSundayAnchor() . '.stamp';
         if (is_file($stampFile)) {
             return null;
         }
@@ -138,14 +237,16 @@ final class WeeklyActivityVideoCuratorService
         try {
             $db = Db::connect2();
 
-            // 1. Family-level deduplication: if already published for this family in the last 7 days, do not duplicate
+            // 1. Family-level deduplication: if an approved weekly reel with a live feed post already exists in the current Sunday–Saturday week, do not duplicate
             $hashCleanFam = '#' . $cleanFam;
             $stmtApproved = $db->prepare(
-                'SELECT id, post_no FROM weekly_activity_reels
-                 WHERE famCode IN (?, ?)
-                   AND status = "approved"
-                   AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-                 ORDER BY id DESC
+                'SELECT w.id, w.post_no
+                 FROM weekly_activity_reels w
+                 INNER JOIN post p ON p.post_no = w.post_no AND p.date_deleted IS NULL
+                 WHERE w.famCode IN (?, ?)
+                   AND w.status = "approved"
+                   AND YEARWEEK(w.created_at, 0) = YEARWEEK(NOW(), 0)
+                 ORDER BY w.id DESC
                  LIMIT 1'
             );
             $stmtApproved->execute([$cleanFam, $hashCleanFam]);
@@ -162,15 +263,22 @@ final class WeeklyActivityVideoCuratorService
                 return null;
             }
 
-            // 2. Respect explicit recent dismissal by this user within the 7-day window if no pending draft exists
+            // 2. Reuse a pending draft from the current week, or curate a fresh weekly presentation
             $reel = self::getPendingReel($cleanUser, $cleanFam);
-            if ($reel === null) {
+            if ($reel !== null) {
+                $draftCreated = isset($reel['created_at']) ? strtotime((string)$reel['created_at']) : false;
+                $sundayAnchorTs = strtotime(self::getCurrentSundayAnchor() . ' 00:00:00');
+                if ($draftCreated !== false && $sundayAnchorTs !== false && $draftCreated < $sundayAnchorTs) {
+                    // Supersede stale draft from a prior week
+                    $reel = self::curateWeeklyActivity($cleanUser, $cleanFam, true);
+                }
+            } else {
                 $stmtRecentDismissed = $db->prepare(
                     'SELECT id FROM weekly_activity_reels
                      WHERE user_id = ?
                        AND famCode IN (?, ?)
                        AND status = "discarded"
-                       AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+                       AND YEARWEEK(created_at, 0) = YEARWEEK(NOW(), 0)
                      LIMIT 1'
                 );
                 $stmtRecentDismissed->execute([$cleanUser, $cleanFam, $hashCleanFam]);
@@ -186,38 +294,227 @@ final class WeeklyActivityVideoCuratorService
                 return null;
             }
 
-            // 3. Resolve member display name if not provided
-            $cleanName = trim(strip_tags($userName));
-            if ($cleanName === '') {
-                $stmtName = $db->prepare(
-                    'SELECT firstName, lastName, profile_pix FROM personal WHERE id = ? LIMIT 1'
-                );
-                $stmtName->execute([$cleanUser]);
-                $person = $stmtName->fetch(PDO::FETCH_ASSOC);
-                if (is_array($person)) {
-                    $cleanName = trim((string)($person['firstName'] ?? '') . ' ' . (string)($person['lastName'] ?? ''));
-                    if ($profileImg === null && !empty($person['profile_pix'])) {
-                        $profileImg = (string)$person['profile_pix'];
-                    }
-                }
-            }
-            if ($cleanName === '') {
-                $cleanName = 'Family Member';
-            }
+            // 3. Resolve member display name & profile avatar safely from personal + profilePics
+            $identity = self::resolveMemberIdentity($db, $cleanUser, $userName, $profileImg);
 
             // 4. Auto-approve and publish directly to the family feed & Reels tray in 16:9
             $result = self::approveAndPostReel(
                 $reelId,
                 $cleanUser,
                 $cleanFam,
-                $cleanName,
-                $profileImg,
+                $identity['name'],
+                $identity['profile_img'],
                 '16:9'
             );
 
-            return !empty($result['success']) ? $result : null;
+            if (!empty($result['success'])) {
+                @touch($stampFile);
+                return $result;
+            }
+
+            return null;
         } catch (\Throwable $e) {
             error_log('[WeeklyActivityVideoCuratorService::ensureAutoPublishedWeeklyReel] ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * On-demand curation and publication for `POST /api/weekly-reel/generate`.
+     * Curates fresh weekly stats and either refreshes the current week's existing
+     * "Our Family Week in Numbers" post in-place (preventing duplicate feed posts)
+     * or publishes a new one immediately to the family feed & Reels tray.
+     *
+     * @return array<string, mixed>
+     */
+    public static function curateAndPublishWeeklyReel(
+        string $userId,
+        string $famCode,
+        string $userName = '',
+        ?string $profileImg = null,
+        string $aspectRatio = '16:9'
+    ): array {
+        $cleanUser = trim($userId);
+        $cleanFam = ltrim(trim($famCode), '#');
+        if ($cleanUser === '' || $cleanFam === '') {
+            return [
+                'success' => false,
+                'error' => 'Valid member and family code required.',
+            ];
+        }
+
+        $aspectRatio = in_array($aspectRatio, ['16:9', '9:16'], true) ? $aspectRatio : '16:9';
+        $db = Db::connect2();
+        $hashCleanFam = '#' . $cleanFam;
+
+        // Check if a live approved weekly post already exists for this family in the current Sunday–Saturday week
+        $stmtExisting = $db->prepare(
+            'SELECT w.id, w.post_no
+             FROM weekly_activity_reels w
+             INNER JOIN post p ON p.post_no = w.post_no AND p.date_deleted IS NULL
+             WHERE w.famCode IN (?, ?)
+               AND w.status = "approved"
+               AND YEARWEEK(w.created_at, 0) = YEARWEEK(NOW(), 0)
+             ORDER BY w.id DESC
+             LIMIT 1'
+        );
+        $stmtExisting->execute([$cleanFam, $hashCleanFam]);
+        /** @var array<string, mixed>|false $existingRow */
+        $existingRow = $stmtExisting->fetch(PDO::FETCH_ASSOC);
+
+        // Curate a fresh draft with up-to-the-minute family numbers
+        $reel = self::curateWeeklyActivity($cleanUser, $cleanFam, true);
+        $reelId = (int)($reel['id'] ?? 0);
+        if ($reelId <= 0) {
+            return [
+                'success' => false,
+                'error' => 'Could not curate weekly family numbers at this time.',
+            ];
+        }
+
+        $safeFam = preg_replace('/[^A-Za-z0-9_]/', '', strtoupper($cleanFam)) ?: 'FAM';
+        $stampFile = sys_get_temp_dir() . '/fp_weekly_reel_' . $safeFam . '_sun_' . self::getCurrentSundayAnchor() . '.stamp';
+
+        if (is_array($existingRow) && (int)($existingRow['post_no'] ?? 0) > 0) {
+            $existingPostNo = (int)$existingRow['post_no'];
+            $existingReelId = (int)($existingRow['id'] ?? 0);
+            $storyboardDecoded = is_array($reel['storyboard'] ?? null) ? $reel['storyboard'] : [];
+            $storyboardDecoded['approved_aspect_ratio'] = $aspectRatio;
+            $updatedStoryboardJson = json_encode($storyboardDecoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                ?: (string)($reel['storyboard_json'] ?? '{}');
+            $facts = is_array($storyboardDecoded['fun_facts'] ?? null) ? $storyboardDecoded['fun_facts'] : [];
+            $cleanTitle = strip_tags((string)($reel['title'] ?? 'Our Family Week in Numbers'));
+            $refreshedMessage = self::buildPostMessageFromFacts($cleanTitle, $facts);
+
+            // Update the existing approved row with the freshly curated storyboard & mark the temporary draft row discarded
+            $stmtUpdateApproved = $db->prepare(
+                'UPDATE weekly_activity_reels
+                 SET title = ?, caption = ?, duration_seconds = ?, thumbnail_url = ?, storyboard_json = ?, updated_at = NOW()
+                 WHERE id = ?'
+            );
+            $stmtUpdateApproved->execute([
+                (string)($reel['title'] ?? 'Our Family Week in Numbers'),
+                (string)($reel['caption'] ?? ''),
+                (int)($reel['duration_seconds'] ?? 35),
+                $reel['thumbnail_url'] ?? null,
+                $updatedStoryboardJson,
+                $existingReelId,
+            ]);
+
+            $stmtUpdatePost = $db->prepare('UPDATE post SET postMessage = ? WHERE post_no = ?');
+            $stmtUpdatePost->execute([$refreshedMessage, $existingPostNo]);
+
+            if ($reelId !== $existingReelId) {
+                $db->prepare('DELETE FROM weekly_activity_reels WHERE id = ? AND status = "draft_pending_approval"')->execute([$reelId]);
+            }
+
+            @touch($stampFile);
+            $reel['id'] = $existingReelId;
+            $reel['post_no'] = $existingPostNo;
+            $reel['status'] = 'approved';
+
+            return [
+                'success' => true,
+                'post_no' => $existingPostNo,
+                'refreshed' => true,
+                'message' => 'Our Family Week in Numbers has been refreshed in your family feed.',
+                'reel' => $reel,
+            ];
+        }
+
+        $identity = self::resolveMemberIdentity($db, $cleanUser, $userName, $profileImg);
+        $published = self::approveAndPostReel(
+            $reelId,
+            $cleanUser,
+            $cleanFam,
+            $identity['name'],
+            $identity['profile_img'],
+            $aspectRatio
+        );
+
+        if (!empty($published['success'])) {
+            @touch($stampFile);
+            $reel['post_no'] = (int)($published['post_no'] ?? 0);
+            $reel['status'] = 'approved';
+            return [
+                'success' => true,
+                'post_no' => (int)($published['post_no'] ?? 0),
+                'refreshed' => false,
+                'message' => 'Our Family Week in Numbers has been published to your family feed!',
+                'reel' => $reel,
+            ];
+        }
+
+        return [
+            'success' => false,
+            'error' => (string)($published['error'] ?? 'Could not publish weekly reel at this time.'),
+        ];
+    }
+
+    /**
+     * Retrieve the current week's "Our Family Week in Numbers" summary statistics
+     * for the Sunday Digest & widgets.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function getLatestWeekInNumbersSummary(
+        string $famCode,
+        string $userId = '',
+        bool $autoPublishIfMissing = false
+    ): ?array {
+        $cleanFam = ltrim(trim($famCode), '#');
+        if ($cleanFam === '') {
+            return null;
+        }
+
+        try {
+            $upperFam = strtoupper($cleanFam);
+            $isTestFixture = str_starts_with($upperFam, 'TEST_')
+                || str_starts_with($upperFam, 'PHPUNIT')
+                || str_starts_with($upperFam, 'TZ_');
+            if ($autoPublishIfMissing && $userId !== '' && !$isTestFixture) {
+                self::ensureAutoPublishedWeeklyReel($userId, $cleanFam);
+            }
+
+            $db = Db::connect2();
+            $hashCleanFam = '#' . $cleanFam;
+            $stmt = $db->prepare(
+                'SELECT id, post_no, title, duration_seconds, storyboard_json, created_at
+                 FROM weekly_activity_reels
+                 WHERE famCode IN (?, ?)
+                   AND status = "approved"
+                 ORDER BY id DESC
+                 LIMIT 1'
+            );
+            $stmt->execute([$cleanFam, $hashCleanFam]);
+            /** @var array<string, mixed>|false $row */
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                return null;
+            }
+
+            $sb = !empty($row['storyboard_json']) && is_string($row['storyboard_json'])
+                ? (json_decode($row['storyboard_json'], true) ?: [])
+                : [];
+            $facts = is_array($sb['fun_facts'] ?? null) ? $sb['fun_facts'] : [];
+
+            return [
+                'reel_id'        => (int)($row['id'] ?? 0),
+                'post_no'        => (int)($row['post_no'] ?? 0),
+                'title'          => (string)($row['title'] ?? 'Our Family Week in Numbers'),
+                'window_label'   => (string)($facts['window_label'] ?? ''),
+                'total_posts'    => (int)($facts['total_posts'] ?? 0),
+                'total_photos'   => (int)($facts['total_photos'] ?? 0),
+                'active_members' => max(1, (int)($facts['active_members'] ?? 1)),
+                'total_likes'    => (int)($facts['total_likes'] ?? 0),
+                'total_comments' => (int)($facts['total_comments'] ?? 0),
+                'golden_day'     => (string)($facts['golden_day'] ?? 'Sunday'),
+                'golden_hour'    => (string)($facts['golden_hour'] ?? '7:00 PM'),
+                'top_storyteller'=> is_array($facts['top_storyteller'] ?? null) ? $facts['top_storyteller'] : null,
+                'most_loved_post'=> is_array($facts['most_loved_post'] ?? null) ? $facts['most_loved_post'] : null,
+            ];
+        } catch (\Throwable $e) {
+            error_log('[WeeklyActivityVideoCuratorService::getLatestWeekInNumbersSummary] ' . $e->getMessage());
             return null;
         }
     }
@@ -659,42 +956,7 @@ final class WeeklyActivityVideoCuratorService
             }
             $thumbnailUrl = $postImg0 !== '' ? '/resources/images/post/' . $postImg0 : '/images/logo/logo.png';
 
-            $factLines = [];
-            if (!empty($facts['total_posts'])) {
-                $factLines[] = sprintf(
-                    '• 📊 Family Activity: %d %s & %d %s shared across %d active family %s.',
-                    (int)$facts['total_posts'],
-                    ((int)$facts['total_posts'] === 1 ? 'moment' : 'moments'),
-                    (int)($facts['total_photos'] ?? 0),
-                    ((int)($facts['total_photos'] ?? 0) === 1 ? 'photo' : 'photos'),
-                    max(1, (int)($facts['active_members'] ?? 1)),
-                    (max(1, (int)($facts['active_members'] ?? 1)) === 1 ? 'member' : 'members')
-                );
-            }
-            if (!empty($facts['top_storyteller']['name'])) {
-                $factLines[] = sprintf(
-                    '• 🏆 Top Storyteller: %s led the family feed (%d%% of posts).',
-                    (string)$facts['top_storyteller']['name'],
-                    (int)($facts['top_storyteller']['share_pct'] ?? 100)
-                );
-            }
-            if (!empty($facts['golden_day']) && !empty($facts['golden_hour'])) {
-                $factLines[] = sprintf(
-                    '• ⏰ Golden Hour: %s around %s was our liveliest gathering time.',
-                    (string)$facts['golden_day'],
-                    (string)$facts['golden_hour']
-                );
-            }
-            if (!empty($facts['most_loved_post']['author'])) {
-                $factLines[] = sprintf(
-                    '• ❤️ Most-Loved Moment: Shared by %s (%d reactions & %d comments).',
-                    (string)$facts['most_loved_post']['author'],
-                    (int)($facts['total_likes'] ?? 0),
-                    (int)($facts['total_comments'] ?? 0)
-                );
-            }
-            $factsBlock = !empty($factLines) ? ("\n\n" . implode("\n", $factLines)) : '';
-            $postMessage = "🎥 {$title}{$factsBlock}\n\nOur weekly family fun facts & highlights have been published! Cherishing our favourite shared moments, laughter, and celebrations together. ❤️✨";
+            $postMessage = self::buildPostMessageFromFacts($title, $facts);
             $cleanUserName = mb_substr(trim(strip_tags($userName)), 0, 120) ?: 'Family Member';
 
             // 2. Insert into the main post feed

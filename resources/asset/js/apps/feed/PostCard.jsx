@@ -72,6 +72,36 @@ export const PostCard = memo(function PostCard({
         }
     });
     const [sliderPos, setSliderPos] = useState(50);
+    const [thenNowSide, setThenNowSide] = useState(false);
+    const [playingTimeWarp, setPlayingTimeWarp] = useState(false);
+    const [repostingThenNow, setRepostingThenNow] = useState(false);
+    const [postingTimeWarpReel, setPostingTimeWarpReel] = useState(false);
+    const warpRafRef = useRef(null);
+
+    useEffect(() => {
+        if (!playingTimeWarp) {
+            if (warpRafRef.current) {
+                cancelAnimationFrame(warpRafRef.current);
+                warpRafRef.current = null;
+            }
+            return undefined;
+        }
+        const t0 = performance.now();
+        const duration = 3600;
+        const tick = (now) => {
+            const elapsed = (now - t0) % duration;
+            const pct = Math.round(((1 - Math.cos((elapsed / duration) * 2 * Math.PI)) / 2) * 100);
+            setSliderPos(pct);
+            warpRafRef.current = requestAnimationFrame(tick);
+        };
+        warpRafRef.current = requestAnimationFrame(tick);
+        return () => {
+            if (warpRafRef.current) {
+                cancelAnimationFrame(warpRafRef.current);
+                warpRafRef.current = null;
+            }
+        };
+    }, [playingTimeWarp]);
     const [brokenPreviewImgUrl, setBrokenPreviewImgUrl] = useState(null);
     const [brokenPhotoUrls, setBrokenPhotoUrls] = useState({});
     const [singleImgLoaded, setSingleImgLoaded] = useState(false);
@@ -134,6 +164,8 @@ export const PostCard = memo(function PostCard({
     const authorName = (rawFullName && (!post.id || rawFullName.toLowerCase() !== String(post.id).toLowerCase()))
         ? rawFullName
         : (fallbackName || 'Family Member');
+    const authorIdStr = String(post.id || '').trim();
+    const authorProfileHref = authorIdStr ? `/allMembers/seeProfile/${encodeURIComponent(authorIdStr)}` : null;
     const stageMeta = getPostStageMeta(post);
     const pollMeta = hasPollArena(post) ? getPollArenaMeta(post) : null;
     const reactionList = Object.values(HEIRLOOM_REACTIONS).filter(
@@ -480,31 +512,58 @@ export const PostCard = memo(function PostCard({
 
             {/* Classic Post Author Header */}
             <div className="d-flex align-items-center mb-3">
-                {brokenAvatar ? (
-                    <div
-                        className="rounded-circle me-3 d-inline-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
-                        style={{ width: '40px', height: '40px', backgroundColor: '#a31621', fontSize: '0.85rem' }}
-                    >
-                        {getInitials(post.firstName, post.lastName)}
-                    </div>
-                ) : (
-                    <img
-                        src={getAvatarUrl(post)}
-                        alt={authorName}
-                        width="40"
-                        height="40"
-                        className="rounded-circle me-3 flex-shrink-0"
-                        style={{ width: '40px', height: '40px', objectFit: 'cover' }}
-                        onError={() => setBrokenAvatar(true)}
-                    />
-                )}
+                {(() => {
+                    const avatarNode = brokenAvatar ? (
+                        <div
+                            className="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+                            style={{ width: '40px', height: '40px', backgroundColor: '#a31621', fontSize: '0.85rem' }}
+                        >
+                            {getInitials(post.firstName, post.lastName)}
+                        </div>
+                    ) : (
+                        <img
+                            src={getAvatarUrl(post)}
+                            alt={authorName}
+                            width="40"
+                            height="40"
+                            className="rounded-circle flex-shrink-0"
+                            style={{ width: '40px', height: '40px', objectFit: 'cover' }}
+                            onError={() => setBrokenAvatar(true)}
+                        />
+                    );
+
+                    return authorProfileHref ? (
+                        <a
+                            href={authorProfileHref}
+                            className="me-3 flex-shrink-0 text-decoration-none d-inline-flex align-items-center justify-content-center"
+                            style={{ minWidth: '44px', minHeight: '44px' }}
+                            title={`View ${authorName}'s profile`}
+                            aria-label={`View ${authorName}'s profile`}
+                        >
+                            {avatarNode}
+                        </a>
+                    ) : (
+                        <div className="me-3 flex-shrink-0 d-inline-flex align-items-center justify-content-center">
+                            {avatarNode}
+                        </div>
+                    );
+                })()}
 
                 <div className="flex-grow-1 min-w-0">
                     <div className="d-flex justify-content-between align-items-center gap-2">
                         <div className="min-w-0">
                             <div className="d-flex align-items-center flex-wrap gap-1">
                                 <h3 className="h6 mb-0 fw-semibold" style={{ fontSize: '1.05rem', color: 'var(--text-main, #0f172a)' }}>
-                                    {authorName}
+                                    {authorProfileHref ? (
+                                        <a
+                                            href={authorProfileHref}
+                                            className="text-decoration-none"
+                                            style={{ color: 'inherit' }}
+                                            title={`View ${authorName}'s profile`}
+                                        >
+                                            {authorName}
+                                        </a>
+                                    ) : authorName}
                                 </h3>
                                 {isOfficial && (
                                     <span
@@ -1170,41 +1229,213 @@ export const PostCard = memo(function PostCard({
             {/* Then & Now Comparison Slider */}
             {post.comparison && (
                 <div className="then-now px-1 mb-3">
-                    <div className="then-now__stage vse-skeleton-surface" style={{ aspectRatio: '4 / 5', maxHeight: '520px' }}>
-                        <img
-                            className="then-now__img w-100 h-100 object-fit-cover"
-                            src={getPostImageUrl(post.comparison.after_img)}
-                            alt={post.comparison.after_label || 'Now'}
-                            loading="lazy"
-                        />
-                        <div
-                            className="then-now__img then-now__img--then"
-                            style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
-                        >
+                    {!thenNowSide ? (
+                        <div className="then-now__stage vse-skeleton-surface position-relative" style={{ aspectRatio: '4 / 5', maxHeight: '520px' }}>
                             <img
-                                className="w-100 h-100 object-fit-cover"
-                                src={getPostImageUrl(post.comparison.before_img)}
-                                alt={post.comparison.before_label || 'Then'}
+                                className="then-now__img w-100 h-100 object-fit-cover"
+                                src={getPostImageUrl(post.comparison.after_img)}
+                                alt={post.comparison.after_label || 'Now'}
                                 loading="lazy"
+                                style={playingTimeWarp ? { transform: `scale(${(1 + sliderPos / 1200).toFixed(3)})`, transition: 'transform 0.12s linear' } : undefined}
+                            />
+                            <div
+                                className="then-now__img then-now__img--then"
+                                style={playingTimeWarp
+                                    ? { opacity: ((100 - sliderPos) / 100).toFixed(3), clipPath: 'none' }
+                                    : { clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+                            >
+                                <img
+                                    className="w-100 h-100 object-fit-cover"
+                                    src={getPostImageUrl(post.comparison.before_img)}
+                                    alt={post.comparison.before_label || 'Then'}
+                                    loading="lazy"
+                                />
+                            </div>
+                            <span className="then-now__tag then-now__tag--then">{post.comparison.before_label || 'Then'}</span>
+                            {post.comparison.delta_badge && (
+                                <span className="then-now__delta-pill">{post.comparison.delta_badge}</span>
+                            )}
+                            <span className="then-now__tag then-now__tag--now">{post.comparison.after_label || 'Now'}</span>
+                            {!playingTimeWarp && (
+                                <div className="then-now__handle" style={{ left: `${sliderPos}%` }} aria-hidden="true">
+                                    <i className="bi bi-arrows-expand-vertical" />
+                                </div>
+                            )}
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                value={sliderPos}
+                                onInput={(e) => {
+                                    setPlayingTimeWarp(false);
+                                    setSliderPos(Number(e.target.value));
+                                }}
+                                className="then-now__range"
+                                aria-label="Slide to compare Then and Now"
                             />
                         </div>
-                        <span className="then-now__tag then-now__tag--then">{post.comparison.before_label || 'Then'}</span>
-                        {post.comparison.delta_badge && (
-                            <span className="then-now__delta-pill">{post.comparison.delta_badge}</span>
-                        )}
-                        <span className="then-now__tag then-now__tag--now">{post.comparison.after_label || 'Now'}</span>
-                        <div className="then-now__handle" style={{ left: `${sliderPos}%` }} aria-hidden="true">
-                            <i className="bi bi-arrows-expand-vertical" />
+                    ) : (
+                        <div className="then-now__side">
+                            <figure>
+                                <img src={getPostImageUrl(post.comparison.before_img)} alt={post.comparison.before_label || 'Then'} loading="lazy" />
+                                <figcaption>{post.comparison.before_label || 'Then'}</figcaption>
+                            </figure>
+                            <figure>
+                                <img src={getPostImageUrl(post.comparison.after_img)} alt={post.comparison.after_label || 'Now'} loading="lazy" />
+                                <figcaption>{post.comparison.after_label || 'Now'}</figcaption>
+                            </figure>
                         </div>
-                        <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            value={sliderPos}
-                            onInput={(e) => setSliderPos(Number(e.target.value))}
-                            className="then-now__range"
-                            aria-label="Slide to compare Then and Now"
-                        />
+                    )}
+
+                    {/* Action Dock: Side-by-Side / Time-Warp / Expand / WhatsApp / Repost to Feed / Time-Warp Reel / Add Yours */}
+                    <div className="then-now__actions d-flex align-items-center flex-wrap gap-2 mt-2">
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-light border rounded-pill"
+                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                            onClick={() => {
+                                setPlayingTimeWarp(false);
+                                setThenNowSide((v) => !v);
+                            }}
+                        >
+                            {thenNowSide ? 'Slide to compare' : 'Side by side'}
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`btn btn-sm border rounded-pill d-inline-flex align-items-center gap-1 ${playingTimeWarp ? 'btn-dark text-white' : 'btn-light'}`}
+                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                            onClick={() => {
+                                setThenNowSide(false);
+                                setPlayingTimeWarp((v) => !v);
+                            }}
+                            aria-label="Play Time-Warp morph animation"
+                        >
+                            <i className={`bi ${playingTimeWarp ? 'bi-pause-circle-fill text-warning' : 'bi-magic text-danger'}`} aria-hidden="true" />
+                            <span>{playingTimeWarp ? 'Pause Warp' : 'Time-Warp'}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-light border rounded-pill d-inline-flex align-items-center gap-1"
+                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                            onClick={() => {
+                                if (typeof window !== 'undefined' && typeof window.__expandThenNow === 'function') {
+                                    window.__expandThenNow(post.comparison, {
+                                        fullName: post.fullName,
+                                        post_desc: post.post_desc || post.postMessage,
+                                        date_created: post.date_created,
+                                        post_no: post.post_no,
+                                        voice_capsule_url: post.voice_capsule_url,
+                                    });
+                                }
+                            }}
+                            aria-label="Expand Then and Now comparison"
+                        >
+                            <i className="bi bi-arrows-angle-expand" aria-hidden="true" />
+                            <span>Expand</span>
+                        </button>
+
+                        {canSharePost && (
+                            <button
+                                type="button"
+                                className="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 shadow-2xs"
+                                style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0, backgroundColor: '#15803d', color: '#ffffff', border: 'none' }}
+                                data-spin="true"
+                                onClick={(e) => {
+                                    if (typeof window !== 'undefined' && typeof window.__shareThenNowToWhatsApp === 'function') {
+                                        window.__shareThenNowToWhatsApp(post, e.currentTarget);
+                                    } else {
+                                        handleShare();
+                                    }
+                                }}
+                                aria-label="Share Then and Now comparison to WhatsApp"
+                            >
+                                <i className="bi bi-whatsapp" aria-hidden="true" />
+                                <span>WhatsApp</span>
+                            </button>
+                        )}
+
+                        {canSharePost && (
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-light border rounded-pill d-inline-flex align-items-center gap-1"
+                                style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                data-spin="true"
+                                disabled={repostingThenNow}
+                                onClick={async (e) => {
+                                    if (typeof window !== 'undefined' && typeof window.__repostThenNowToFeed === 'function') {
+                                        window.__repostThenNowToFeed(post, e.currentTarget);
+                                        return;
+                                    }
+                                    setRepostingThenNow(true);
+                                    try {
+                                        await handleRepost();
+                                    } finally {
+                                        setRepostingThenNow(false);
+                                    }
+                                }}
+                                aria-label="Repost Then and Now comparison to family feed"
+                            >
+                                {repostingThenNow ? (
+                                    <span className="spinner-border spinner-border-sm text-success" role="status" aria-hidden="true" />
+                                ) : (
+                                    <i className="bi bi-arrow-repeat text-success" aria-hidden="true" />
+                                )}
+                                <span>Repost to Feed</span>
+                            </button>
+                        )}
+
+                        {canSharePost && (
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-dark rounded-pill d-inline-flex align-items-center gap-1"
+                                style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0, color: '#ffffff' }}
+                                data-spin="true"
+                                disabled={postingTimeWarpReel}
+                                onClick={async (e) => {
+                                    if (typeof window !== 'undefined' && typeof window.__postThenNowToReel === 'function') {
+                                        window.__postThenNowToReel(post, e.currentTarget);
+                                        return;
+                                    }
+                                    setPostingTimeWarpReel(true);
+                                    try {
+                                        const res = await apiFetch('/api/reels/then-now-time-warp', {
+                                            method: 'POST',
+                                            body: { post_no: Number(post.post_no), caption: String(post.postMessage || '').trim() },
+                                            timeoutMs: 30000,
+                                        }, bootstrap);
+                                        notifyToast(res?.message || 'Time-Warp Reel published to Family Reels!', 'success');
+                                    } catch (err) {
+                                        notifyToast(err?.message || 'Unable to publish Time-Warp Reel.', 'error');
+                                    } finally {
+                                        setPostingTimeWarpReel(false);
+                                    }
+                                }}
+                                aria-label="Publish Then and Now comparison as a Time-Warp Reel"
+                            >
+                                {postingTimeWarpReel ? (
+                                    <span className="spinner-border spinner-border-sm text-warning" role="status" aria-hidden="true" />
+                                ) : (
+                                    <i className="bi bi-camera-reels-fill text-warning" aria-hidden="true" />
+                                )}
+                                <span>Time-Warp Reel</span>
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-primary rounded-pill d-inline-flex align-items-center gap-1"
+                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0, color: '#ffffff' }}
+                            onClick={() => {
+                                if (typeof window !== 'undefined' && typeof window.__openThenNow === 'function') {
+                                    window.__openThenNow(post.post_no);
+                                }
+                            }}
+                        >
+                            <i className="bi bi-hourglass-split" aria-hidden="true" />
+                            <span>Add your Then &amp; Now</span>
+                        </button>
                     </div>
                 </div>
             )}
@@ -1875,6 +2106,11 @@ export const PostCard = memo(function PostCard({
                             aria-label="Share this memory"
                             title={ownPost ? 'Share your post with family or via social apps' : `Share ${authorName}'s post (${authorName} will be notified via Web Push)`}
                             data-testid="post-share-action-btn"
+                            onPointerDown={() => {
+                                if (typeof window !== 'undefined' && typeof window.__fpPreloadSharePortal === 'function') {
+                                    window.__fpPreloadSharePortal();
+                                }
+                            }}
                             onClick={handleShare}
                         >
                             <i className="bi bi-send-fill" style={{ fontSize: '1.15rem', lineHeight: 1, transform: 'rotate(-15deg)', display: 'inline-block' }} aria-hidden="true" />

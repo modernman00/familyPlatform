@@ -21,6 +21,7 @@
     $milestones = $data['milestones'] ?? [];
     $quest = $data['quest'] ?? null;
     $recentPosts = $data['recent_posts'] ?? [];
+    $weekInNumbers = $data['week_in_numbers'] ?? null;
 @endphp
 
 <p style="margin: 0 0 16px 0; font-size: 16px; color: #292524; line-height: 1.65;">
@@ -30,6 +31,46 @@
 <p style="margin-bottom: 24px; font-size: 16px; color: #334155; line-height: 1.6;">
     Here is your Sunday evening wrap-up from your private <strong>{{ $famCode }}</strong> family sanctuary on FamilyPlatform.
 </p>
+
+<!-- 0. Our Family Week in Numbers (60fps Fun Facts Presentation Summary) -->
+@if(!empty($weekInNumbers) && is_array($weekInNumbers))
+@php
+    $winPostNo = !empty($weekInNumbers['post_no']) ? (int)$weekInNumbers['post_no'] : null;
+    $winUrl = $winPostNo
+        ? "{$baseUrl}/profilePage?post_no={$winPostNo}#post{$winPostNo}"
+        : "{$baseUrl}/profilePage";
+    $winTopName = $weekInNumbers['top_storyteller']['name'] ?? null;
+    $winTopPct = isset($weekInNumbers['top_storyteller']['share_pct']) ? (int)$weekInNumbers['top_storyteller']['share_pct'] : null;
+@endphp
+<div style="background-color: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 20px 22px; margin: 0 0 26px 0; color: #f8fafc;">
+    <div style="margin-bottom: 10px;">
+        <h4 style="margin: 0; color: #fcd34d; font-size: 16px; font-weight: 700;">
+            <span style="font-size: 18px; margin-right: 6px;">📊</span>Our Family Week in Numbers
+        </h4>
+    </div>
+    <ul style="margin: 0 0 16px 0; padding-left: 20px; color: #e2e8f0; font-size: 14px; line-height: 1.75;">
+        <li>
+            <strong>Family Activity:</strong> {{ (int)($weekInNumbers['total_posts'] ?? 0) }} {{ ((int)($weekInNumbers['total_posts'] ?? 0) === 1 ? 'moment' : 'moments') }} &amp; {{ (int)($weekInNumbers['total_photos'] ?? 0) }} {{ ((int)($weekInNumbers['total_photos'] ?? 0) === 1 ? 'photo' : 'photos') }} shared across {{ max(1, (int)($weekInNumbers['active_members'] ?? 1)) }} active family {{ (max(1, (int)($weekInNumbers['active_members'] ?? 1)) === 1 ? 'member' : 'members') }}.
+        </li>
+        @if(!empty($winTopName))
+        <li>
+            <strong>Top Storyteller:</strong> {{ $winTopName }} led the family feed{{ $winTopPct ? " ({$winTopPct}% of posts)" : '' }}.
+        </li>
+        @endif
+        @if(!empty($weekInNumbers['golden_day']) && !empty($weekInNumbers['golden_hour']))
+        <li>
+            <strong>Golden Hour:</strong> {{ $weekInNumbers['golden_day'] }} around {{ $weekInNumbers['golden_hour'] }} was our liveliest gathering time.
+        </li>
+        @endif
+        <li>
+            <strong>Engagement:</strong> {{ (int)($weekInNumbers['total_likes'] ?? 0) }} hearts &amp; {{ (int)($weekInNumbers['total_comments'] ?? 0) }} comments across the circle.
+        </li>
+    </ul>
+    <a href="{{ $winUrl }}" target="_blank" style="display: inline-block; padding: 10px 20px; border-radius: 999px; background-color: #a31621; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px;">
+        🎥 Watch 60fps Presentation in Feed &rarr;
+    </a>
+</div>
+@endif
 
 <!-- 1. Sunday Family Trivia & Banter Section -->
 @if(!empty($trivia))

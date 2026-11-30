@@ -2576,4 +2576,130 @@ describe('Profile Feed Preact Island (Phases 1–4)', () => {
         triggerSpy.mockRestore();
         recordSpy.mockRestore();
     });
+
+    it('renders Then & Now comparison action dock with WhatsApp, Repost to Feed, and Time-Warp Reel buttons and passes Sovereign DOM Audit', async () => {
+        const fs = await import('fs');
+        const path = await import('path');
+        const domAuditSrc = fs.readFileSync(path.resolve(process.cwd(), 'scripts/dom_audit.js'), 'utf8');
+        // eslint-disable-next-line no-eval
+        window.eval(domAuditSrc);
+
+        const waSpy = vi.fn();
+        window.__shareThenNowToWhatsApp = waSpy;
+        delete window.__repostThenNowToFeed;
+        delete window.__postThenNowToReel;
+
+        globalThis.fetch = vi.fn(async (url) => {
+            const urlStr = String(url);
+            if (urlStr.includes('/post/9701/repost')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: new Headers({ 'content-type': 'application/json' }),
+                    json: async () => ({
+                        status: 'success',
+                        message: 'Then & Now comparison shared to family feed',
+                        new_post_no: 9702,
+                        author_notified: true,
+                    }),
+                };
+            }
+            if (urlStr.includes('/api/reels/then-now-time-warp')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: new Headers({ 'content-type': 'application/json' }),
+                    json: async () => ({
+                        status: 'success',
+                        message: 'Then & Now Time-Warp published to Family Reels!',
+                        reel_id: 501,
+                        reel_url: '/reels?id=501',
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-type': 'application/json' }),
+                json: async () => ({ status: 'success', tags: [] }),
+            };
+        });
+
+        const thenNowPost = {
+            post_no: '9701',
+            id: 'u_2',
+            fullName: 'Adaeze Okafor',
+            postFamCode: 'OLA001',
+            postMessage: 'Recreating our 1998 Lagos family portrait!',
+            post_likes: 5,
+            allow_sharing: true,
+            comments: [],
+            images: ['vintage_1998.jpg', 'recreation_2026.jpg'],
+            comparison: {
+                before_img: 'vintage_1998.jpg',
+                after_img: 'recreation_2026.jpg',
+                before_label: '1998',
+                after_label: '2026',
+                delta_badge: '⏳ 28 Years Apart',
+                comparison_mode: 'classic',
+                years_delta: 28,
+            },
+        };
+
+        const { container } = render(
+            <FeedShell
+                bootstrap={{
+                    ...baseBootstrap,
+                    userId: 'u_1',
+                    initialPosts: [thenNowPost],
+                    initialHasMore: false,
+                }}
+            />
+        );
+
+        const card = container.querySelector('#post9701');
+        expect(card).toBeTruthy();
+
+        const waBtn = card.querySelector('button[aria-label="Share Then and Now comparison to WhatsApp"]');
+        const repostBtn = card.querySelector('button[aria-label="Repost Then and Now comparison to family feed"]');
+        const reelBtn = card.querySelector('button[aria-label="Publish Then and Now comparison as a Time-Warp Reel"]');
+        const warpBtn = card.querySelector('button[aria-label="Play Time-Warp morph animation"]');
+
+        expect(waBtn).toBeTruthy();
+        expect(repostBtn).toBeTruthy();
+        expect(reelBtn).toBeTruthy();
+        expect(warpBtn).toBeTruthy();
+        expect(waBtn.style.minHeight).toBe('44px');
+        expect(repostBtn.style.minHeight).toBe('44px');
+        expect(reelBtn.style.minHeight).toBe('44px');
+
+        // 1. Trigger WhatsApp Share
+        fireEvent.click(waBtn);
+        expect(waSpy).toHaveBeenCalledTimes(1);
+
+        // 2. Trigger Repost to Feed
+        fireEvent.click(repostBtn);
+        await waitFor(() => {
+            expect(globalThis.fetch).toHaveBeenCalledWith(
+                expect.stringContaining('/post/9701/repost'),
+                expect.objectContaining({ method: 'POST' })
+            );
+        });
+
+        // 3. Trigger Publish to Time-Warp Reel
+        fireEvent.click(reelBtn);
+        await waitFor(() => {
+            expect(globalThis.fetch).toHaveBeenCalledWith(
+                expect.stringContaining('/api/reels/then-now-time-warp'),
+                expect.objectContaining({ method: 'POST' })
+            );
+        });
+
+        // 4. Execute Sovereign DOM Audit
+        const auditReport = window.runSovereignDomAudit();
+        expect(auditReport.passed).toBe(true);
+        expect(auditReport.violations.length).toBe(0);
+
+        delete window.__shareThenNowToWhatsApp;
+    });
 });

@@ -1,5 +1,5 @@
 @extends('layouts.profileBase')
-@section('title', 'PROFILE_PAGE')
+@section('title', 'Family Home Feed — FamilyPlatform')
 @section('data-page-id', 'profilePage')
 @push('styles')
     @if(!empty($cover['url']))
@@ -87,24 +87,7 @@
             dismissed: @json((bool)($profileTourDismissed ?? false)),
             isPendingApproval: @json((bool)($isPendingApproval ?? false))
         };
-        @php
-            $arcadeChampionsMap = [];
-            if (!empty($_SESSION['famCode'])) {
-                $arcadeFamCode = (string)$_SESSION['famCode'];
-                $arcadeChamps = \App\services\ProfileMicroCache::remember(
-                    'arcade_champs_' . md5($arcadeFamCode),
-                    120,
-                    static fn (): array => \App\services\FamilyArcadeService::getFamilyChampions(\Src\Db::connect2(), $arcadeFamCode)
-                );
-                foreach ($arcadeChamps as $champ) {
-                    $uid = (string)($champ['userId'] ?? '');
-                    if ($uid !== '') {
-                        $arcadeChampionsMap[$uid][] = $champ['badgeTitle'];
-                    }
-                }
-            }
-        @endphp
-        window.__FP_ARCADE_BADGES__ = @json($arcadeChampionsMap);
+        window.__FP_ARCADE_BADGES__ = @json($arcadeChampionsMap ?? []);
     </script>
     <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/SovereignSpotlightTour.js?v={{ assetVersion('js/SovereignSpotlightTour.js') }}" defer></script>
     <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/profileTour.js?v={{ assetVersion('js/profileTour.js') }}" defer></script>

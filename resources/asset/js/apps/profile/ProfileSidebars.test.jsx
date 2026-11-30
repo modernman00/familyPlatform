@@ -13,6 +13,7 @@ vi.mock('../../components/profilePage/sovereignRealtimeBridge', () => ({
 import { KinRequestsIsland } from './KinRequestsIsland';
 import { UpcomingEventsIsland } from './UpcomingEventsIsland';
 import { applyProfileUpdateToDom } from './index';
+import { getProfileWidgetsSummary, resetProfileWidgetsSummaryCache } from './widgetsSummaryClient';
 
 describe('Profile Sidebars Preact Islands', () => {
     afterEach(() => {
@@ -102,5 +103,32 @@ describe('Profile Sidebars Preact Islands', () => {
         expect(document.querySelector('#leftColProfileName .js-profile-name-text').textContent).toBe('Tunde Olaogun');
         expect(document.getElementById('leftColProfileCountry').textContent).toBe('United Kingdom');
         expect(document.getElementById('leftColProfileAvatar').getAttribute('src')).toBe('/resources/images/profile/new.jpg');
+    });
+
+    it('getProfileWidgetsSummary coalesces concurrent callers into a single fetch request', async () => {
+        resetProfileWidgetsSummaryCache();
+        globalThis.fetch = vi.fn().mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                status: 'success',
+                data: {
+                    onboarding: { completed: true },
+                    spark: { id: 42 },
+                },
+            }),
+        });
+
+        const [a, b, c] = await Promise.all([
+            getProfileWidgetsSummary(),
+            getProfileWidgetsSummary(),
+            getProfileWidgetsSummary(),
+        ]);
+
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        expect(globalThis.fetch).toHaveBeenCalledWith('/api/profile/widgets-summary', expect.any(Object));
+        expect(a).toEqual({ onboarding: { completed: true }, spark: { id: 42 } });
+        expect(b).toBe(a);
+        expect(c).toBe(a);
     });
 });

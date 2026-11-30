@@ -37,64 +37,81 @@ echo "Starting Weekly Activity Reel Curation Engine (" . date('Y-m-d H:i:s') . "
 try {
     $db = Db::connect2();
 
-    // Fetch active family members with registered family codes
-    $stmt = $db->query(
-        'SELECT DISTINCT a.id AS user_id, p.famCode, p.firstName, p.lastName, p.profile_pix
+    $curatedCount = 0;
+    $skippedCount = 0;
+    $processedCount = 0;
+    $seenFamilies = [];
+    $batchSize = 200;
+    $offset = 0;
+
+    $memberStmt = $db->prepare(
+        'SELECT DISTINCT a.id AS user_id, p.famCode, p.firstName, p.lastName, pp.img AS profile_pix
          FROM account a
          INNER JOIN personal p ON a.id = p.id
+         LEFT JOIN profilePics pp ON a.id = pp.id
          WHERE p.famCode IS NOT NULL 
            AND p.famCode != ""
            AND a.deleted_at IS NULL
            AND p.deleted_at IS NULL
            AND a.status IN ("approved", "active", "verified")
            AND a.id NOT IN ("FAMILY_PLATFORM_OFFICIAL", "FAMILY_HISTORIAN")
-         LIMIT 200'
+           AND p.famCode NOT LIKE "E2E%"
+           AND p.famCode NOT LIKE "DAST_%"
+           AND p.famCode NOT LIKE "TEST%"
+           AND p.famCode NOT LIKE "PHPUNIT%"
+           AND p.famCode NOT LIKE "CORR_TEST%"
+         ORDER BY a.id ASC
+         LIMIT ? OFFSET ?'
     );
-    /** @var array<int, array<string, mixed>> $members */
-    $members = ($stmt instanceof \PDOStatement) ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
 
-    $curatedCount = 0;
-    $skippedCount = 0;
-    $seenFamilies = [];
+    do {
+        $memberStmt->bindValue(1, $batchSize, PDO::PARAM_INT);
+        $memberStmt->bindValue(2, $offset, PDO::PARAM_INT);
+        $memberStmt->execute();
+        /** @var array<int, array<string, mixed>> $members */
+        $members = $memberStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $offset += $batchSize;
+        $processedCount += count($members);
 
-    foreach ($members as $member) {
-        $userId = (string)($member['user_id'] ?? '');
-        $famCode = (string)($member['famCode'] ?? '');
+        foreach ($members as $member) {
+            $userId = (string)($member['user_id'] ?? '');
+            $famCode = (string)($member['famCode'] ?? '');
 
-        if ($userId === '' || $famCode === '') {
-            continue;
-        }
-
-        // Deduplicate by family circle so each family gets one weekly fun-facts post
-        $normFam = strtoupper(ltrim(trim($famCode), '#'));
-        if (isset($seenFamilies[$normFam])) {
-            $skippedCount++;
-            continue;
-        }
-        $seenFamilies[$normFam] = true;
-
-        $fullName = trim((string)($member['firstName'] ?? '') . ' ' . (string)($member['lastName'] ?? ''));
-        $profilePix = !empty($member['profile_pix']) ? (string)$member['profile_pix'] : null;
-
-        if (!$dryRun) {
-            $published = WeeklyActivityVideoCuratorService::ensureAutoPublishedWeeklyReel(
-                $userId,
-                $famCode,
-                $fullName,
-                $profilePix
-            );
-            if ($published !== null) {
-                $curatedCount++;
-            } else {
-                $skippedCount++;
+            if ($userId === '' || $famCode === '') {
+                continue;
             }
-        } else {
-            $curatedCount++;
+
+            // Deduplicate by family circle so each family gets one weekly fun-facts post
+            $normFam = strtoupper(ltrim(trim($famCode), '#'));
+            if (isset($seenFamilies[$normFam])) {
+                $skippedCount++;
+                continue;
+            }
+            $seenFamilies[$normFam] = true;
+
+            $fullName = trim((string)($member['firstName'] ?? '') . ' ' . (string)($member['lastName'] ?? ''));
+            $profilePix = !empty($member['profile_pix']) ? (string)$member['profile_pix'] : null;
+
+            if (!$dryRun) {
+                $published = WeeklyActivityVideoCuratorService::ensureAutoPublishedWeeklyReel(
+                    $userId,
+                    $famCode,
+                    $fullName,
+                    $profilePix
+                );
+                if ($published !== null) {
+                    $curatedCount++;
+                } else {
+                    $skippedCount++;
+                }
+            } else {
+                $curatedCount++;
+            }
         }
-    }
+    } while (count($members) === $batchSize);
 
     echo "Completed.\n";
-    echo "Members Processed: " . count($members) . "\n";
+    echo "Members Processed: " . $processedCount . "\n";
     echo "Draft Reels Curated: {$curatedCount}\n";
     echo "Existing Drafts Skipped: {$skippedCount}\n";
 

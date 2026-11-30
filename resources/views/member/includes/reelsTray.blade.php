@@ -188,7 +188,11 @@
                 window.ScoreTenantSpinner.stop(btn);
             }
             if (payload && payload.success) {
-                window.location.reload();
+                if (payload.post_no && Number(payload.post_no) > 0) {
+                    window.location.href = '/profilePage?post_no=' + Number(payload.post_no) + '#post' + Number(payload.post_no);
+                } else {
+                    window.location.reload();
+                }
             } else if (window.Swal) {
                 Swal.fire({ title: 'Could not generate Fun Facts', text: payload?.error || 'Please try again shortly.', icon: 'warning' });
             }

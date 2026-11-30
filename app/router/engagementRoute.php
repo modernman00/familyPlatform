@@ -15,6 +15,7 @@ $router->map('POST', '/api/onboarding/step', 'App\controller\members\OnboardingC
 $router->map('GET', '/api/profile/tour-preference', 'App\controller\members\OnboardingController@getProfileTourPreference', 'profile_tour_preference_get');
 $router->map('POST', '/api/profile/tour-preference', 'App\controller\members\OnboardingController@saveProfileTourPreference', 'profile_tour_preference_save');
 $router->map('GET', '/api/discovery/journey', 'App\controller\members\OnboardingController@getDiscoveryJourney', 'discovery_journey');
+$router->map('GET', '/api/profile/widgets-summary', 'App\controller\members\ProfileWidgetsController@summary', 'profile_widgets_summary');
 $router->map('POST', '/api/discovery/fast-forward', 'App\controller\members\OnboardingController@fastForwardFeature', 'discovery_fast_forward');
 $router->map('POST', '/api/pwa/install-status', 'App\controller\members\OnboardingController@recordPwaInstallStatus', 'pwa_install_status');
 $router->map('POST', '/api/telemetry/event', 'App\controller\members\TelemetryController@recordEvent', 'telemetry_event');

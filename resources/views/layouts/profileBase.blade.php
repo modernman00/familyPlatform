@@ -5,7 +5,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="language" content="{{ \App\classes\I18n::getLocale() }}">
-  <title>{{ $_ENV['APP_NAME'] }}</title>
   <script nonce="{{ csp_nonce($nonce ?? null) }}">
     // Neutralise third-party SDK (e.g. pusher-js) unload listener registration when Permissions-Policy blocks unload,
     // routing cleanup cleanly through pagehide so Chrome logs zero Permissions-Policy console violations and preserves bfcache.

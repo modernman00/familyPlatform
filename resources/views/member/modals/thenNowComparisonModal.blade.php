@@ -140,18 +140,43 @@ define('THEN_NOW_COMPARISON_MODAL_RENDERED', true);
             <div class="modal-footer border-0 px-4 pt-2 d-flex justify-content-between align-items-center flex-wrap gap-2"
                  style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal" style="min-height: 44px; white-space: nowrap; flex-shrink: 0;">
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
                         {{ __('common.close', 'Close') }}
                     </button>
+                    <button type="button" id="tnShareWhatsappBtn" class="btn btn-sm rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs"
+                            style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; background-color: #15803d; color: #ffffff !important; border: none;"
+                            data-spin="true"
+                            onclick="window.__shareThenNowToWhatsApp && window.__shareThenNowToWhatsApp(null, this)"
+                            aria-label="Share Then and Now comparison to WhatsApp">
+                        <i class="bi bi-whatsapp"></i>
+                        <span>WhatsApp</span>
+                    </button>
+                    <button type="button" id="tnRepostFeedBtn" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
+                            style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
+                            data-spin="true"
+                            onclick="window.__repostThenNowToFeed && window.__repostThenNowToFeed(null, this)"
+                            aria-label="Repost Then and Now comparison to family feed">
+                        <i class="bi bi-arrow-repeat text-success"></i>
+                        <span>Repost to Feed</span>
+                    </button>
+                    <button type="button" id="tnPostReelWarpBtn" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
+                            style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; color: #ffffff !important;"
+                            data-spin="true"
+                            onclick="window.__postThenNowToReel && window.__postThenNowToReel(null, this)"
+                            aria-label="Share Then and Now comparison as a Time-Warp Reel">
+                        <i class="bi bi-camera-reels-fill text-warning"></i>
+                        <span>Time-Warp Reel</span>
+                    </button>
                     <button type="button" id="tnSaveKeepsakeBtn" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
-                            style="min-height: 44px; white-space: nowrap; flex-shrink: 0;"
+                            style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
+                            data-spin="true"
                             onclick="window.__downloadThenNowKeepsake()">
                         <i class="bi bi-download" style="color: var(--brand-primary, #a31621);"></i>
                         <span>Save Heirloom Card</span>
                     </button>
                 </div>
                 <button type="button" id="tnReplyBtn" class="btn btn-sm text-white rounded-pill px-4 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm"
-                        style="background-color: var(--primary-color, #a31621); color: #ffffff !important; border: none; min-height: 44px; white-space: nowrap; flex-shrink: 0;"
+                        style="background-color: var(--primary-color, #a31621); color: #ffffff !important; border: none; min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
                         onclick="window.__joinThenNow()">
                     <i class="bi bi-plus-circle-fill text-warning"></i>
                     <span>{{ __('profile.add_then_and_now', 'Add your Then & Now') }}</span>
@@ -755,6 +780,231 @@ html.dark-mode #thenNowComparisonModal .btn-group.bg-light .btn:not(.active) {
                     btn.disabled = false;
                     btn.innerHTML = origHtml;
                 }
+            });
+    };
+
+    function getActiveCsrfToken() {
+        if (typeof window.$csrf === 'function') {
+            var t = window.$csrf();
+            if (t) return t;
+        }
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.getAttribute('content')) return meta.getAttribute('content');
+        var input = document.querySelector('input[name="token"], input[name="_token"]');
+        return input ? input.value : '';
+    }
+
+    function resolveComparisonPayload(overrideItem) {
+        if (overrideItem && typeof overrideItem === 'object') {
+            var cmp = overrideItem.comparison || overrideItem;
+            return {
+                post_no: overrideItem.post_no || cmp.post_no || '',
+                before_img: cmp.before_img || '',
+                after_img: cmp.after_img || '',
+                before_label: cmp.before_label || 'Then',
+                after_label: cmp.after_label || 'Now',
+                comparison_mode: cmp.comparison_mode || 'classic',
+                delta_badge: cmp.delta_badge || computeDeltaLabel(cmp.before_label, cmp.after_label, cmp.comparison_mode),
+                fullName: overrideItem.fullName || cmp.fullName || 'Family Member',
+                post_desc: overrideItem.post_desc || overrideItem.postMessage || cmp.post_desc || '',
+                allow_sharing: overrideItem.allow_sharing
+            };
+        }
+        return currentItems[currentIndex] || null;
+    }
+
+    function startBtnSpin(btn) {
+        if (!btn) return;
+        if (window.ScoreTenantSpinner && typeof window.ScoreTenantSpinner.start === 'function') {
+            window.ScoreTenantSpinner.start(btn);
+        } else {
+            btn.disabled = true;
+        }
+    }
+
+    function stopBtnSpin(btn) {
+        if (!btn) return;
+        if (window.ScoreTenantSpinner && typeof window.ScoreTenantSpinner.stop === 'function') {
+            window.ScoreTenantSpinner.stop(btn);
+        } else {
+            btn.disabled = false;
+        }
+    }
+
+    function showThenNowToast(title, icon, redirectUrl, redirectLabel) {
+        if (typeof window.Swal !== 'undefined') {
+            if (redirectUrl) {
+                window.Swal.fire({
+                    icon: icon || 'success',
+                    title: title,
+                    showCancelButton: true,
+                    confirmButtonColor: '#a31621',
+                    confirmButtonText: redirectLabel || 'Watch Time-Warp Reel',
+                    cancelButtonText: 'Stay on Feed'
+                }).then(function(res) {
+                    if (res && res.isConfirmed) {
+                        window.location.assign(redirectUrl);
+                    }
+                });
+                return;
+            }
+            window.Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: icon || 'success',
+                title: title,
+                showConfirmButton: false,
+                timer: 2600
+            });
+        } else if (typeof window.$toast === 'function') {
+            window.$toast(title, icon || 'success');
+        }
+    }
+
+    /**
+     * 1. Share Then & Now Comparison to WhatsApp (Single canonical HTTPS URL + author notification).
+     */
+    window.__shareThenNowToWhatsApp = function(overrideItem, btnEl) {
+        var it = resolveComparisonPayload(overrideItem);
+        if (!it || !it.post_no) return;
+
+        startBtnSpin(btnEl);
+        var csrf = getActiveCsrfToken();
+
+        fetch('/api/posts/' + encodeURIComponent(String(it.post_no)) + '/share', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ channel: 'whatsapp', token: csrf })
+        }).catch(function() {}).finally(function() {
+            stopBtnSpin(btnEl);
+        });
+
+        var bLbl = String(it.before_label || 'Then').trim() || 'Then';
+        var aLbl = String(it.after_label || 'Now').trim() || 'Now';
+        var delta = it.delta_badge || computeDeltaLabel(bLbl, aLbl, it.comparison_mode);
+        var author = String(it.fullName || 'A family member').trim();
+        var rawStory = String(it.post_desc || '').replace(/\[style:[a-z0-9_]+\]\s*/gi, '').replace(/https?:\/\/[^\s]+/gi, '').trim();
+        var shareUrl = window.location.origin + '/post/' + encodeURIComponent(String(it.post_no));
+
+        var lines = [
+            '⏳ *' + author + '* shared a *Then & Now* comparison (' + bLbl + ' → ' + aLbl + (delta ? ' · ' + delta : '') + ')'
+        ];
+        if (rawStory) {
+            var snippet = rawStory.length > 110 ? rawStory.slice(0, 107) + '…' : rawStory;
+            lines.push('', '_“' + snippet.replace(/[_*]/g, '') + '”_');
+        }
+        lines.push('', 'Tap to slide or play Time-Warp in our private family hub 👇', shareUrl);
+
+        var waUrl = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(lines.join('\n'));
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+    };
+
+    /**
+     * 2. Repost Then & Now Comparison to the Family Feed (preserves full interactive comparison slider & Time-Warp).
+     */
+    window.__repostThenNowToFeed = function(overrideItem, btnEl) {
+        var it = resolveComparisonPayload(overrideItem);
+        if (!it || !it.post_no) return;
+
+        var csrf = getActiveCsrfToken();
+        startBtnSpin(btnEl);
+
+        fetch('/post/' + encodeURIComponent(String(it.post_no)) + '/repost', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ reflection_message: '', token: csrf })
+        })
+            .then(function(r) {
+                return r.json().then(function(body) {
+                    return { ok: r.ok, status: r.status, body: body };
+                });
+            })
+            .then(function(res) {
+                if (res.ok && res.body && res.body.status === 'success') {
+                    showThenNowToast(res.body.message || 'Then & Now comparison reposted to family feed!', 'success');
+                    if (res.body.new_post_no) {
+                        window.dispatchEvent(new CustomEvent('then-now-reposted', {
+                            detail: {
+                                new_post_no: res.body.new_post_no,
+                                source_post_no: it.post_no,
+                                comparison: res.body.comparison || null
+                            }
+                        }));
+                    }
+                } else {
+                    var errMsg = (res.body && res.body.message) ? res.body.message : 'Unable to repost comparison to the feed.';
+                    showThenNowToast(errMsg, 'warning');
+                }
+            })
+            .catch(function() {
+                showThenNowToast('Unable to repost comparison right now. Please try again.', 'error');
+            })
+            .finally(function() {
+                stopBtnSpin(btnEl);
+            });
+    };
+
+    /**
+     * 3. Publish / Repost Then & Now Comparison to Family Reels (plays 60fps Time Warp on the Reel stage).
+     */
+    window.__postThenNowToReel = function(overrideItem, btnEl) {
+        var it = resolveComparisonPayload(overrideItem);
+        if (!it || !it.post_no) return;
+
+        var csrf = getActiveCsrfToken();
+        startBtnSpin(btnEl);
+
+        fetch('/api/reels/then-now-time-warp', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                post_no: Number(it.post_no),
+                caption: String(it.post_desc || '').trim(),
+                token: csrf
+            })
+        })
+            .then(function(r) {
+                return r.json().then(function(body) {
+                    return { ok: r.ok, status: r.status, body: body };
+                });
+            })
+            .then(function(res) {
+                if (res.ok && res.body && res.body.status === 'success') {
+                    var reelUrl = res.body.reel_url || (res.body.reel_id ? ('/reels?id=' + res.body.reel_id) : '/reels');
+                    showThenNowToast(
+                        'Time-Warp Reel published to Family Reels!',
+                        'success',
+                        reelUrl,
+                        'Watch Time-Warp Reel'
+                    );
+                } else {
+                    var errMsg = (res.body && res.body.message) ? res.body.message : 'Unable to publish Time-Warp Reel.';
+                    showThenNowToast(errMsg, 'warning');
+                }
+            })
+            .catch(function() {
+                showThenNowToast('Unable to publish Time-Warp Reel right now. Please try again.', 'error');
+            })
+            .finally(function() {
+                stopBtnSpin(btnEl);
             });
     };
 

@@ -1,6 +1,6 @@
 @extends ('layouts.profileBase')
-@section('title', 'Profile')
-@section('data-page-id', 'getProfilePage')
+@section('title', ($data['fullName'] ?? 'Member') . ' — Personal Profile')
+@section('data-page-id', 'seeProfile')
 {{-- custom css --}}
 @push('styles')
     <link rel="preload" href="/public/css/outfit.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
@@ -8,8 +8,6 @@
     <link rel="stylesheet" href="/public/css/seeProfile.css?v={{ assetVersion('css/seeProfile.css') }}">
 @endpush
 
-
-@section('data-page-id', 'seeProfile')
 @section('content')
 
     <div class="profile-container">
@@ -21,6 +19,7 @@
             $coverY = isset($cover['y']) ? (int)$cover['y'] : 50;
             $targetMemberId = (string)($viewedMemberId ?? ($data['id'] ?? ''));
             $viewerIdForProfile = (string)($_SESSION['auth']['id'] ?? ($_SESSION['id'] ?? ''));
+            $ownProfile = !empty($isOwnProfile) || ($viewerIdForProfile !== '' && $viewerIdForProfile === $targetMemberId);
             $canSeeProfileFamCode = ($viewerIdForProfile !== '' && $viewerIdForProfile === $targetMemberId)
                 || \App\controller\BaseController::viewerCanSeeFamilyCode((string)($data['primaryFamCode'] ?? ($data['famCode'] ?? '')), $viewerIdForProfile)
                 || \App\controller\BaseController::viewerCanSeeFamilyCode((string)($data['maternalFamCode'] ?? ($data['otherFamCode'] ?? '')), $viewerIdForProfile);
@@ -92,31 +91,47 @@
             <!-- White Identity & Action Strip -->
             <div class="sp-identity-strip">
                 <div class="hero-content">
-                    <div class="profile-avatar-wrapper" style="cursor: pointer;" title="Click to enlarge profile photo" role="button" tabindex="0" aria-label="View {{ $data['fullName'] }}'s profile photo in full size">
+                    <div class="profile-avatar-wrapper position-relative" style="cursor: pointer;" title="Click to enlarge profile photo" role="button" tabindex="0" aria-label="View {{ $data['fullName'] }}'s profile photo in full size">
                         <img src="/resources/images/profile/{{ $data['profilePics'] ?? 'avatarM.png' }}" 
                              alt="{{ $data['fullName'] }}" 
                              class="profile-avatar profile-avatar-interactive"
                              data-profile-expand="true"
                              data-profile-name="{{ $data['fullName'] }}"
                              data-profile-subtitle="{{ $canSeeProfileFamCode && !empty($data['famCode']) ? ('Family Member • ' . $data['famCode']) : 'Connected Kin' }}"
-                             data-can-edit="false"
+                             data-can-edit="{{ $ownProfile ? 'true' : 'false' }}"
                              onerror="this.src='/resources/images/profile/avatarM.png'">
                         <div class="avatar-ring d-none"></div>
+                        @if($ownProfile)
+                            <button type="button"
+                                    class="avatar-camera-btn shadow-sm"
+                                    id="directAvatarChangeBtn"
+                                    title="Change profile photo"
+                                    aria-label="Change profile photo"
+                                    onclick="triggerDirectAvatarFileSelect(event)">
+                                <i class="bi bi-camera-fill" aria-hidden="true"></i>
+                            </button>
+                            <a href="/member/emoji-studio"
+                               class="avatar-emoji-btn shadow-sm"
+                               id="avatarStudioShortcut"
+                               title="Create your living 3D avatar"
+                               aria-label="Create your living 3D avatar"
+                               onclick="event.stopPropagation()">
+                                <i class="bi bi-person-bounding-box" aria-hidden="true"></i>
+                            </a>
+                            <input type="file"
+                                   id="directAvatarUploadInput"
+                                   name="direct_img"
+                                   accept="image/*"
+                                   style="display: none;"
+                                   onchange="handleDirectAvatarUpload(this)">
+                        @endif
                     </div>
 
                     <div class="profile-main-info flex-grow-1 min-w-0">
                         <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
                             <h1 class="profile-name mb-0">{{ $data['fullName'] }}</h1>
                             <span class="sp-relation-chip">{{ $relationshipChipLabel }}</span>
-                            @php
-                                $profileArcadeBadges = [];
-                                $viewerFam = (string)($_SESSION['famCode'] ?? '');
-                                if ($viewerFam !== '' && !empty($targetMemberId)) {
-                                    $badgeMap = \App\services\FamilyArcadeService::getFamilyBadgesForUsers(\Src\Db::connect2(), $viewerFam, [(string)$targetMemberId]);
-                                    $profileArcadeBadges = $badgeMap[(string)$targetMemberId] ?? [];
-                                }
-                            @endphp
-                            @foreach($profileArcadeBadges as $ab)
+                            @foreach(($profileArcadeBadges ?? []) as $ab)
                                 <a href="/arcade" class="badge rounded-pill text-decoration-none d-inline-flex align-items-center gap-1 px-2 py-1" style="background: linear-gradient(135deg, #78350f 0%, #b45309 100%); color: #ffffff !important; font-size: 0.75rem; font-weight: 700; white-space: nowrap; flex-shrink: 0;" title="Family Arcade Champion">
                                     <i class="bi bi-trophy-fill" style="color: #fde68a;" aria-hidden="true"></i>
                                     <span>{{ $ab['badgeTitle'] }}</span>
@@ -147,18 +162,37 @@
 
                     <!-- Right-Aligned Action Pills (Artboards 13 & 14) -->
                     <div class="sp-header-actions">
-                        <a href="/kin-whispers?recipient_id={{ urlencode($targetMemberId) }}" class="sp-action-pill sp-action-pill--primary" title="Send a private FamChat message to {{ $data['fullName'] }}">
-                            <i class="bi bi-lock"></i>
-                            <span>FamChat</span>
-                        </a>
-                        <span class="sp-action-pill sp-action-pill--connected" title="Connected family member">
-                            <i class="bi bi-check2"></i>
-                            <span>Connected kin</span>
-                        </span>
-                        <a href="/organogram/{{ urlencode($targetMemberId) }}" class="sp-action-pill sp-action-pill--outline" title="Locate {{ $data['fullName'] }} on the interactive family tree">
-                            <i class="bi bi-diagram-3"></i>
-                            <span>Show in tree</span>
-                        </a>
+                        @if($ownProfile)
+                            <button type="button"
+                                    class="sp-action-pill sp-action-pill--primary"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editProfileModal"
+                                    title="Edit your personal details, bio and photo">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                <span>Edit Profile</span>
+                            </button>
+                            <a href="/profilepage/gallery" class="sp-action-pill sp-action-pill--outline" title="Manage your personal photo gallery">
+                                <i class="bi bi-images" aria-hidden="true"></i>
+                                <span>Photo Gallery</span>
+                            </a>
+                            <a href="/organogram/{{ urlencode($targetMemberId) }}" class="sp-action-pill sp-action-pill--outline" title="Locate yourself on the interactive family tree">
+                                <i class="bi bi-diagram-3" aria-hidden="true"></i>
+                                <span>Show in tree</span>
+                            </a>
+                        @else
+                            <a href="/kin-whispers?recipient_id={{ urlencode($targetMemberId) }}" class="sp-action-pill sp-action-pill--primary" title="Send a private FamChat message to {{ $data['fullName'] }}">
+                                <i class="bi bi-lock"></i>
+                                <span>FamChat</span>
+                            </a>
+                            <span class="sp-action-pill sp-action-pill--connected" title="Connected family member">
+                                <i class="bi bi-check2"></i>
+                                <span>Connected kin</span>
+                            </span>
+                            <a href="/organogram/{{ urlencode($targetMemberId) }}" class="sp-action-pill sp-action-pill--outline" title="Locate {{ $data['fullName'] }} on the interactive family tree">
+                                <i class="bi bi-diagram-3"></i>
+                                <span>Show in tree</span>
+                            </a>
+                        @endif
                     </div>
                 </div>
 
@@ -167,7 +201,7 @@
                     <a href="#spSectionAbout" class="sp-tab-link active" data-sp-tab="about">About</a>
                     <a href="#spSectionPhotos" class="sp-tab-link" data-sp-tab="photos">Photos ({{ count($publicPhotos ?? []) }})</a>
                     <a href="#spSectionFamily" class="sp-tab-link" data-sp-tab="family">Family ({{ count($relativesWithImgs ?? []) }})</a>
-                    <a href="#spSectionTimeline" class="sp-tab-link" data-sp-tab="timeline">Timeline</a>
+                    <a href="#spSectionTimeline" class="sp-tab-link" data-sp-tab="timeline">Timeline ({{ count($timelinePosts ?? []) }})</a>
                 </div>
             </div>
         </div>
@@ -310,13 +344,137 @@
                 <!-- Then & Now Timeline Section -->
                 <div id="spSectionTimeline">
                     @includeIf('member.includes.thenNowTimeline', ['memberId' => $targetMemberId, 'memberName' => (string)($data['fullName'] ?? ''), 'tnSuffix' => 'seen'])
+
+                    <div class="info-card mt-3" id="spTimelinePostsCard">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <h3 class="mb-0">Timeline posts</h3>
+                            <span class="sp-gallery-count-link">{{ count($timelinePosts ?? []) }} {{ count($timelinePosts ?? []) === 1 ? 'post' : 'posts' }}</span>
+                        </div>
+
+                        @if(!empty($timelinePosts))
+                            <div class="sp-timeline-feed">
+                                @foreach($timelinePosts as $tPost)
+                                    @php
+                                        $tPostNo = (int)($tPost['post_no'] ?? 0);
+                                        $tRawMsg = (string)($tPost['postMessage'] ?? ($tPost['displayMessage'] ?? ''));
+                                        $tMsg = trim((string)preg_replace('/\[style:[a-z0-9_]+\]\s*/i', '', $tRawMsg));
+                                        $tDate = (string)($tPost['date_created'] ?? '');
+                                        $tImages = is_array($tPost['images'] ?? null) ? $tPost['images'] : [];
+                                        $tImageCount = count($tImages);
+                                        $tReactionsCount = (int)($tPost['reactions_count'] ?? (is_array($tPost['reactions'] ?? null) ? count($tPost['reactions']) : 0));
+                                        $tCommentsCount = (int)($tPost['comments_count'] ?? 0);
+                                        $tAuthorAvatar = '/resources/images/profile/' . ($data['profilePics'] ?? 'avatarM.png');
+                                    @endphp
+                                    <div class="sp-timeline-item">
+                                        <span class="sp-timeline-node" aria-hidden="true"></span>
+                                        <article class="sp-timeline-card">
+                                            <div class="sp-timeline-header">
+                                                <div class="sp-timeline-author">
+                                                    <img src="{{ $tAuthorAvatar }}"
+                                                         alt="{{ $data['fullName'] ?? 'Member' }}"
+                                                         class="sp-timeline-avatar"
+                                                         onerror="this.src='/resources/images/profile/avatarM.png'">
+                                                    <div class="min-w-0">
+                                                        <div class="sp-timeline-author-name text-truncate">{{ $data['fullName'] ?? 'Member' }}</div>
+                                                    </div>
+                                                </div>
+                                                @if($tDate !== '')
+                                                    <span class="sp-timeline-date-pill">
+                                                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                                                        <span>{{ date('j M Y', strtotime($tDate)) }}</span>
+                                                    </span>
+                                                @endif
+                                            </div>
+
+                                            @if($tMsg !== '')
+                                                <p class="sp-timeline-body">{{ $tMsg }}</p>
+                                            @endif
+
+                                            @if($tImageCount > 0)
+                                                <div class="sp-timeline-media-grid {{ $tImageCount === 1 ? 'is-single' : '' }}">
+                                                    @foreach(array_slice($tImages, 0, 3) as $tImgIdx => $tImg)
+                                                        @php
+                                                            $imgStr = (string)$tImg;
+                                                            $imgSrc = (str_starts_with($imgStr, '/') || str_starts_with($imgStr, 'http'))
+                                                                ? $imgStr
+                                                                : '/resources/images/post/' . rawurlencode($imgStr);
+                                                        @endphp
+                                                        <a href="/profilePage?post_no={{ $tPostNo }}#post{{ $tPostNo }}"
+                                                           class="sp-timeline-media-thumb"
+                                                           title="Open post photo in Home Feed">
+                                                            <img src="{{ $imgSrc }}"
+                                                                 alt="Timeline post photo"
+                                                                 loading="lazy">
+                                                            @if($tImgIdx === 2 && $tImageCount > 3)
+                                                                <span class="sp-timeline-media-more">+{{ $tImageCount - 3 }}</span>
+                                                            @endif
+                                                        </a>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+
+                                            <div class="sp-timeline-footer">
+                                                <div class="sp-timeline-stats">
+                                                    <span class="sp-timeline-stat-pill">
+                                                        <i class="bi bi-heart-fill text-danger" aria-hidden="true"></i>
+                                                        <span>{{ $tReactionsCount }}</span>
+                                                    </span>
+                                                    <span class="sp-timeline-stat-pill">
+                                                        <i class="bi bi-chat-dots-fill text-primary" aria-hidden="true"></i>
+                                                        <span>{{ $tCommentsCount }}</span>
+                                                    </span>
+                                                </div>
+                                                @if($tPostNo > 0)
+                                                    <a href="/profilePage?post_no={{ $tPostNo }}#post{{ $tPostNo }}"
+                                                       class="sp-timeline-view-btn"
+                                                       data-spin="true">
+                                                        <span>View in Feed</span>
+                                                        <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                                                    </a>
+                                                @endif
+                                            </div>
+                                        </article>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <div class="sp-empty-gallery-placeholder">
+                                <i class="bi bi-chat-square-text"></i>
+                                <span>No timeline posts shared yet.</span>
+                                @if($ownProfile)
+                                    <a href="/profilePage" class="btn btn-sm btn-primary rounded-pill px-3 ms-2" style="min-height: 44px; display: inline-flex; align-items: center;">
+                                        Share a Moment
+                                    </a>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
                 </div>
             </div>
 
             <!-- Right Column (How you're related + Immediate family + Coming up) -->
             <div class="right-column">
-                <!-- Deep Burgundy "How you're related" Path Card (Artboards 13 & 14) -->
-                <div class="sp-kinship-path-card">
+                @if($ownProfile)
+                    <div class="sp-kinship-path-card">
+                        <div class="sp-kinship-eyebrow">PERSONAL PROFILE</div>
+                        <div class="d-flex flex-column gap-2 mt-2">
+                            <a href="/profilePage" class="btn btn-light btn-sm fw-bold rounded-pill d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px;">
+                                <i class="bi bi-house-heart-fill text-danger" aria-hidden="true"></i>
+                                <span>Back to Home Feed</span>
+                            </a>
+                            <a href="/profilepage/gallery" class="btn btn-outline-light btn-sm fw-semibold rounded-pill d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px;">
+                                <i class="bi bi-images" aria-hidden="true"></i>
+                                <span>Manage Photo Gallery</span>
+                            </a>
+                            <a href="/accountSetting" class="btn btn-outline-light btn-sm fw-semibold rounded-pill d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px;">
+                                <i class="bi bi-gear-fill" aria-hidden="true"></i>
+                                <span>Account Settings</span>
+                            </a>
+                        </div>
+                    </div>
+                @else
+                    <!-- Deep Burgundy "How you're related" Path Card (Artboards 13 & 14) -->
+                    <div class="sp-kinship-path-card">
                     <div class="sp-kinship-eyebrow">HOW YOU'RE RELATED</div>
                     @php
                         $viewerDisplayName = trim((string)($_SESSION['fullName'] ?? ($_SESSION['firstName'] ?? 'You')));
@@ -351,7 +509,8 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                    </div>
+                @endif
 
                 <!-- Immediate Family Card -->
                 <div class="info-card" id="spSectionFamily">
@@ -416,422 +575,18 @@
         <div id="seeProfileLightboxCaption" class="see-profile-lightbox-caption"></div>
     </div>
 
-    <script nonce="{{ csp_nonce($nonce ?? null) }}">
-        const seeProfilePublicPhotos = @json(array_values($publicPhotos ?? []));
-
-        function getSafeSeeProfileImgUrl(img) {
-            if (!img || typeof img !== 'string') return '';
-            let clean = img.trim();
-            if (clean.startsWith('http://') || clean.startsWith('https://') || clean.startsWith('blob:') || clean.startsWith('data:')) {
-                return clean;
-            }
-            const parts = clean.split(/[/\\]/);
-            const basename = parts[parts.length - 1];
-            return '/resources/images/post/' + encodeURIComponent(basename);
-        }
-
-        function openSeeProfileLightbox(index) {
-            if (!seeProfilePublicPhotos || index < 0 || index >= seeProfilePublicPhotos.length) return;
-            const photo = seeProfilePublicPhotos[index];
-            const modal = document.getElementById('seeProfileLightbox');
-            const img = document.getElementById('seeProfileLightboxImg');
-            const caption = document.getElementById('seeProfileLightboxCaption');
-
-            if (modal && img) {
-                img.src = getSafeSeeProfileImgUrl(photo.img);
-                if (caption) {
-                    caption.textContent = photo.caption || (photo.created_at ? 'Posted on ' + photo.created_at : '');
-                }
-                modal.classList.add('active');
-            }
-        }
-
-        function closeSeeProfileLightbox(e) {
-            if (e && e.target && e.target.tagName === 'IMG') return;
-            const modal = document.getElementById('seeProfileLightbox');
-            if (modal) modal.classList.remove('active');
-        }
-
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                const modal = document.getElementById('seeProfileLightbox');
-                if (modal) modal.classList.remove('active');
-            }
-        });
-
-        /* ── seeProfile Cover Photo Management & Adjustment ── */
-        (function() {
-            const memberId = '{{ (string)($viewedMemberId ?? ($data['id'] ?? '')) }}';
-            const canEdit = @json(!empty($canEditCover));
-            if (!canEdit) return;
-
-            let adjust = null;
-
-            function seeCoverCsrf() {
-                return document.querySelector('meta[name="csrf-token"]')?.content
-                    || document.querySelector('input[name="token"]')?.value
-                    || @json($_SESSION['token'] ?? '');
-            }
-
-            function seeCoverNotify(type, title, text) {
-                if (typeof Swal !== 'undefined' && Swal.fire) {
-                    Swal.fire({
-                        icon: type,
-                        title: title,
-                        text: text || '',
-                        timer: 2500,
-                        showConfirmButton: false,
-                        toast: true,
-                        position: 'top-end'
-                    });
-                } else if (typeof toastr !== 'undefined' && toastr[type]) {
-                    toastr[type](text || title);
-                } else {
-                    console.log('[' + type.toUpperCase() + '] ' + title + (text ? ': ' + text : ''));
-                }
-            }
-
-            function applySeeCover(url, pos) {
-                const hero = document.getElementById('seeProfileHero');
-                const heroBg = document.getElementById('seeProfileHeroBg');
-                const hasUrl = Boolean(url);
-                if (hero) {
-                    hero.classList.toggle('has-cover', hasUrl);
-                    hero.style.backgroundImage = hasUrl ? `url("${url}")` : '';
-                    hero.style.backgroundPosition = hasUrl ? (pos ? `${pos.x}% ${pos.y}%` : '50% 50%') : '';
-                }
-                if (heroBg) {
-                    heroBg.style.backgroundImage = hasUrl ? `url("${url}")` : '';
-                    heroBg.style.backgroundPosition = hasUrl ? (pos ? `${pos.x}% ${pos.y}%` : '50% 50%') : '';
-                }
-
-                // Update controls dynamically
-                const controls = document.getElementById('seeProfileCoverControls');
-                if (controls) {
-                    if (hasUrl) {
-                        controls.innerHTML = `
-                            <button type="button" class="btn-see-cover-control" id="seeProfileCoverRepositionBtn" onclick="startSeeProfileCoverAdjust(event)" title="Reposition cover photo">
-                                <i class="bi bi-arrows-move me-1"></i> Reposition
-                            </button>
-                            <button type="button" class="btn-see-cover-control btn-icon-only" id="seeProfileCoverMenuBtn" onclick="toggleSeeProfileCoverMenu(event)" title="Cover options" aria-label="Cover photo options">
-                                <i class="bi bi-three-dots-vertical"></i>
-                            </button>
-                            <div class="see-cover-dropdown d-none" id="seeProfileCoverDropdown" role="menu">
-                                <button type="button" role="menuitem" onclick="seeProfileCoverAction('change', event)"><i class="bi bi-image"></i> Change photo</button>
-                                <button type="button" role="menuitem" onclick="seeProfileCoverAction('adjust', event)"><i class="bi bi-arrows-move"></i> Reposition</button>
-                                <button type="button" role="menuitem" class="is-danger" onclick="seeProfileCoverAction('remove', event)"><i class="bi bi-trash3"></i> Remove</button>
-                            </div>
-                        `;
-                    } else {
-                        controls.innerHTML = `
-                            <button type="button" class="btn-see-cover-control" id="seeProfileCoverAddBtn" onclick="seeProfileCoverAction('change', event)" title="Add cover photo">
-                                <i class="bi bi-image me-1"></i> Add Cover Photo
-                            </button>
-                        `;
-                    }
-                }
-            }
-
-            function readPos(el) {
-                const parts = (el.style.backgroundPosition || '50% 50%').split(' ');
-                return {
-                    x: parseFloat(parts[0]) || 50,
-                    y: parseFloat(parts[1] !== undefined ? parts[1] : parts[0]) || 50
-                };
-            }
-
-            function setPos(el, x, y) {
-                x = Math.max(0, Math.min(100, x));
-                y = Math.max(0, Math.min(100, y));
-                const posStr = `${x.toFixed(1)}% ${y.toFixed(1)}%`;
-                el.style.backgroundPosition = posStr;
-                const hero = document.getElementById('seeProfileHero');
-                if (hero) hero.style.backgroundPosition = posStr;
-            }
-
-            function measureOverflow(el, img) {
-                const w = el.clientWidth || 800;
-                const h = el.clientHeight || 300;
-                const scale = Math.max(w / (img.naturalWidth || w), h / (img.naturalHeight || h));
-                return {
-                    x: (img.naturalWidth || w) * scale - w,
-                    y: (img.naturalHeight || h) * scale - h
-                };
-            }
-
-            function onPointerDown(e) {
-                if (!adjust || e.target.closest('button')) return;
-                e.preventDefault();
-                adjust.drag = {
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    from: readPos(adjust.target)
-                };
-                adjust.hero.setPointerCapture(e.pointerId);
-                adjust.hero.classList.add('is-dragging');
-            }
-
-            function onPointerMove(e) {
-                if (!adjust || !adjust.drag) return;
-                const o = adjust.overflow;
-                const d = adjust.drag;
-                const x = o.x > 0 ? d.from.x - ((e.clientX - d.startX) / o.x) * 100 : 50;
-                const y = o.y > 0 ? d.from.y - ((e.clientY - d.startY) / o.y) * 100 : 50;
-                setPos(adjust.target, x, y);
-            }
-
-            function onPointerUp(e) {
-                if (!adjust || !adjust.drag) return;
-                adjust.drag = null;
-                adjust.hero.classList.remove('is-dragging');
-                try { adjust.hero.releasePointerCapture(e.pointerId); } catch (_) {}
-            }
-
-            function onKey(e) {
-                if (!adjust) return;
-                const step = e.shiftKey ? 10 : 2;
-                const p = readPos(adjust.target);
-                const map = {
-                    ArrowUp: [0, step],
-                    ArrowDown: [0, -step],
-                    ArrowLeft: [step, 0],
-                    ArrowRight: [-step, 0]
-                };
-                if (e.key === 'Escape') {
-                    e.preventDefault();
-                    window.endSeeProfileCoverAdjust(false);
-                    return;
-                }
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    window.endSeeProfileCoverAdjust(true);
-                    return;
-                }
-                if (!map[e.key]) return;
-                e.preventDefault();
-                setPos(adjust.target, p.x + map[e.key][0], p.y + map[e.key][1]);
-            }
-
-            function closeCoverMenu() {
-                const menu = document.getElementById('seeProfileCoverDropdown');
-                if (menu) menu.classList.add('d-none');
-                document.removeEventListener('pointerdown', onOutsideMenu, true);
-                document.removeEventListener('keydown', onMenuKey, true);
-            }
-
-            function onOutsideMenu(e) {
-                if (!e.target.closest('#seeProfileCoverDropdown') && !e.target.closest('#seeProfileCoverMenuBtn')) {
-                    closeCoverMenu();
-                }
-            }
-
-            function onMenuKey(e) {
-                if (e.key === 'Escape') closeCoverMenu();
-            }
-
-            window.toggleSeeProfileCoverMenu = function(e) {
-                if (e) { e.preventDefault(); e.stopPropagation(); }
-                const menu = document.getElementById('seeProfileCoverDropdown');
-                if (!menu) return;
-                if (!menu.classList.contains('d-none')) {
-                    closeCoverMenu();
-                    return;
-                }
-                menu.classList.remove('d-none');
-                setTimeout(() => {
-                    document.addEventListener('pointerdown', onOutsideMenu, true);
-                    document.addEventListener('keydown', onMenuKey, true);
-                }, 0);
-            };
-
-            window.seeProfileCoverAction = function(action, e) {
-                if (e) { e.preventDefault(); e.stopPropagation(); }
-                closeCoverMenu();
-                if (action === 'adjust') {
-                    window.startSeeProfileCoverAdjust();
-                } else if (action === 'change') {
-                    document.getElementById('seeCoverInput')?.click();
-                } else if (action === 'remove') {
-                    window.removeSeeProfileCover();
-                }
-            };
-
-            window.startSeeProfileCoverAdjust = function(e) {
-                if (e) { e.preventDefault(); e.stopPropagation(); }
-                closeCoverMenu();
-                const hero = document.getElementById('seeProfileHero');
-                const heroBg = document.getElementById('seeProfileHeroBg');
-                if (!hero || !heroBg || adjust) return;
-
-                const bgStyle = heroBg.style.backgroundImage || hero.style.backgroundImage || '';
-                const match = bgStyle.match(/url\(["']?(.*?)["']?\)/);
-                const src = match ? match[1] : '';
-                if (!src) return;
-
-                const img = new Image();
-                img.onload = function() {
-                    adjust = {
-                        hero: hero,
-                        target: heroBg,
-                        original: heroBg.style.backgroundPosition || hero.style.backgroundPosition || '50% 50%',
-                        overflow: measureOverflow(hero, img),
-                        drag: null
-                    };
-
-                    hero.classList.add('is-adjusting');
-                    document.getElementById('seeProfileCoverControls')?.classList.add('d-none');
-                    document.getElementById('seeProfileCoverAdjustBar')?.classList.remove('d-none');
-
-                    hero.addEventListener('pointerdown', onPointerDown);
-                    hero.addEventListener('pointermove', onPointerMove);
-                    hero.addEventListener('pointerup', onPointerUp);
-                    hero.addEventListener('pointercancel', onPointerUp);
-                    window.addEventListener('keydown', onKey);
-                };
-                img.src = src;
-            };
-
-            window.endSeeProfileCoverAdjust = async function(save) {
-                if (!adjust) return;
-                const hero = adjust.hero;
-                const heroBg = adjust.target;
-                const original = adjust.original;
-
-                hero.removeEventListener('pointerdown', onPointerDown);
-                hero.removeEventListener('pointermove', onPointerMove);
-                hero.removeEventListener('pointerup', onPointerUp);
-                hero.removeEventListener('pointercancel', onPointerUp);
-                window.removeEventListener('keydown', onKey);
-
-                hero.classList.remove('is-adjusting', 'is-dragging');
-                document.getElementById('seeProfileCoverAdjustBar')?.classList.add('d-none');
-                document.getElementById('seeProfileCoverControls')?.classList.remove('d-none');
-
-                const saveBtn = document.getElementById('seeCoverSaveBtn');
-
-                if (!save) {
-                    heroBg.style.backgroundPosition = original;
-                    hero.style.backgroundPosition = original;
-                    adjust = null;
-                    return;
-                }
-
-                const pos = readPos(heroBg);
-                adjust = null;
-
-                if (saveBtn) {
-                    saveBtn.disabled = true;
-                    saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Saving...';
-                }
-
-                try {
-                    const token = seeCoverCsrf();
-                    const body = new FormData();
-                    body.append('x', String(Math.round(pos.x)));
-                    body.append('y', String(Math.round(pos.y)));
-                    body.append('memberId', memberId);
-                    if (token) body.append('token', token);
-
-                    const res = await fetch('/member/profilePage/coverImg/position', {
-                        method: 'POST',
-                        body: body,
-                        headers: Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, token ? { 'X-CSRF-TOKEN': token } : {})
-                    });
-                    const json = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(json.message || json.error || 'Could not save cover position.');
-
-                    seeCoverNotify('success', 'Cover position saved');
-                } catch (err) {
-                    heroBg.style.backgroundPosition = original;
-                    hero.style.backgroundPosition = original;
-                    seeCoverNotify('error', 'Could not save position', err.message);
-                } finally {
-                    if (saveBtn) {
-                        saveBtn.disabled = false;
-                        saveBtn.innerHTML = 'Save';
-                    }
-                }
-            };
-
-            window.handleSeeProfileCoverUpload = async function(input) {
-                const file = input && input.files && input.files[0];
-                if (!file) return;
-
-                if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) && !/\.(jpe?g|png|webp|heic)$/i.test(file.name)) {
-                    seeCoverNotify('warning', 'Unsupported file', 'Please choose a JPG, PNG, WebP or HEIC photo.');
-                    input.value = '';
-                    return;
-                }
-                if (file.size > 10 * 1024 * 1024) {
-                    seeCoverNotify('warning', 'File too large', 'Cover photos must be 10 MB or smaller.');
-                    input.value = '';
-                    return;
-                }
-
-                const hero = document.getElementById('seeProfileHero');
-                const previousBg = hero ? hero.style.backgroundImage : '';
-                const previewUrl = URL.createObjectURL(file);
-                applySeeCover(previewUrl);
-
-                if (hero) hero.classList.add('is-uploading');
-
-                try {
-                    const token = seeCoverCsrf();
-                    const body = new FormData();
-                    body.append('coverImageFile', file);
-                    body.append('memberId', memberId);
-                    if (token) body.append('token', token);
-
-                    const res = await fetch('/member/profilePage/coverImg', {
-                        method: 'POST',
-                        body: body,
-                        headers: Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, token ? { 'X-CSRF-TOKEN': token } : {})
-                    });
-                    const json = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(json.message || json.error || 'Cover photo upload failed.');
-
-                    const data = json.message || {};
-                    const finalUrl = data.coverUrl || previewUrl;
-                    applySeeCover(finalUrl);
-                    seeCoverNotify('success', 'Cover photo updated');
-
-                    setTimeout(() => {
-                        window.startSeeProfileCoverAdjust();
-                    }, 200);
-                } catch (err) {
-                    applySeeCover(previousBg.replace(/^url\(["']?/, '').replace(/["']?\)$/, ''));
-                    seeCoverNotify('error', 'Upload failed', err.message);
-                } finally {
-                    if (hero) hero.classList.remove('is-uploading');
-                    URL.revokeObjectURL(previewUrl);
-                    input.value = '';
-                }
-            };
-
-            window.removeSeeProfileCover = async function() {
-                if (!confirm('Are you sure you want to remove your cover photo?')) return;
-                try {
-                    const token = seeCoverCsrf();
-                    const body = new FormData();
-                    body.append('memberId', memberId);
-                    if (token) body.append('token', token);
-
-                    const res = await fetch('/member/profilePage/coverImg/remove', {
-                        method: 'POST',
-                        body: body,
-                        headers: Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, token ? { 'X-CSRF-TOKEN': token } : {})
-                    });
-                    const json = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(json.message || json.error || 'Could not remove cover photo.');
-
-                    applySeeCover('');
-                    seeCoverNotify('success', 'Cover photo removed');
-                } catch (err) {
-                    seeCoverNotify('error', 'Could not remove cover', err.message);
-                }
-            };
-        })();
-    </script>
+    @php
+        $seeProfileBootstrapJson = json_encode([
+            'publicPhotos' => array_values($publicPhotos ?? []),
+            'memberId' => (string)($viewedMemberId ?? ($data['id'] ?? '')),
+            'canEditCover' => !empty($canEditCover),
+            'isOwnProfile' => !empty($ownProfile),
+        ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}';
+    @endphp
+    <script type="application/json" id="see-profile-bootstrap">{!! $seeProfileBootstrapJson !!}</script>
+    @push('scripts')
+        <script type="module" src="/public/js/profile-app.js?v={{ assetVersion('js/profile-app.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
+    @endpush
 
     @includeIf('member.modals.thenNowComparisonModal')
 

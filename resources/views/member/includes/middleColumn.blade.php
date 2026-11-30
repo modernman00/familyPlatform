@@ -1,5 +1,5 @@
 <!-- Middle Column - Feed -->
-<style>
+<style nonce="{{ csp_nonce($nonce ?? null) }}">
   .highlighted-post, .highlighted-comment {
     animation: postHighlightPulse 2.5s ease-out;
     border-radius: 8px;
@@ -397,12 +397,18 @@
               </div>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <a href="{{ $acceptUrl }}" class="btn btn-sm btn-success text-white rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center text-nowrap" style="min-height: 44px; text-decoration: none; white-space: nowrap; flex-shrink: 0;" title="Accept as Connected Kin">
-                <i class="bi bi-check-lg me-1"></i> Accept Kinship
-              </a>
-              <a href="{{ $declineUrl }}" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center text-nowrap" style="min-height: 44px; text-decoration: none; white-space: nowrap; flex-shrink: 0;" title="Decline">
-                <i class="bi bi-x-lg me-1"></i> Decline
-              </a>
+              <form method="POST" action="{{ $acceptUrl }}" class="d-inline">
+                @include('csrf')
+                <button type="submit" data-spin="true" class="btn btn-sm btn-success text-white rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center text-nowrap" style="min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Accept as Connected Kin">
+                  <i class="bi bi-check-lg me-1"></i> Accept Kinship
+                </button>
+              </form>
+              <form method="POST" action="{{ $declineUrl }}" class="d-inline">
+                @include('csrf')
+                <button type="submit" data-spin="true" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center text-nowrap" style="min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Decline">
+                  <i class="bi bi-x-lg me-1"></i> Decline
+                </button>
+              </form>
             </div>
           </div>
         </div>
@@ -806,50 +812,65 @@
     @include('member.includes.postComposer', ['composerId' => 'openPostModalTrigger'])
   </div>
 
+  <!-- Family Reels & Stories Tray (Directly under Share a Moment) -->
+  @includeIf('member.includes.reelsTray')
+
   <!-- Unified Daily Family Spark (Living Spark Card) -->
   @includeIf('member.includes.dailyFamilySparkCard')
 
-  <!-- Daily Family Arcade Banner -->
+  <!-- Daily Family Arcade Banner (All Games Horizontal Sliding Frame) -->
   @includeIf('member.includes.dailyArcadeBanner')
 
-  <!-- Family Reels & Stories Tray -->
-  @includeIf('member.includes.reelsTray')
+  <!-- Collapsible Family Highlights & Discoveries (keeps #feed-root posts high above the fold) -->
+  <div class="mb-3" x-data="{ openHighlights: Alpine.$persist(false).as('fp_feed_highlights_open') }">
+    <button type="button"
+            class="btn w-100 d-flex align-items-center justify-content-between px-3 py-2 fw-semibold shadow-xs"
+            style="min-height: 44px; border-radius: 14px; background-color: var(--card-bg, #ffffff); color: var(--text-color, #0f172a); border: 1px solid var(--border-color, #e2e8f0);"
+            @click="openHighlights = !openHighlights"
+            :aria-expanded="openHighlights ? 'true' : 'false'">
+      <span class="d-inline-flex align-items-center gap-2">
+        <i class="bi bi-stars text-warning" aria-hidden="true"></i>
+        <span>Family Highlights, Checklists &amp; Suggested Kin</span>
+      </span>
+      <i class="bi" :class="openHighlights ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+    </button>
 
-  <!-- Weekly Activity Video Reel Approval Card (Curated Highlights) -->
-  @includeIf('member.includes.weeklyReelApprovalCard')
+    <div x-show="openHighlights" x-collapse x-cloak class="mt-3">
+      <!-- Weekly Activity Video Reel Approval Card (Curated Highlights) -->
+      @includeIf('member.includes.weeklyReelApprovalCard')
 
-  <!-- 60-Second Onboarding Checklist (Alpine.js - auto hides when complete) -->
-  @includeIf('member.includes.onboardingChecklistWidget')
+      <!-- 60-Second Onboarding Checklist (Alpine.js - auto hides when complete) -->
+      @includeIf('member.includes.onboardingChecklistWidget')
 
-  <!-- 60-Day Omnichannel Feature Discovery & Activation Hub Widget -->
-  @includeIf('member.includes.discoveryJourneyWidget')
+      <!-- 60-Day Omnichannel Feature Discovery & Activation Hub Widget -->
+      @includeIf('member.includes.discoveryJourneyWidget')
 
-  <!-- Contextual Kinship & Phone Contacts Inner Circle Prompt -->
-  @includeIf('member.includes.kinshipPromptCard')
+      <!-- Contextual Kinship & Phone Contacts Inner Circle Prompt -->
+      @includeIf('member.includes.kinshipPromptCard')
 
-  {{-- 🌟 Ecosystem Cross-App Promotion Ribbon (Rotates across Sister Studio Portfolio) --}}
-  @include('components.advert_banner', [
-    'placement' => 'family_feed',
-    'context' => []
-  ])
+      {{-- 🌟 Ecosystem Cross-App Promotion Ribbon (Rotates across Sister Studio Portfolio) --}}
+      @include('components.advert_banner', [
+        'placement' => 'family_feed',
+        'context' => []
+      ])
 
-  <!-- Suggested Kin & In-Laws: Facebook-Style Horizontal Carousel (Visible in feed across mobile & desktop) -->
-  @if(!empty($suggestedKin))
-  <div class="w-100 mb-4 kin-feed-carousel-wrapper">
-    @includeIf('member.includes.kinshipSuggestions', ['kinshipWidgetId' => 'kinshipRadarWidgetMobile'])
+      <!-- Suggested Kin & In-Laws: Facebook-Style Horizontal Carousel (Visible in feed across mobile & desktop) -->
+      @if(!empty($suggestedKin))
+      <div class="w-100 mb-4 kin-feed-carousel-wrapper">
+        @includeIf('member.includes.kinshipSuggestions', ['kinshipWidgetId' => 'kinshipRadarWidgetMobile'])
+      </div>
+      @endif
+    </div>
   </div>
-  @endif
 
-  <!-- Pinned Family Gift Wishlists (Top of Feed) -->
-  @includeIf('member.includes.pinnedWishlistsFeedCard')
-  <div id="feed-root"></div>
+  <div id="feed-root" x-ignore></div>
     <script type="application/json" id="feed-bootstrap">{!! $feedBootstrapJson ?? '{}' !!}</script>
 
   <!-- The Modal Structure (Hidden by default) for the post image modal -->
   @includeIf('member.modals.postImg')
   @endif
 
-  <style>
+  <style nonce="{{ csp_nonce($nonce ?? null) }}">
     @keyframes pulse {
       0% { opacity: 0.6; }
       50% { opacity: 1; }

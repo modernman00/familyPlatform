@@ -466,7 +466,7 @@
             <div>
                 <div class="cs-hero__badge">
                     <i class="bi bi-sparkles" aria-hidden="true"></i>
-                    <span>6 Interactive Studios</span>
+                    <span>7 Interactive Studios</span>
                 </div>
                 <div class="d-flex align-items-center gap-3 mb-2">
                     <span class="creative-3d-icon-wrap creative-3d-icon-wrap--lg" aria-hidden="true">
@@ -482,10 +482,11 @@
                     <h1 class="cs-hero__title mb-0">Creative Studio</h1>
                 </div>
                 <p class="cs-hero__desc">
-                    Your family's playful design &amp; storytelling playground. Map your living lineage, craft celebration posters, send 3D wax-sealed festive cards, and cut 4K reels in minutes.
+                    Your family's playful design &amp; storytelling playground. Map your living lineage, sculpt 3D avatars &amp; family emojis, craft celebration posters, send 3D wax-sealed festive cards, and cut 4K reels in minutes.
                 </p>
                 <div class="cs-hero__pills">
                     <span class="cs-hero__pill"><i class="bi bi-phone text-warning" aria-hidden="true"></i> CapCut-Style Mobile Studio</span>
+                    <span class="cs-hero__pill"><i class="bi bi-palette-fill text-warning" aria-hidden="true"></i> 3D Avatars &amp; Emojis</span>
                     <span class="cs-hero__pill"><i class="bi bi-whatsapp text-success" aria-hidden="true"></i> Instant WhatsApp Share</span>
                     <span class="cs-hero__pill"><i class="bi bi-film text-info" aria-hidden="true"></i> 4K Direct MP4</span>
                 </div>
@@ -498,18 +499,18 @@
                         <span class="cs-marquee-tile__sub d-block">Lineage &amp; Roots</span>
                     </span>
                 </a>
+                <a href="/member/emoji-studio" class="cs-marquee-tile">
+                    <span class="cs-marquee-tile__icon" style="background:rgba(16,185,129,0.24);color:#6ee7b7;"><i class="bi bi-palette-fill"></i></span>
+                    <span>
+                        <span class="cs-marquee-tile__title d-block">3D Avatar Studio</span>
+                        <span class="cs-marquee-tile__sub d-block">Avatars &amp; Emojis</span>
+                    </span>
+                </a>
                 <a href="/poster-studio" class="cs-marquee-tile">
                     <span class="cs-marquee-tile__icon" style="background:rgba(251,191,36,0.22);color:#fde68a;"><i class="bi bi-easel2-fill"></i></span>
                     <span>
                         <span class="cs-marquee-tile__title d-block">Flyers &amp; Posters</span>
                         <span class="cs-marquee-tile__sub d-block">Reunions &amp; Events</span>
-                    </span>
-                </a>
-                <a href="/world-studio" class="cs-marquee-tile">
-                    <span class="cs-marquee-tile__icon" style="background:rgba(124,92,255,0.25);color:#ddd6fe;"><i class="bi bi-film"></i></span>
-                    <span>
-                        <span class="cs-marquee-tile__title d-block">Video &amp; Photo Lab</span>
-                        <span class="cs-marquee-tile__sub d-block">Multi-Track Editor</span>
                     </span>
                 </a>
                 <a href="/member/festive-cards" class="cs-marquee-tile">
@@ -539,6 +540,7 @@
 
     <div class="cs-spark-strip" aria-label="Quick creative ideas">
         <span class="cs-spark-label"><i class="bi bi-stars text-warning me-1"></i>Try now:</span>
+        <a href="/member/emoji-studio" class="cs-spark-pill">🎨 3D Avatar &amp; Emoji Studio</a>
         <a href="/family/living-heirloom" class="cs-spark-pill">🧬 Living Heirloom &amp; Age Progression</a>
         <a href="/poster-studio" class="cs-spark-pill">🎉 Family Reunion Flyer</a>
         <a href="/world-studio" class="cs-spark-pill">🎞️ Multi-Track Video &amp; Photo Lab</a>
@@ -921,6 +923,37 @@
                 </div>
                 <span class="btn btn-warning text-dark cs-card__cta fw-bold">
                     <span>Launch Heirloom AI</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </span>
+            </div>
+        </a>
+        <!-- 7. 3D Avatar & Emoji Studio -->
+        <a href="/member/emoji-studio" class="cs-card" aria-label="Open 3D Avatar Studio">
+            <div class="cs-stage" style="background: radial-gradient(circle at 78% 22%, rgba(16, 185, 129, 0.34), transparent 52%), radial-gradient(circle at 20% 85%, rgba(245, 158, 11, 0.32), transparent 55%), linear-gradient(135deg, #071318 0%, #0f292a 52%, #1e1b4b 100%);">
+                <span class="cs-stage__tag">
+                    <span class="cs-stage__dot" style="background:#34d399;"></span>
+                    Living 3D &amp; Emojis
+                </span>
+                <div class="d-flex flex-column align-items-center justify-content-center h-100 text-warning" style="gap: 8px;">
+                    <div style="width: 72px; height: 72px; border-radius: 20px; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.45); display: flex; align-items: center; justify-content: center; font-size: 2.2rem; color: #6ee7b7; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.25);">
+                        <i class="bi bi-palette-fill" aria-hidden="true"></i>
+                    </div>
+                    <span style="font-size: 0.74rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #a7f3d0;">3D Persona &bull; Photo-to-Avatar &bull; Living Emojis</span>
+                </div>
+            </div>
+            <div class="cs-card__body">
+                <h2 class="cs-card__title">
+                    <i class="bi bi-palette-fill text-warning" aria-hidden="true"></i>
+                    <span>3D Avatar Studio</span>
+                </h2>
+                <p class="cs-card__desc">Build your living 3D persona across every complexion, hairstyle and cultural headwear, transform portraits into six stylised avatar art styles, and send animated family emojis.</p>
+                <div class="cs-card__chips">
+                    <span class="cs-chip">Photo-to-Avatar</span>
+                    <span class="cs-chip">60fps Living Motion</span>
+                    <span class="cs-chip">3D Family Emojis</span>
+                </div>
+                <span class="btn btn-warning text-dark cs-card__cta fw-bold">
+                    <span>Open 3D Avatar Studio</span>
                     <i class="bi bi-arrow-right" aria-hidden="true"></i>
                 </span>
             </div>

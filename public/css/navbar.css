@@ -414,6 +414,11 @@
   color: #fbbf24;
 }
 
+.cs-dropdown-icon--avatar {
+  background: rgba(16, 185, 129, 0.22);
+  color: #34d399;
+}
+
 .cs-dropdown-icon--flyer {
   background: rgba(251, 191, 36, 0.18);
   color: #fde047;

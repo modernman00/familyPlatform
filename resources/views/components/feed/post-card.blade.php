@@ -202,13 +202,15 @@
         </figure>
       </div>
 
-      <!-- Action Dock: Slide / Morph / Time-Warp / Side-by-Side / Expand / Add Yours / Tappable Family Chain Facepile -->
-      <div class="then-now__actions">
+      <!-- Action Dock: Slide / Morph / Time-Warp / Side-by-Side / Expand / WhatsApp / Repost to Feed / Time-Warp Reel / Add Yours / Tappable Family Chain Facepile -->
+      <div class="then-now__actions d-flex align-items-center flex-wrap gap-2">
         <button type="button" class="btn btn-sm btn-light border rounded-pill"
+                style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
                 @click="playingWarp = false; side = !side; if (!side) mode = 'slider';"
                 x-text="side ? 'Slide to compare' : 'Side by side'"></button>
 
         <button type="button" class="btn btn-sm border rounded-pill d-inline-flex align-items-center gap-1"
+                style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
                 :class="playingWarp ? 'btn-dark text-white' : 'btn-light'"
                 @click="toggleTimeWarp(post)"
                 aria-label="Play Time-Warp morph animation">
@@ -217,13 +219,53 @@
         </button>
 
         <button type="button" class="btn btn-sm btn-light border rounded-pill d-inline-flex align-items-center gap-1"
+                style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
                 @click="window.__expandThenNow ? window.__expandThenNow(post.comparison, { fullName: post.fullName, post_desc: post.post_desc || post.postMessage, date_created: post.date_created, post_no: post.post_no, voice_capsule_url: post.voice_capsule_url }) : null"
                 aria-label="Expand Then and Now comparison">
           <i class="bi bi-arrows-angle-expand"></i> {{ __('feed.expand_comparison', 'Expand') }}
         </button>
 
-        <button type="button" class="btn btn-sm btn-primary rounded-pill" @click="window.__openThenNow(post.post_no)">
-          <i class="bi bi-hourglass-split"></i> Add your Then &amp; Now
+        <template x-if="canSharePost(post)">
+          <button type="button" class="btn btn-sm rounded-pill d-inline-flex align-items-center gap-1 shadow-2xs"
+                  style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; background-color: #15803d; color: #ffffff !important; border: none;"
+                  data-spin="true"
+                  @click="window.__shareThenNowToWhatsApp ? window.__shareThenNowToWhatsApp(post, $el) : sharePost(post)"
+                  aria-label="Share Then and Now comparison to WhatsApp"
+                  title="Share comparison to WhatsApp">
+            <i class="bi bi-whatsapp"></i>
+            <span>WhatsApp</span>
+          </button>
+        </template>
+
+        <template x-if="canSharePost(post)">
+          <button type="button" class="btn btn-sm btn-light border rounded-pill d-inline-flex align-items-center gap-1"
+                  style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
+                  data-spin="true"
+                  @click="window.__repostThenNowToFeed ? window.__repostThenNowToFeed(post, $el) : repostPost(post)"
+                  aria-label="Repost Then and Now comparison to family feed"
+                  title="Repost comparison to the family feed">
+            <i class="bi bi-arrow-repeat text-success"></i>
+            <span>Repost to Feed</span>
+          </button>
+        </template>
+
+        <template x-if="canSharePost(post)">
+          <button type="button" class="btn btn-sm btn-dark rounded-pill d-inline-flex align-items-center gap-1"
+                  style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; color: #ffffff !important;"
+                  data-spin="true"
+                  @click="window.__postThenNowToReel ? window.__postThenNowToReel(post, $el) : null"
+                  aria-label="Publish Then and Now comparison as a Time-Warp Reel"
+                  title="Publish as a Family Reel playing Time-Warp">
+            <i class="bi bi-camera-reels-fill text-warning"></i>
+            <span>Time-Warp Reel</span>
+          </button>
+        </template>
+
+        <button type="button" class="btn btn-sm btn-primary rounded-pill d-inline-flex align-items-center gap-1"
+                style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; color: #ffffff !important;"
+                @click="window.__openThenNow(post.post_no)">
+          <i class="bi bi-hourglass-split"></i>
+          <span>Add your Then &amp; Now</span>
         </button>
 
         <!-- Tappable Family Time-Warp Chain Facepile Pill -->

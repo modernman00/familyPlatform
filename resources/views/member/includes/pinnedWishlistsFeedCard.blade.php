@@ -1,11 +1,11 @@
 @if(!empty($pinnedWishlists))
-<style>
+<style nonce="{{ csp_nonce($nonce ?? null) }}">
 .fp-pw-showcase {
     background-color: var(--card-bg, #ffffff);
     border: 1px solid rgba(245, 158, 11, 0.35);
     border-radius: var(--radius-lg, 20px);
     overflow: hidden;
-    margin-bottom: var(--space-6, 24px);
+    margin-bottom: var(--space-4, 16px);
     box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px rgba(245, 158, 11, 0.08);
 }
 .fp-pw-showcase .small,
@@ -15,31 +15,31 @@
 .fp-pw-header {
     background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
     color: #f8fafc;
-    padding: var(--space-4, 16px) var(--space-5, 20px);
+    padding: var(--space-3, 12px) var(--space-4, 16px);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3, 12px);
+    gap: var(--space-2, 8px);
 }
 .fp-pw-header-brand {
     display: flex;
     align-items: center;
-    gap: var(--space-3, 12px);
+    gap: var(--space-2, 8px);
     min-width: 0;
-    flex: 1 1 240px;
+    flex: 1 1 160px;
 }
 .fp-pw-icon-tile {
-    width: 42px;
-    height: 42px;
+    width: 38px;
+    height: 38px;
     border-radius: var(--radius-md, 12px);
     background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
     color: #78350f;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     flex-shrink: 0;
     box-shadow: 0 4px 10px rgba(245, 158, 11, 0.25);
 }
@@ -47,7 +47,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px;
     margin-bottom: 2px;
 }
 .fp-pw-header-tag {
@@ -58,13 +58,13 @@
     text-transform: uppercase;
 }
 .fp-pw-active-count {
-    color: #94a3b8 !important;
+    color: #cbd5e1 !important;
     font-size: var(--text-xs, 0.75rem) !important;
     font-weight: 500 !important;
     font-style: normal !important;
 }
 .fp-pw-heading {
-    font-size: var(--text-base, 1rem);
+    font-size: var(--text-sm, 0.875rem);
     font-weight: 700;
     color: #ffffff !important;
     margin: 0;
@@ -73,11 +73,12 @@
 .fp-pw-header-link {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: 4px;
     color: #fde68a !important;
-    font-size: var(--text-sm, 0.875rem);
-    font-weight: 600;
-    padding: 8px 14px;
+    font-size: var(--text-xs, 0.75rem);
+    font-weight: 700;
+    padding: 6px 10px;
     border-radius: var(--radius-md, 10px);
     border: 1px solid rgba(251, 191, 36, 0.35);
     background: rgba(251, 191, 36, 0.08);
@@ -85,6 +86,7 @@
     white-space: nowrap;
     flex-shrink: 0;
     min-height: 44px;
+    min-width: 44px;
 }
 .fp-pw-header-link:hover {
     color: #ffffff !important;
@@ -127,16 +129,84 @@
     outline-offset: 2px;
 }
 .fp-pw-body {
-    padding: var(--space-5, 20px);
-    display: grid;
-    gap: var(--space-4, 16px);
+    padding: var(--space-3, 12px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3, 12px);
+}
+.fp-pw-slider-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2, 8px);
+}
+.fp-pw-slider-status {
+    font-size: var(--text-xs, 0.75rem);
+    font-weight: 700;
+    color: var(--text-muted-aa, #475569);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.fp-pw-slider-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.fp-pw-nav-btn {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: var(--radius-md, 10px);
+    border: 1px solid var(--border-color, #cbd5e1);
+    background-color: var(--surface-alt, #f8fafc);
+    color: var(--text-main, #0f172a);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.fp-pw-nav-btn:hover {
+    border-color: #f59e0b;
+}
+.fp-pw-nav-btn:active {
+    transform: scale(0.98);
+}
+.fp-pw-slider-track {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    gap: var(--space-3, 12px);
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+.fp-pw-slider-track::-webkit-scrollbar {
+    height: 5px;
+}
+.fp-pw-slider-track::-webkit-scrollbar-thumb {
+    background: rgba(245, 158, 11, 0.45);
+    border-radius: 999px;
 }
 .fp-pw-list-card {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
     background-color: var(--surface-alt, #f8fafc);
     border: 1px solid var(--border-color, #e2e8f0);
     border-radius: var(--radius-md, 16px);
-    padding: var(--space-4, 16px) var(--space-5, 20px);
+    padding: var(--space-3, 12px);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.fp-pw-list-card.has-siblings {
+    flex: 0 0 88%;
 }
 .fp-pw-list-card:hover {
     border-color: rgba(245, 158, 11, 0.5);
@@ -240,26 +310,46 @@
     white-space: nowrap;
 }
 .fp-pw-items-stack {
-    display: grid;
-    gap: var(--space-3, 10px);
-    margin-bottom: var(--space-4, 16px);
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    gap: var(--space-2, 8px);
+    margin-bottom: var(--space-3, 12px);
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+.fp-pw-items-stack::-webkit-scrollbar {
+    height: 4px;
+}
+.fp-pw-items-stack::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.45);
+    border-radius: 999px;
 }
 .fp-pw-item-pill {
+    flex: 0 0 210px;
+    scroll-snap-align: start;
     background-color: var(--card-bg, #ffffff);
     border: 1px solid var(--border-color, #e2e8f0);
     border-radius: var(--radius-md, 12px);
-    padding: 10px 14px;
+    padding: 10px 12px;
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: var(--space-3, 12px);
+    gap: var(--space-2, 8px);
+}
+.fp-pw-item-pill.is-single-item {
+    flex: 1 1 100%;
 }
 .fp-pw-item-left {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
-    flex: 1 1 auto;
+    width: 100%;
 }
 .fp-pw-item-title {
     color: var(--text-main, #0f172a);
@@ -276,6 +366,8 @@
 .fp-pw-item-right {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    width: 100%;
     gap: var(--space-2, 8px);
     flex-shrink: 0;
 }
@@ -300,11 +392,12 @@
 }
 .fp-pw-card-footer {
     display: flex;
-    justify-content: flex-end;
+    justify-content: stretch;
 }
 .fp-pw-btn {
     min-height: 44px;
     min-width: 44px;
+    width: 100%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -314,7 +407,7 @@
     border-radius: 12px;
     font-weight: 700;
     font-size: var(--text-sm, 0.875rem);
-    padding: 0 18px;
+    padding: 0 14px;
     transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 .fp-pw-btn:hover {
@@ -343,6 +436,22 @@ body.dark-theme .fp-pw-showcase,
 html.dark .fp-pw-showcase {
     background-color: #0f172a;
     border-color: rgba(245, 158, 11, 0.45);
+}
+body.dark-mode .fp-pw-nav-btn,
+body.dark-theme .fp-pw-nav-btn,
+[data-bs-theme="dark"] .fp-pw-nav-btn,
+[data-theme="dark"] .fp-pw-nav-btn,
+html.dark .fp-pw-nav-btn {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+body.dark-mode .fp-pw-slider-status,
+body.dark-theme .fp-pw-slider-status,
+[data-bs-theme="dark"] .fp-pw-slider-status,
+[data-theme="dark"] .fp-pw-slider-status,
+html.dark .fp-pw-slider-status {
+    color: #cbd5e1;
 }
 body.dark-mode .fp-pw-list-card,
 body.dark-theme .fp-pw-list-card,
@@ -482,30 +591,28 @@ html.dark .fp-fw-index-pill {
         align-items: flex-start;
         gap: 6px;
     }
-    .fp-pw-item-pill {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-    }
-    .fp-pw-item-left {
-        width: 100%;
-    }
-    .fp-pw-item-right {
-        width: 100%;
-        justify-content: flex-end;
-    }
-    .fp-pw-btn-claim {
-        width: 100%;
-    }
 }
 </style>
 @php
     $fpPwSignature = implode('-', array_map(static fn (array $w): string => (string) ($w['id'] ?? '0'), $pinnedWishlists));
+    $totalPinnedLists = count($pinnedWishlists);
 @endphp
 <section
     class="fp-pw-showcase"
+    id="pinnedRegistryRightWidget"
     aria-labelledby="fp-pinned-wishlists-heading"
-    x-data="{ dismissedSig: Alpine.$persist('').as('fp_pinned_registry_dismissed'), sig: '{{ e($fpPwSignature) }}' }"
+    x-data="{
+        dismissedSig: Alpine.$persist('').as('fp_pinned_registry_dismissed'),
+        sig: '{{ e($fpPwSignature) }}',
+        slideIdx: 0,
+        totalSlides: {{ $totalPinnedLists }},
+        scrollSlide(dir) {
+            const track = this.$refs.pwTrack;
+            if (!track) return;
+            const step = Math.max(220, Math.round(track.clientWidth * 0.88));
+            track.scrollBy({ left: dir * step, behavior: 'smooth' });
+        }
+    }"
     x-show="dismissedSig !== sig"
     x-transition.opacity.duration.200ms
     x-cloak
@@ -520,7 +627,7 @@ html.dark .fp-fw-index-pill {
                 <div class="fp-pw-header-meta">
                     <span class="fp-pw-header-tag">Pinned Registry</span>
                     <span class="fp-pw-active-count">
-                        &middot; {{ count($pinnedWishlists) }} {{ count($pinnedWishlists) === 1 ? 'active list' : 'active lists' }}
+                        &middot; {{ $totalPinnedLists }} {{ $totalPinnedLists === 1 ? 'active list' : 'active lists' }}
                     </span>
                 </div>
                 <h2 id="fp-pinned-wishlists-heading" class="fp-pw-heading">
@@ -529,8 +636,8 @@ html.dark .fp-fw-index-pill {
             </div>
         </div>
         <div class="fp-pw-header-actions">
-            <a href="/wishlists" class="fp-pw-header-link text-decoration-none">
-                <span>View all wishlists</span>
+            <a href="/wishlists" class="fp-pw-header-link text-decoration-none" title="View all family wishlists">
+                <span>View all</span>
                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
             </a>
             <button
@@ -545,92 +652,113 @@ html.dark .fp-fw-index-pill {
         </div>
     </div>
 
-    {{-- Pinned Wishlists Body --}}
+    {{-- Horizontal Sliding Frame Body --}}
     <div class="fp-pw-body">
-        @foreach(array_slice($pinnedWishlists, 0, 3) as $pw)
-            @php
-                $pwId = (int) ($pw['id'] ?? 0);
-                $pwDays = (int) ($pw['days_remaining'] ?? 1);
-                $pwItems = is_array($pw['items'] ?? null) ? $pw['items'] : [];
-                $pwAuthor = (string) ($pw['author_name'] ?? 'Family Member');
-                $pwParts = preg_split('/\s+/', trim($pwAuthor)) ?: [];
-                $pwInitials = strtoupper(mb_substr((string) ($pwParts[0] ?? 'F'), 0, 1) . mb_substr((string) ($pwParts[1] ?? ''), 0, 1));
-                $claimedCount = count(array_filter($pwItems, static fn (array $i): bool => !empty($i['claimed_at'])));
-                $availableCount = max(0, count($pwItems) - $claimedCount);
-            @endphp
-            <div class="fp-pw-list-card">
-                <div class="fp-pw-list-top">
-                    <div class="fp-pw-list-identity">
-                        <span class="fp-pw-avatar" aria-hidden="true">{{ $pwInitials !== '' ? $pwInitials : 'FM' }}</span>
-                        <div class="fp-pw-identity-details">
-                            <div class="fp-pw-title-row">
-                                <h3 class="fp-pw-list-title" title="{{ $pw['title'] ?? 'Family Gift Wishlist' }}">
-                                    {{ $pw['title'] ?? 'Family Gift Wishlist' }}
-                                </h3>
-                                <div class="fp-pw-badges-group">
-                                    <span class="badge rounded-pill fp-pw-badge-neutral">{{ $pw['occasion'] ?? 'Gift' }}</span>
-                                    <span class="badge rounded-pill fp-pw-badge-amber">
-                                        📌 {{ $pwDays }} {{ $pwDays === 1 ? 'day' : 'days' }} left
-                                    </span>
+        <div class="fp-pw-slider-toolbar">
+            <span class="fp-pw-slider-status">
+                <i class="bi bi-arrows-expand-vertical text-warning" style="transform: rotate(90deg);" aria-hidden="true"></i>
+                <span>Slide horizontally to browse gifts</span>
+            </span>
+            <div class="fp-pw-slider-nav">
+                <button
+                    type="button"
+                    class="fp-pw-nav-btn"
+                    @click="scrollSlide(-1)"
+                    aria-label="Previous pinned wishlist"
+                    title="Slide left"
+                >
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </button>
+                <button
+                    type="button"
+                    class="fp-pw-nav-btn"
+                    @click="scrollSlide(1)"
+                    aria-label="Next pinned wishlist"
+                    title="Slide right"
+                >
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="fp-pw-slider-track" x-ref="pwTrack" role="region" aria-label="Pinned Gift Registry Horizontal Slider">
+            @foreach($pinnedWishlists as $pw)
+                @php
+                    $pwId = (int) ($pw['id'] ?? 0);
+                    $pwDays = (int) ($pw['days_remaining'] ?? 1);
+                    $pwItems = is_array($pw['items'] ?? null) ? $pw['items'] : [];
+                    $pwAuthor = (string) ($pw['author_name'] ?? 'Family Member');
+                    $pwParts = preg_split('/\s+/', trim($pwAuthor)) ?: [];
+                    $pwInitials = strtoupper(mb_substr((string) ($pwParts[0] ?? 'F'), 0, 1) . mb_substr((string) ($pwParts[1] ?? ''), 0, 1));
+                    $claimedCount = count(array_filter($pwItems, static fn (array $i): bool => !empty($i['claimed_at'])));
+                    $availableCount = max(0, count($pwItems) - $claimedCount);
+                @endphp
+                <div class="fp-pw-list-card {{ $totalPinnedLists > 1 ? 'has-siblings' : '' }}">
+                    <div class="fp-pw-list-top">
+                        <div class="fp-pw-list-identity">
+                            <span class="fp-pw-avatar" aria-hidden="true">{{ $pwInitials !== '' ? $pwInitials : 'FM' }}</span>
+                            <div class="fp-pw-identity-details">
+                                <div class="fp-pw-title-row">
+                                    <h3 class="fp-pw-list-title" title="{{ $pw['title'] ?? 'Family Gift Wishlist' }}">
+                                        {{ $pw['title'] ?? 'Family Gift Wishlist' }}
+                                    </h3>
+                                    <div class="fp-pw-badges-group">
+                                        <span class="badge rounded-pill fp-pw-badge-neutral">{{ $pw['occasion'] ?? 'Gift' }}</span>
+                                        <span class="badge rounded-pill fp-pw-badge-amber">
+                                            📌 {{ $pwDays }} {{ $pwDays === 1 ? 'day' : 'days' }} left
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
-                            <div class="fp-pw-curated-line">
-                                <span>Curated by <strong>{{ $pwAuthor }}</strong></span>
-                                <span class="fp-pw-bullet" aria-hidden="true">&middot;</span>
-                                <span class="fp-pw-available-summary">{{ $availableCount }} of {{ count($pwItems) }} available to claim</span>
+                                <div class="fp-pw-curated-line">
+                                    <span>Curated by <strong>{{ $pwAuthor }}</strong></span>
+                                    <span class="fp-pw-bullet" aria-hidden="true">&middot;</span>
+                                    <span class="fp-pw-available-summary">{{ $availableCount }} of {{ count($pwItems) }} available</span>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                @if(!empty($pwItems))
-                    <div class="fp-pw-items-stack">
-                        @foreach(array_slice($pwItems, 0, 3) as $pItem)
-                            <div class="fp-pw-item-pill">
-                                <div class="fp-pw-item-left">
-                                    <i class="bi bi-stars text-warning flex-shrink-0" aria-hidden="true"></i>
-                                    <span class="fp-pw-item-title" title="{{ $pItem['item_title'] ?? '' }}">
-                                        {{ $pItem['item_title'] ?? '' }}
-                                    </span>
-                                </div>
-                                <div class="fp-pw-item-right">
-                                    @if(!empty($pItem['approx_price']))
-                                        <span class="fp-pw-price-tag">
-                                            {{ $pItem['currency'] ?? '£' }}{{ number_format((float) $pItem['approx_price'], 2) }}
+                    @if(!empty($pwItems))
+                        <div class="fp-pw-items-stack" role="list" aria-label="Wishlist items horizontal strip">
+                            @foreach($pwItems as $pItem)
+                                <div class="fp-pw-item-pill {{ count($pwItems) === 1 ? 'is-single-item' : '' }}" role="listitem">
+                                    <div class="fp-pw-item-left">
+                                        <i class="bi bi-stars text-warning flex-shrink-0" aria-hidden="true"></i>
+                                        <span class="fp-pw-item-title" title="{{ $pItem['item_title'] ?? '' }}">
+                                            {{ $pItem['item_title'] ?? '' }}
                                         </span>
-                                    @endif
-                                    @if(!empty($pItem['claimed_at']))
-                                        <span class="badge rounded-pill text-bg-success">✓ Claimed</span>
-                                    @else
-                                        <span class="badge rounded-pill fp-pw-badge-available">Available</span>
-                                    @endif
+                                    </div>
+                                    <div class="fp-pw-item-right">
+                                        @if(!empty($pItem['approx_price']))
+                                            <span class="fp-pw-price-tag">
+                                                {{ $pItem['currency'] ?? '£' }}{{ number_format((float) $pItem['approx_price'], 2) }}
+                                            </span>
+                                        @endif
+                                        @if(!empty($pItem['claimed_at']))
+                                            <span class="badge rounded-pill text-bg-success">✓ Claimed</span>
+                                        @else
+                                            <span class="badge rounded-pill fp-pw-badge-available">Available</span>
+                                        @endif
+                                    </div>
                                 </div>
-                            </div>
-                        @endforeach
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="fp-pw-card-footer">
+                        <a
+                            href="/wishlists#wishlist-{{ $pwId }}"
+                            class="fp-pw-btn fp-pw-btn-claim text-decoration-none"
+                            data-spin="true"
+                        >
+                            <i class="bi bi-gift" aria-hidden="true"></i>
+                            <span>View Wishlist &amp; Claim</span>
+                            <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                        </a>
                     </div>
-                @endif
-
-                <div class="fp-pw-card-footer">
-                    <a
-                        href="/wishlists#wishlist-{{ $pwId }}"
-                        class="fp-pw-btn fp-pw-btn-claim text-decoration-none"
-                        data-spin="true"
-                    >
-                        <i class="bi bi-gift" aria-hidden="true"></i>
-                        <span>View Wishlist &amp; Claim</span>
-                        <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
-                    </a>
                 </div>
-            </div>
-        @endforeach
-
-        @if(count($pinnedWishlists) > 3)
-            <div class="pt-1 text-end">
-                <a href="/wishlists" class="fw-bold text-decoration-none" style="color: #a31621; font-size: var(--text-sm, 0.875rem);">
-                    +{{ count($pinnedWishlists) - 3 }} more pinned {{ count($pinnedWishlists) - 3 === 1 ? 'wishlist' : 'wishlists' }} &rarr;
-                </a>
-            </div>
-        @endif
+            @endforeach
+        </div>
     </div>
 </section>
 @endif

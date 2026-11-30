@@ -111,16 +111,17 @@ final class AllMembersController extends AllMembersData
     //     die();
     // }
     // /allMembers/setProfile?id
-    public function getProfile(mixed $id): void
+    public function getProfile(mixed $id = null): void
     {
         try {
             $sessId = $_SESSION['id'] ?? null;
             if (!$sessId) {
                 SignIn::verify();
+                $sessId = $_SESSION['id'] ?? null;
             }
 
             $id = checkInput($id);
-            $id = is_string($id) ? $id : '';
+            $id = is_string($id) && $id !== '' ? $id : (is_string($sessId) ? $sessId : '');
             $data = BaseController::findMemberById($id);
 
             // IDOR guard: only view a profile you'd see in the directory — a
@@ -176,9 +177,45 @@ final class AllMembersController extends AllMembersData
             $cover = (new \App\services\CoverPhotoService())->getCurrent((string) $id);
             $isAdmin = (!empty($_SESSION['auth']['type']) && in_array((string)($_SESSION['auth']['type'] ?? ''), ['admin', 'super_admin'], true))
                 || in_array((string)($_SESSION['type'] ?? ''), ['admin', 'super_admin'], true);
+            $isOwnProfile = ($viewerId !== '' && $viewerId === (string) $id);
             $canEditCover = ($sessId === $id || $isAdmin);
 
-            \App\controller\BaseController::viewWithCsp('member/getProfile', compact('data', 'pictures', 'relativesWithImgs', 'postCount', 'publicPhotos', 'cover', 'canEditCover') + ['viewedMemberId' => (string) $id]);
+            $profileArcadeBadges = [];
+            $viewerFam = (string)($_SESSION['famCode'] ?? '');
+            if ($viewerFam !== '' && $id !== '') {
+                try {
+                    $badgeMap = \App\services\FamilyArcadeService::getFamilyBadgesForUsers(\Src\Db::connect2(), $viewerFam, [(string) $id]);
+                    $profileArcadeBadges = $badgeMap[(string) $id] ?? [];
+                } catch (\Throwable $e) {
+                    $profileArcadeBadges = [];
+                }
+            }
+
+            $timelinePosts = [];
+            if ($viewerId !== '' && $id !== '') {
+                try {
+                    $viewerFam = (string)($_SESSION['famCode'] ?? '');
+                    $viewerFamCodes = $_SESSION['famCodes'] ?? ($viewerFam !== '' ? [$viewerFam] : []);
+                    $timelinePage = (new \App\repository\FeedRepository())->getFeedPostsPage(
+                        $viewerId,
+                        is_array($viewerFamCodes) ? $viewerFamCodes : [$viewerFamCodes],
+                        10,
+                        0,
+                        '',
+                        null,
+                        (string) $id
+                    );
+                    $timelinePosts = $timelinePage['posts'];
+                } catch (\Throwable $e) {
+                    $timelinePosts = [];
+                }
+            }
+
+            \App\controller\BaseController::viewWithCsp(
+                'member/getProfile',
+                compact('data', 'pictures', 'relativesWithImgs', 'postCount', 'publicPhotos', 'cover', 'canEditCover', 'isOwnProfile', 'profileArcadeBadges', 'timelinePosts')
+                + ['viewedMemberId' => (string) $id]
+            );
         } catch (Exception $e) {
             showError($e);
         }

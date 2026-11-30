@@ -49,8 +49,8 @@
         <div class="collapse navbar-collapse" id="navbarContent">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-1 ms-lg-2">
                 <li class="nav-item profilePageNav">
-                    <a class="nav-link stitch-nav-link" href="/profilePage" title="{{ __('nav.my_page', 'My Page') }} - View and manage your family profile">
-                        <i class="bi bi-person-fill"></i>{{ __('nav.my_page', 'My Page') }}
+                    <a class="nav-link stitch-nav-link" href="/profilePage" title="{{ __('nav.home', 'Home Feed') }} - Go to main family updates and posts">
+                        <i class="bi bi-house-heart-fill"></i>{{ __('nav.home', 'Home Feed') }}
                     </a>
                 </li>
                 <li class="nav-item familyTreeNav">
@@ -92,6 +92,15 @@
                                     <span class="cs-dropdown-text">
                                         <span class="cs-dropdown-title">Heirloom AI</span>
                                         <span class="cs-dropdown-desc">Living portraits, ageing &amp; synthesis</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="/member/emoji-studio" class="cs-dropdown-link" role="menuitem">
+                                    <span class="cs-dropdown-icon cs-dropdown-icon--avatar"><i class="bi bi-palette-fill"></i></span>
+                                    <span class="cs-dropdown-text">
+                                        <span class="cs-dropdown-title">3D Avatar Studio</span>
+                                        <span class="cs-dropdown-desc">Living 3D avatars &amp; family emojis</span>
                                     </span>
                                 </a>
                             </li>

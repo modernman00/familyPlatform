@@ -683,7 +683,7 @@ class FamilyReelsPlayer {
     isWeeklyCanvasReel(reel) {
         if (!reel) return false;
         const vUrl = String(reel.video_url || '').trim();
-        if (vUrl.startsWith('/api/weekly-reel/canvas-player')) return true;
+        if (vUrl.startsWith('/api/weekly-reel/canvas-player') || vUrl.startsWith('/api/reels/time-warp-player')) return true;
         if (reel.weekly_storyboard && Array.isArray(reel.weekly_storyboard.scenes) && reel.weekly_storyboard.scenes.length > 0) return true;
         return false;
     }
@@ -691,7 +691,7 @@ class FamilyReelsPlayer {
     getMediaEmbed(videoUrl, aspectRatio = '9:16', reel = null) {
         const initialFitClass = (aspectRatio === '16:9' || aspectRatio === 'cinema') ? 'fit-cinema' : '';
 
-        if (this.isWeeklyCanvasReel(reel) || (videoUrl && String(videoUrl).trim().startsWith('/api/weekly-reel/canvas-player'))) {
+        if (this.isWeeklyCanvasReel(reel) || (videoUrl && (String(videoUrl).trim().startsWith('/api/weekly-reel/canvas-player') || String(videoUrl).trim().startsWith('/api/reels/time-warp-player')))) {
             const canvasW = initialFitClass ? 1280 : 720;
             const canvasH = initialFitClass ? 720 : 1280;
             return `
@@ -927,7 +927,11 @@ class FamilyReelsPlayer {
         };
 
         if (thumbUrl) preloadUrl(thumbUrl);
-        scenes.forEach(s => preloadUrl(s.image_url));
+        scenes.forEach(s => {
+            preloadUrl(s.image_url);
+            preloadUrl(s.before_url);
+            preloadUrl(s.after_url);
+        });
 
         let acc = 0;
         const timings = scenes.map((s, idx) => {
@@ -1244,6 +1248,147 @@ class FamilyReelsPlayer {
                 ctx.font = `700 ${isVertical ? 34 : 34}px system-ui, sans-serif`;
                 const cLines = wrapLines(ctx, s.caption || s.title || caption, stageW);
                 cLines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, leftPad, textBaseY - 42 + i * 42));
+                ctx.restore();
+            } else if (s.type === 'time_warp_comparison') {
+                const beforeUrl = safeMediaUrl(s.before_url) || safeMediaUrl(thumbUrl);
+                const afterUrl = safeMediaUrl(s.after_url) || safeMediaUrl(thumbUrl);
+                const bImg = beforeUrl ? this.weeklyImageCache[beforeUrl] : null;
+                const aImg = afterUrl ? this.weeklyImageCache[afterUrl] : null;
+
+                // Continuous 60fps Time-Warp oscillation (Then <-> Now) across a 3.6s cycle
+                const cyclePeriod = 3600;
+                const cyclePhase = (localMs % cyclePeriod) / cyclePeriod;
+                // Smooth cosine wave: 0 (100% Then) -> 1 (100% Now) -> 0 (100% Then)
+                const warpRatio = (1 - Math.cos(cyclePhase * 2 * Math.PI)) / 2;
+                // Alternate between Split-Curtain Wipe (cycle 0) and Morph Cross-Dissolve (cycle 1)
+                const cycleIndex = Math.floor(localMs / cyclePeriod);
+                const isMorphPhase = (cycleIndex % 2 === 1);
+                const kenBurnsZoom = 1 + 0.045 * Math.sin(localMs * 0.0012);
+
+                const drawCoverImage = (imgObj, extraScale = 1) => {
+                    if (!imgObj || !imgObj.complete || imgObj.naturalWidth <= 0) return false;
+                    const scale = Math.max(w / imgObj.naturalWidth, h / imgObj.naturalHeight) * kenBurnsZoom * extraScale;
+                    const dw = imgObj.naturalWidth * scale;
+                    const dh = imgObj.naturalHeight * scale;
+                    ctx.drawImage(imgObj, (w - dw) / 2, (h - dh) / 2, dw, dh);
+                    return true;
+                };
+
+                // 1. Base Layer: "Now" photo
+                drawCoverImage(aImg, isMorphPhase ? (1 + warpRatio * 0.035) : 1);
+
+                // 2. Top Layer: "Then" photo (Split-Curtain Wipe OR Living Morph Dissolve)
+                ctx.save();
+                if (isMorphPhase) {
+                    ctx.globalAlpha = Math.max(0, Math.min(1, 1 - warpRatio));
+                    drawCoverImage(bImg, 1);
+                } else {
+                    const splitX = Math.round(w * (1 - warpRatio));
+                    ctx.beginPath();
+                    ctx.rect(0, 0, splitX, h);
+                    ctx.clip();
+                    drawCoverImage(bImg, 1);
+                    ctx.restore();
+
+                    // Luminous Golden Time-Warp Curtain Beam & Center Medallion
+                    ctx.save();
+                    const beamGrad = ctx.createLinearGradient(splitX - 18, 0, splitX + 18, 0);
+                    beamGrad.addColorStop(0, 'rgba(251, 191, 36, 0)');
+                    beamGrad.addColorStop(0.5, 'rgba(253, 224, 71, 0.92)');
+                    beamGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                    ctx.fillStyle = beamGrad;
+                    ctx.fillRect(splitX - 18, 0, 36, h);
+
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(splitX, 0);
+                    ctx.lineTo(splitX, h);
+                    ctx.stroke();
+
+                    // Handle Pill at stageCenterY
+                    const handleY = stageCenterY;
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                    ctx.strokeStyle = '#fcd34d';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(splitX, handleY, 26, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fcd34d';
+                    ctx.font = '800 20px system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('⇄', splitX, handleY);
+                }
+                ctx.restore();
+
+                // 3. Top & Bottom Cinematic Legibility Gradients
+                const topShade = ctx.createLinearGradient(0, 0, 0, topSafe + 110);
+                topShade.addColorStop(0, 'rgba(9, 13, 22, 0.78)');
+                topShade.addColorStop(1, 'rgba(9, 13, 22, 0)');
+                ctx.fillStyle = topShade;
+                ctx.fillRect(0, 0, w, topSafe + 110);
+
+                const botShade = ctx.createLinearGradient(0, h * 0.55, 0, h);
+                botShade.addColorStop(0, 'rgba(9, 13, 22, 0)');
+                botShade.addColorStop(1, 'rgba(9, 13, 22, 0.88)');
+                ctx.fillStyle = botShade;
+                ctx.fillRect(0, h * 0.55, w, h * 0.45);
+
+                // 4. "THEN" & "NOW" Glass Badges + Golden Time-Bridge Delta Pill
+                ctx.save();
+                const pillY = topSafe + 14;
+                const bLabel = String(s.before_label || 'Then').slice(0, 22);
+                const aLabel = String(s.after_label || 'Now').slice(0, 22);
+                const deltaBadge = String(s.delta_badge || '⏳ TIME-WARP').slice(0, 28);
+
+                ctx.font = `700 ${isVertical ? 20 : 19}px system-ui, sans-serif`;
+                const bPad = 24;
+                const bW = Math.max(92, ctx.measureText(bLabel).width + bPad * 2);
+                const aW = Math.max(92, ctx.measureText(aLabel).width + bPad * 2);
+
+                // Left "Then" Pill
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(leftPad, pillY, bW, 42, 21);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(bLabel, leftPad + bW / 2, pillY + 21);
+
+                // Right "Now" Pill
+                const rightEdge = w - rightReserve;
+                ctx.fillStyle = 'rgba(163, 22, 33, 0.88)';
+                ctx.strokeStyle = 'rgba(252, 231, 154, 0.45)';
+                ctx.beginPath();
+                ctx.roundRect(rightEdge - aW, pillY, aW, 42, 21);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(aLabel, rightEdge - aW / 2, pillY + 21);
+
+                // Center Golden Time-Warp Delta Crown Pill
+                const modeSub = isMorphPhase ? '✨ TIME-WARP MORPH' : '⏳ TIME-WARP WIPE';
+                const crownText = `${deltaBadge}  •  ${modeSub}`;
+                ctx.font = `800 ${isVertical ? 18 : 18}px system-ui, sans-serif`;
+                const cW = Math.min(stageW, Math.max(210, ctx.measureText(crownText).width + 36));
+                const cX = stageCenterX - cW / 2;
+                const cY = pillY + 54;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+                ctx.strokeStyle = 'rgba(252, 211, 77, 0.75)';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.roundRect(cX, cY, cW, 38, 19);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#fde68a';
+                ctx.fillText(crownText, stageCenterX, cY + 19);
                 ctx.restore();
             } else {
                 const pop = springOut(localMs / 800);

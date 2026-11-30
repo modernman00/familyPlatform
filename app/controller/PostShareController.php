@@ -69,19 +69,37 @@ final class PostShareController
                 || \App\classes\VideoParser::extractVideoFromText($rawMessage) !== null;
             $hasPhoto = !empty($post['post_img0']);
             $hasVoice = !empty($post['voice_capsule_url']);
+            $comparisonMap = \App\model\PostComparison::getForPosts([(int)$postNo]);
+            $comparison = $comparisonMap[(int)$postNo] ?? null;
+            $isThenNow = is_array($comparison);
 
             // Compose rich, app-promoting headline & description
             $mediaLabel = 'Post';
-            if ($hasVideo) {
+            if ($isThenNow) {
+                $mediaLabel = 'Then & Now';
+            } elseif ($hasVideo) {
                 $mediaLabel = 'Video';
             } elseif ($hasPhoto) {
                 $mediaLabel = 'Photo';
             } elseif ($hasVoice) {
                 $mediaLabel = 'Voice Note';
             }
-            $kind = $hasVideo ? 'video' : ($hasPhoto ? 'photo' : ($hasVoice ? 'voice note' : 'post'));
+            $kind = $isThenNow ? 'Then & Now comparison' : ($hasVideo ? 'video' : ($hasPhoto ? 'photo' : ($hasVoice ? 'voice note' : 'post')));
 
-            if ($cleanCaption !== '') {
+            if ($isThenNow) {
+                $bLbl = trim((string)($comparison['before_label'] ?? 'Then')) ?: 'Then';
+                $aLbl = trim((string)($comparison['after_label'] ?? 'Now')) ?: 'Now';
+                $deltaYears = isset($comparison['years_delta']) && is_int($comparison['years_delta']) && $comparison['years_delta'] > 0
+                    ? " ({$comparison['years_delta']} " . ($comparison['years_delta'] === 1 ? 'Year Apart' : 'Years Apart') . ')'
+                    : '';
+                if ($cleanCaption !== '') {
+                    $snippet = mb_strlen($cleanCaption) > 65 ? mb_substr($cleanCaption, 0, 62) . '…' : $cleanCaption;
+                    $ogTitle = "⏳ Then & Now ({$bLbl} → {$aLbl}{$deltaYears}): “{$snippet}” — {$authorName}";
+                } else {
+                    $ogTitle = "⏳ {$authorName} shared a Then & Now comparison ({$bLbl} → {$aLbl}{$deltaYears}) on FamilyPlatform";
+                }
+                $ogDescription = "Slide or play Time-Warp to compare {$bLbl} and {$aLbl}{$deltaYears} in {$authorName}’s private family circle on FamilyPlatform.";
+            } elseif ($cleanCaption !== '') {
                 $snippet = mb_strlen($cleanCaption) > 65 ? mb_substr($cleanCaption, 0, 62) . '…' : $cleanCaption;
                 $longSnippet = mb_strlen($cleanCaption) > 120 ? rtrim(mb_substr($cleanCaption, 0, 117)) . '…' : $cleanCaption;
                 $ogTitle = "“{$snippet}” — {$authorName} on FamilyPlatform";
@@ -459,9 +477,19 @@ final class PostShareController
             if (mb_strlen($verse) > 220) {
                 $verse = rtrim(mb_substr($verse, 0, 217)) . '…';
             }
-            $kind = $isVideo ? 'A VIDEO' : ($heroUrl !== '' ? 'A PHOTO' : (!empty($post['voice_capsule_url']) ? 'A VOICE NOTE' : 'AN UPDATE'));
+            $cmpForCardMap = \App\model\PostComparison::getForPosts([(int)$postNo]);
+            $cmpForCard = $cmpForCardMap[(int)$postNo] ?? null;
+            $isThenNowCard = is_array($cmpForCard);
+
+            $kind = $isThenNowCard ? 'THEN & NOW' : ($isVideo ? 'A VIDEO' : ($heroUrl !== '' ? 'A PHOTO' : (!empty($post['voice_capsule_url']) ? 'A VOICE NOTE' : 'AN UPDATE')));
             if ($headline === '') {
-                $headline = ucwords(strtolower($kind));
+                if ($isThenNowCard) {
+                    $bLbl = trim((string)($cmpForCard['before_label'] ?? 'Then')) ?: 'Then';
+                    $aLbl = trim((string)($cmpForCard['after_label'] ?? 'Now')) ?: 'Now';
+                    $headline = "Then & Now: {$bLbl} → {$aLbl}";
+                } else {
+                    $headline = ucwords(strtolower($kind));
+                }
             }
 
             $card = \App\services\AtgFestiveCardService::hydrate([

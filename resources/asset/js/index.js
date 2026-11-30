@@ -203,12 +203,23 @@ if (window.location.pathname === '/register') {
   )
     .then((module) => module.default)
     .catch((err) => showError(err));
+} else if (window.location.pathname === '/profilepage/img') {
+  // qSel('.login').style.display ="none" // navbar mgt
+  routePromise = import(
+    /* webpackChunkName: 'img' */
+    './components/profilePage/imgViewer'
+  )
+    .then((module) => module.default)
+    .catch((err) => showError(err));
 } else if (
-  window.location.pathname.toLowerCase().startsWith('/member/profilepage') ||
-  window.location.pathname.toLowerCase().startsWith('/profilepage') ||
-  checkURL('member/ProfilePage') ||
-  checkURL('member/profilePage') ||
-  checkURL('profilePage')
+  !window.location.pathname.toLowerCase().startsWith('/profilepage/gallery') &&
+  (
+    window.location.pathname.toLowerCase().startsWith('/member/profilepage') ||
+    window.location.pathname.toLowerCase().startsWith('/profilepage') ||
+    checkURL('member/ProfilePage') ||
+    checkURL('member/profilePage') ||
+    checkURL('profilePage')
+  )
 ) {
   if (qSel('.profilePageNav')) qSel('.profilePageNav').style.display = 'none'; // navbar mgt
 
@@ -226,14 +237,6 @@ if (window.location.pathname === '/register') {
   routePromise = import(
     /* webpackChunkName: 'changePW' */
     './components/changePW/'
-  )
-    .then((module) => module.default)
-    .catch((err) => showError(err));
-} else if (window.location.pathname === '/profilepage/img') {
-  // qSel('.login').style.display ="none" // navbar mgt
-  routePromise = import(
-    /* webpackChunkName: 'img' */
-    './components/profilePage/imgViewer'
   )
     .then((module) => module.default)
     .catch((err) => showError(err));

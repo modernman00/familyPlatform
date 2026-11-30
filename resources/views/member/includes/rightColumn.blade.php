@@ -40,11 +40,11 @@ foreach(($eventData ?? []) as $event) {
 <!-- Right Column - Sidebar -->
 <div class="sidebar-column">
     @if(empty($isPendingApproval))
-    <div id="upcoming-events-root"></div>
+    <div id="upcoming-events-root" x-ignore></div>
     <script type="application/json" id="upcoming-events-bootstrap">{!! json_encode(['events' => $enrichedEvents, 'userId' => (string)($_SESSION['id'] ?? ''), 'famCode' => (string)($data['famCode'] ?? '')]) !!}</script>
 
-    <!-- Then & Now timeline (own) -->
-    @includeIf('member.includes.thenNowTimeline', ['memberId' => (string)($_SESSION['id'] ?? ''), 'memberName' => '', 'tnSuffix' => 'self'])
+    <!-- Pinned Family Gift Registry (Horizontal Sliding Frame in Right Column) -->
+    @includeIf('member.includes.pinnedWishlistsFeedCard')
 
     <!-- Family Memories & Milestones Widget -->
     @includeIf('member.includes.memoriesMilestonesWidget')
@@ -60,18 +60,6 @@ foreach(($eventData ?? []) as $event) {
 
         @php
             $roster = is_array($familyRoster ?? null) ? $familyRoster : [];
-            // Defensive fallback if not passed directly in view context
-            if (empty($roster) && !empty($_SESSION['id'])) {
-                try {
-                    $rawMembers = (new \App\model\DataAll())->getAllMembers((string)$_SESSION['id']);
-                    $roster = array_values(array_map(static fn(array $m): array => [
-                        'id' => (string)($m['id'] ?? ''),
-                        'firstName' => (string)($m['firstName'] ?? ''),
-                        'lastName' => (string)($m['lastName'] ?? ''),
-                        'img' => (string)($m['img'] ?? ($m['profilePics'] ?? '')),
-                    ], $rawMembers));
-                } catch (\Throwable $e) {}
-            }
 
             // Sort to prioritize members with real profile pictures over default avatars
             if (!empty($roster)) {

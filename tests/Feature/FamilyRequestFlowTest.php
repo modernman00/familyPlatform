@@ -139,6 +139,7 @@ final class FamilyRequestFlowTest extends FamilyRequestTestCase
         // dec=50 -> approved; src='pp' now just issues a redirect to /profilePage
         // with no response body (the JSON success payload was dropped in the
         // Phase-4 ApiResponse work), so the DB side effects below are the check.
+        $this->authenticateAs($approverId);
         ob_start();
         try {
             FamilyRequestController::approveDelete($requesterId, $approverId, '50', 'APPFAM', 'pp');
@@ -169,6 +170,7 @@ final class FamilyRequestFlowTest extends FamilyRequestTestCase
 
         // dec=10 -> rejected; this branch sends no email/push, and — unlike the
         // approved branch — echoes no JSON body either, so just discard output.
+        $this->authenticateAs($approverId);
         ob_start();
         try {
             FamilyRequestController::approveDelete($requesterId, $approverId, '10', 'APPFAM', null);
@@ -286,5 +288,32 @@ final class FamilyRequestFlowTest extends FamilyRequestTestCase
 
         $this->assertSame(404, http_response_code());
         $this->assertSame('No active connection or family relationship found to remove', $response['message'] ?? null);
+    }
+
+    public function test_cross_user_cannot_approve_another_members_request(): void
+    {
+        $requesterId = $this->testMemberId('requester');
+        $approverId = $this->testMemberId('approver');
+        $attackerId = $this->testMemberId('attacker');
+        $this->seedMember($requesterId, 'REQFAM', 'Requester', 'Person');
+        $this->seedMember($approverId, 'APPFAM', 'Approver', 'Person');
+        $this->seedMember($attackerId, 'ATKFAM', 'Attacker', 'Person');
+
+        $this->pdo->prepare(
+            'INSERT INTO requestMgt (approver_id, requester_id, status, requesterCode, approverCode) VALUES (?, ?, ?, ?, ?)'
+        )->execute([$approverId, $requesterId, 'Request sent', 'REQFAM', 'APPFAM']);
+
+        $this->authenticateAs($attackerId);
+
+        $response = $this->captureJsonOutput(
+            fn() => FamilyRequestController::approveDelete($requesterId, $approverId, '50', 'APPFAM', 'pp')
+        );
+
+        $this->assertSame(403, http_response_code());
+        $this->assertSame('error', $response['status'] ?? null);
+
+        $row = $this->requestMgtRow($approverId, $requesterId);
+        $this->assertNotNull($row);
+        $this->assertSame('Request sent', $row['status'], 'Attacker must not be able to approve another member\'s request.');
     }
 }

@@ -2061,4 +2061,224 @@ final class ReelsController extends BaseController
             readfile($path);
         }
     }
+
+    /**
+     * POST /api/reels/then-now-time-warp
+     * Publishes or reposts a Then & Now comparison post as an animated 60fps Time-Warp Family Reel.
+     *
+     * Security Invariants:
+     * - Enforces session authentication + CSRF validation + rate limiting.
+     * - Resolves before_img / after_img strictly from the database post_comparisons row (never from client paths).
+     * - Enforces FamilyPostAudienceService::canUserAccessPost, MemberRestrictionService, and PostMessage::isPostShareable.
+     */
+    public function createThenNowTimeWarpReel(): void
+    {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
+
+        if (empty($_SESSION['id'])) {
+            http_response_code(401);
+            echo json_encode(['status' => 'error', 'message' => 'Unauthorised: Please sign in to share a Time-Warp Reel.']);
+            return;
+        }
+
+        $userId = trim((string)$_SESSION['id']);
+
+        try {
+            self::validateCsrf();
+            \Src\Limiter::limit($userId . ':then_now_reel', 'post');
+        } catch (\Throwable) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Forbidden: invalid or missing security token.']);
+            return;
+        }
+
+        $rawBody = file_get_contents('php://input');
+        $jsonBody = is_string($rawBody) && $rawBody !== '' ? json_decode($rawBody, true) : null;
+        $input = is_array($jsonBody) ? $jsonBody : $_POST;
+
+        $postNo = isset($input['post_no']) ? (int)$input['post_no'] : 0;
+        if ($postNo <= 0) {
+            http_response_code(422);
+            echo json_encode(['status' => 'error', 'message' => 'Invalid Then & Now post number specified.']);
+            return;
+        }
+
+        try {
+            $db = Db::connect2();
+            $famCode = trim((string)($_SESSION['famCode'] ?? ''));
+            if ($famCode === '') {
+                $pStmt = $db->prepare('SELECT famCode FROM personal WHERE id = ? LIMIT 1');
+                $pStmt->execute([$userId]);
+                $famCode = trim((string)$pStmt->fetchColumn());
+                if ($famCode !== '') {
+                    $_SESSION['famCode'] = $famCode;
+                }
+            }
+
+            if ($famCode === '') {
+                http_response_code(401);
+                echo json_encode(['status' => 'error', 'message' => 'Unauthorised: no active family code found.']);
+                return;
+            }
+
+            \releaseSessionLock();
+
+            $stmt = $db->prepare(
+                "SELECT post_no, id, fullName, postMessage, postFamCode, post_img0, post_img1, voice_capsule_url, media_meta
+                   FROM post
+                  WHERE post_no = ? AND date_deleted IS NULL AND post_status = 'published'
+                  LIMIT 1"
+            );
+            $stmt->execute([$postNo]);
+            $orig = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!is_array($orig)) {
+                http_response_code(404);
+                echo json_encode(['status' => 'error', 'message' => 'Then & Now comparison post not found.']);
+                return;
+            }
+
+            $origAuthorId = trim((string)($orig['id'] ?? ''));
+            $isAuthor = ($origAuthorId === $userId);
+
+            if (!$isAuthor) {
+                if (\App\services\MemberRestrictionService::isRestricted($db, $origAuthorId, $userId, 'posts')
+                    || \App\services\MemberRestrictionService::isRestricted($db, $origAuthorId, $userId, 'reels')) {
+                    http_response_code(403);
+                    echo json_encode(['status' => 'error', 'message' => 'You do not have permission to share this comparison.']);
+                    return;
+                }
+                $audienceSvc = new \App\services\FamilyPostAudienceService($db);
+                if (!$audienceSvc->canUserAccessPost($postNo, $userId)) {
+                    http_response_code(403);
+                    echo json_encode(['status' => 'error', 'message' => 'You do not have permission to access or share this comparison.']);
+                    return;
+                }
+                if (!\App\controller\members\PostMessage::isPostShareable($orig)) {
+                    http_response_code(403);
+                    echo json_encode(['status' => 'error', 'message' => 'The author has turned off sharing for this comparison.']);
+                    return;
+                }
+            }
+
+            $cmpMap = \App\model\PostComparison::getForPosts([$postNo]);
+            $cmp = $cmpMap[$postNo] ?? null;
+            if (!is_array($cmp) || empty($cmp['before_img']) || empty($cmp['after_img'])) {
+                http_response_code(422);
+                echo json_encode(['status' => 'error', 'message' => 'That post is not a Then & Now photo comparison.']);
+                return;
+            }
+
+            $beforeFile = basename((string)$cmp['before_img']);
+            $afterFile = basename((string)$cmp['after_img']);
+            $beforeLabel = trim((string)($cmp['before_label'] ?? 'Then')) ?: 'Then';
+            $afterLabel = trim((string)($cmp['after_label'] ?? 'Now')) ?: 'Now';
+            $mode = \App\model\PostComparison::cleanMode($cmp['comparison_mode'] ?? 'classic');
+
+            $customNote = isset($input['caption']) && is_string($input['caption'])
+                ? \App\services\LinkPreviewService::sanitizePostMessage(trim($input['caption']))
+                : '';
+
+            $origMessage = \App\dto\PostDto::stripStyleToken(trim((string)($orig['postMessage'] ?? '')));
+            $origAuthorName = trim((string)($orig['fullName'] ?? 'Family Member'));
+
+            if ($customNote !== '') {
+                $caption = $isAuthor
+                    ? $customNote
+                    : "{$customNote} · ⏳ Time-Warp from {$origAuthorName} ({$beforeLabel} → {$afterLabel})";
+            } elseif ($origMessage !== '') {
+                $caption = $isAuthor
+                    ? "⏳ Time-Warp ({$beforeLabel} → {$afterLabel}): {$origMessage}"
+                    : "⏳ Time-Warp shared from {$origAuthorName} ({$beforeLabel} → {$afterLabel}): {$origMessage}";
+            } else {
+                $caption = $isAuthor
+                    ? "⏳ Then & Now Time-Warp: {$beforeLabel} → {$afterLabel}"
+                    : "⏳ Then & Now Time-Warp from {$origAuthorName}: {$beforeLabel} → {$afterLabel}";
+            }
+            $caption = mb_substr($caption, 0, 500);
+
+            $videoUrl = '/api/reels/time-warp-player?' . http_build_query([
+                'post_no' => $postNo,
+                'before' => $beforeFile,
+                'after' => $afterFile,
+                'before_label' => $beforeLabel,
+                'after_label' => $afterLabel,
+                'mode' => $mode,
+            ]);
+
+            $thumbnailPath = '/resources/images/post/' . rawurlencode($afterFile);
+
+            // Optional client-rendered composite Time-Warp thumbnail
+            $thumbnailData = isset($input['thumbnail_data']) && is_string($input['thumbnail_data']) ? $input['thumbnail_data'] : '';
+            if ($thumbnailData !== '' && str_contains($thumbnailData, 'base64,')) {
+                $rawBase64 = explode('base64,', $thumbnailData)[1] ?? '';
+                $decodedImg = base64_decode($rawBase64, true);
+                $imgInfo = is_string($decodedImg) ? @getimagesizefromstring($decodedImg) : false;
+                if (is_array($imgInfo)
+                    && in_array($imgInfo[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
+                    && strlen((string)$decodedImg) <= 5 * 1024 * 1024) {
+                    $thumbDir = dirname(__DIR__, 3) . '/resources/images/reels/thumbs/';
+                    if (!is_dir($thumbDir)) {
+                        mkdir($thumbDir, 0755, true);
+                    }
+                    $thumbName = 'thumb_tw_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $userId) . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.jpg';
+                    file_put_contents($thumbDir . $thumbName, $decodedImg);
+                    $thumbnailPath = '/resources/images/reels/thumbs/' . $thumbName;
+                }
+            }
+
+            $voiceUrl = !empty($orig['voice_capsule_url']) ? trim((string)$orig['voice_capsule_url']) : '';
+            $audioUrl = ($voiceUrl !== '' && str_starts_with($voiceUrl, '/'))
+                ? $voiceUrl
+                : '/audio/reels/library/acoustic_warmth.wav';
+            $musicTitle = ($voiceUrl !== '' && str_starts_with($voiceUrl, '/'))
+                ? "15s Voice Story · {$origAuthorName}"
+                : 'Acoustic Warmth & Memories';
+
+            $reelId = Reel::createReel([
+                'user_id' => $userId,
+                'famCode' => $famCode,
+                'caption' => $caption,
+                'video_url' => $videoUrl,
+                'thumbnail_url' => $thumbnailPath,
+                'aspect_ratio' => '9:16',
+                'category' => 'milestone',
+                'music_title' => $musicTitle,
+                'audio_url' => $audioUrl,
+                'video_volume' => 100,
+                'music_volume' => 55,
+                'audio_start_sec' => 0.0,
+            ]);
+
+            $authorNotified = false;
+            if (!$isAuthor && $origAuthorId !== '') {
+                $sharerName = \App\controller\members\PostMessage::resolveUserDisplayName($db, $userId);
+                $authorNotified = \App\controller\members\PostMessage::notifyAuthorOfPostShare(
+                    $db,
+                    $postNo,
+                    $origAuthorId,
+                    $userId,
+                    $sharerName,
+                    'reel'
+                );
+            }
+
+            $createdReel = Reel::getReelById($reelId, $userId);
+
+            echo json_encode([
+                'status' => 'success',
+                'message' => 'Then & Now Time-Warp published to Family Reels!',
+                'reel_id' => $reelId,
+                'reel_url' => '/reels?id=' . $reelId,
+                'author_notified' => $authorNotified,
+                'data' => $createdReel,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } catch (\Throwable $e) {
+            error_log('[ReelsController::createThenNowTimeWarpReel] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['status' => 'error', 'message' => 'Unable to publish Time-Warp Reel. Please try again.']);
+        }
+    }
 }

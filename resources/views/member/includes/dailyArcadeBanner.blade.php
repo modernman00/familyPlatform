@@ -1,4 +1,4 @@
-{{-- Daily Family Arcade Banner on the Family Feed (with Live-Play Motion Preview across all 9 games) --}}
+{{-- Daily Family Arcade Banner on the Family Feed (Horizontal Sliding Frame across all 11 Family Arcade games) --}}
 @php
     $arcadeDate = $arcadeDateOverride ?? date('Y-m-d');
     $arcadeDateFormatted = date('D, j M Y', strtotime($arcadeDate));
@@ -6,8 +6,13 @@
         ? $arcadeGameOverride
         : \App\services\FamilyArcadeService::getDailyFeaturedGame($arcadeDate);
     $arcadeGame = \App\services\FamilyArcadeService::normaliseGame($rawArcadeGame);
-    $arcadeProfile = \App\services\FamilyArcadeCardRenderer::gameProfile($arcadeGame);
-    $arcadeGameLabel = match ($arcadeGame) {
+
+    $allArcadeSlugs = array_values(array_unique(array_merge(
+        [$arcadeGame],
+        \App\services\FamilyArcadeService::VALID_GAMES
+    )));
+
+    $resolveArcadeGameLabel = static fn (string $g): string => match ($g) {
         'kingrid' => 'KinGrid',
         'kinword' => 'KinWord',
         'kinpulse' => 'KinPulse',
@@ -20,7 +25,8 @@
         'kingeo' => 'KinGeo',
         default => 'KinZip',
     };
-    $initialCaption = match ($arcadeGame) {
+
+    $resolveArcadeInitialCaption = static fn (string $g): string => match ($g) {
         'wordie' => 'SHARE → 2 green, 2 gold!',
         'kingrid' => 'Row 1 clue: 1 < 2 deduced!',
         'kinword' => 'Afternoon Tea quartet matched!',
@@ -33,6 +39,10 @@
         'kingeo' => 'Abuja — Capital of Nigeria!',
         default => 'Trace 1 → 2 → 3 through every cell',
     };
+
+    $arcadeProfile = \App\services\FamilyArcadeCardRenderer::gameProfile($arcadeGame);
+    $arcadeGameLabel = $resolveArcadeGameLabel($arcadeGame);
+    $initialCaption = $resolveArcadeInitialCaption($arcadeGame);
 @endphp
 
 @if (empty($GLOBALS['__fp_daily_arcade_banner_assets']))
@@ -927,73 +937,274 @@
 @endif
 
 <div class="card border-0 shadow-sm mb-3 fp-daily-arcade-banner"
-     x-data="dailyArcadePreview('{{ $arcadeGame }}')"
-     data-featured-game="{{ $arcadeGame }}">
-    <div class="fp-arcade-banner-body">
-        {{-- Left Column: Title, Challenge Copy & Tactile Actions --}}
-        <div class="fp-arcade-copy-col">
-            <div class="fp-arcade-header-row">
-                <div class="fp-arcade-trophy-orb" aria-hidden="true">
-                    <i class="bi bi-trophy-fill"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span class="fp-arcade-eyebrow-pill">DAILY FAMILY ARCADE</span>
-                        <span class="fp-arcade-date-label">{{ $arcadeDateFormatted }}</span>
-                    </div>
-                    <div class="fp-arcade-title">
-                        Today’s Featured Challenge: {{ $arcadeGameLabel }}
-                    </div>
-                    <div class="fp-arcade-subtitle">
-                        Race the ATG Bot or beat your family’s best time to claim the crown!
-                    </div>
-                </div>
+     data-featured-game="{{ $arcadeGame }}"
+     x-data="{
+        activeIdx: 0,
+        totalGames: {{ count($allArcadeSlugs) }},
+        scrollArcade(dir) {
+            const track = this.$refs.arcadeTrack;
+            if (!track) return;
+            const slideW = track.clientWidth || 360;
+            track.scrollBy({ left: dir * slideW, behavior: 'smooth' });
+        },
+        jumpToGame(idx) {
+            const track = this.$refs.arcadeTrack;
+            if (!track) return;
+            const slides = track.querySelectorAll('[data-arcade-slide]');
+            if (slides[idx]) {
+                slides[idx].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+                this.activeIdx = idx;
+            }
+        },
+        syncActiveIdx() {
+            const track = this.$refs.arcadeTrack;
+            if (!track || !track.clientWidth) return;
+            this.activeIdx = Math.max(0, Math.min(this.totalGames - 1, Math.round(track.scrollLeft / track.clientWidth)));
+        }
+     }">
+    <style nonce="{{ csp_nonce($nonce ?? null) }}">
+        .fp-arcade-slider-topbar {
+            padding: 12px 16px 10px 16px;
+            border-bottom: 1px solid rgba(251, 191, 36, 0.22);
+            background: rgba(15, 23, 42, 0.55);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .fp-arcade-slider-meta-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .fp-arcade-slider-nav {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .fp-arcade-slide-nav-btn {
+            min-width: 44px;
+            min-height: 44px;
+            border-radius: 10px;
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            background-color: #1e293b;
+            color: #fef3c7;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .fp-arcade-slide-nav-btn:hover {
+            border-color: #fbbf24;
+            background-color: #26354d;
+        }
+        .fp-arcade-slide-nav-btn:active {
+            transform: scale(0.98);
+        }
+        .fp-arcade-game-pills {
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: 8px;
+            padding-bottom: 2px;
+            touch-action: pan-x pan-y;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+        .fp-arcade-game-pills::-webkit-scrollbar {
+            display: none;
+        }
+        .fp-arcade-game-pill {
+            min-height: 44px;
+            min-width: 44px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            background-color: rgba(30, 41, 59, 0.85);
+            color: #fef3c7;
+            font-size: 0.78rem;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .fp-arcade-game-pill.is-active {
+            background-color: #fbbf24 !important;
+            color: #0f172a !important;
+            border-color: #fbbf24 !important;
+        }
+        .fp-arcade-game-pill:active {
+            transform: scale(0.98);
+        }
+        .fp-arcade-slider-track {
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-x pan-y;
+            scrollbar-width: thin;
+        }
+        .fp-arcade-slider-track::-webkit-scrollbar {
+            height: 6px;
+        }
+        .fp-arcade-slider-track::-webkit-scrollbar-thumb {
+            background: rgba(251, 191, 36, 0.45);
+            border-radius: 999px;
+        }
+        .fp-arcade-slide-item {
+            flex: 0 0 100%;
+            width: 100%;
+            min-width: 0;
+            scroll-snap-align: start;
+        }
+    </style>
+
+    {{-- Top Slider Header & Game Quick-Switch Bar --}}
+    <div class="fp-arcade-slider-topbar">
+        <div class="fp-arcade-slider-meta-row">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="fp-arcade-eyebrow-pill"><i class="bi bi-trophy-fill me-1 text-warning" aria-hidden="true"></i>DAILY FAMILY ARCADE</span>
+                <span class="fp-arcade-date-label">{{ $arcadeDateFormatted }} &middot; {{ count($allArcadeSlugs) }} Games</span>
             </div>
-
-            <div class="fp-arcade-actions-row">
-                <a href="/arcade?game={{ $arcadeGame }}"
+            <div class="fp-arcade-slider-nav">
+                <a href="/arcade"
                    data-spin="true"
-                   class="btn fp-arcade-cta-btn">
-                    <i class="bi bi-controller" aria-hidden="true"></i>
-                    <span>Play {{ $arcadeGameLabel }}</span>
+                   class="fp-arcade-motion-btn text-decoration-none"
+                   title="Open full Family Arcade lobby">
+                    <i class="bi bi-grid-fill" aria-hidden="true"></i>
+                    <span>All Games</span>
                 </a>
-
                 <button type="button"
-                        class="fp-arcade-motion-btn"
-                        x-on:click="playInteractiveMove()"
-                        aria-label="Play Live Move — Step through interactive move inside banner"
-                        title="Play a live move right inside the banner">
-                    <i class="bi bi-hand-index-thumb-fill" aria-hidden="true"></i>
-                    <span>Try Live Move</span>
+                        class="fp-arcade-slide-nav-btn"
+                        @click="scrollArcade(-1)"
+                        aria-label="Previous Family Arcade game"
+                        title="Previous game">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
                 </button>
-
                 <button type="button"
-                        class="fp-arcade-motion-btn"
-                        x-on:click="togglePlay()"
-                        :aria-label="playing ? 'Pause Demo — Pause live gameplay preview' : 'Watch Demo — Play live gameplay preview'"
-                        :title="playing ? 'Pause preview' : 'Play preview'"
-                        aria-label="Pause Demo — Pause live gameplay preview">
-                    <i class="bi" :class="playing ? 'bi-pause-fill' : 'bi-play-fill'" aria-hidden="true"></i>
-                    <span x-text="playing ? 'Pause Demo' : 'Watch Demo'">Pause Demo</span>
+                        class="fp-arcade-slide-nav-btn"
+                        @click="scrollArcade(1)"
+                        aria-label="Next Family Arcade game"
+                        title="Next game">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
 
-        {{-- Right Column: Animated Live-Play Stage for Today's Featured Game --}}
-        <a href="/arcade?game={{ $arcadeGame }}"
-           data-spin="true"
-           class="fp-arcade-stage-card"
-           aria-label="LIVE PLAY {{ $arcadeProfile['tag'] }} — Watch live gameplay preview of {{ $arcadeGameLabel }} and tap to play">
-            <div class="fp-arcade-stage-top" aria-hidden="true">
-                <span class="fp-arcade-live-badge">
-                    <span class="fp-arcade-live-dot" :class="{ 'is-paused': !playing }" aria-hidden="true"></span>
-                    <span>LIVE PLAY</span>
-                </span>
-                <span class="fp-arcade-tag-chip" title="{{ $arcadeProfile['tag'] }}">{{ $arcadeProfile['tag'] }}</span>
-            </div>
+        <div class="fp-arcade-game-pills" role="tablist" aria-label="Select a Family Arcade game">
+            @foreach ($allArcadeSlugs as $pillIdx => $pillSlug)
+                @php
+                    $pillLabel = $resolveArcadeGameLabel($pillSlug);
+                    $pillIcon = \App\services\FamilyArcadeService::GAME_BADGE_MAP[$pillSlug]['icon'] ?? 'bi-controller';
+                @endphp
+                <button type="button"
+                        role="tab"
+                        class="fp-arcade-game-pill"
+                        :class="{ 'is-active': activeIdx === {{ $pillIdx }} }"
+                        :aria-selected="activeIdx === {{ $pillIdx }} ? 'true' : 'false'"
+                        @click="jumpToGame({{ $pillIdx }})">
+                    <i class="bi {{ $pillIcon }}" aria-hidden="true"></i>
+                    <span>{{ $pillLabel }}</span>
+                    @if ($pillIdx === 0)
+                        <span aria-hidden="true">⭐</span>
+                    @endif
+                </button>
+            @endforeach
+        </div>
+    </div>
 
-            <div class="fp-arcade-board-box" aria-hidden="true">
-                @switch($arcadeGame)
+    {{-- Horizontal Sliding Frame Track containing all 11 Family Arcade games --}}
+    <div class="fp-arcade-slider-track"
+         x-ref="arcadeTrack"
+         @scroll.debounce.60ms="syncActiveIdx()"
+         role="region"
+         aria-label="Daily Family Arcade Horizontal Game Slider">
+        @foreach ($allArcadeSlugs as $slideIdx => $gSlug)
+            @php
+                $gProfile = \App\services\FamilyArcadeCardRenderer::gameProfile($gSlug);
+                $gLabel = $resolveArcadeGameLabel($gSlug);
+                $gInitialCaption = $resolveArcadeInitialCaption($gSlug);
+                $isFeaturedSlide = ($slideIdx === 0);
+            @endphp
+            <div class="fp-arcade-slide-item"
+                 data-arcade-slide="{{ $gSlug }}"
+                 x-data="dailyArcadePreview('{{ $gSlug }}')">
+                <div class="fp-arcade-banner-body">
+                    {{-- Left Column: Title, Challenge Copy & Tactile Actions --}}
+                    <div class="fp-arcade-copy-col">
+                        <div class="fp-arcade-header-row">
+                            <div class="fp-arcade-trophy-orb" aria-hidden="true">
+                                <i class="bi {{ \App\services\FamilyArcadeService::GAME_BADGE_MAP[$gSlug]['icon'] ?? 'bi-trophy-fill' }}"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="fp-arcade-eyebrow-pill">
+                                        {{ $isFeaturedSlide ? 'TODAY’S FEATURED GAME' : 'ARCADE GAME ' . ($slideIdx + 1) . ' OF ' . count($allArcadeSlugs) }}
+                                    </span>
+                                    <span class="fp-arcade-date-label">{{ $gProfile['tag'] }}</span>
+                                </div>
+                                <div class="fp-arcade-title">
+                                    {{ $isFeaturedSlide ? 'Today’s Featured Challenge: ' . $gLabel : $gLabel . ' — ' . $gProfile['tag'] }}
+                                </div>
+                                <div class="fp-arcade-subtitle">
+                                    {{ $gProfile['hook'] }}. Race the ATG Bot or beat your family’s best time to claim the crown!
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="fp-arcade-actions-row">
+                            <a href="/arcade?game={{ $gSlug }}"
+                               data-spin="true"
+                               class="btn fp-arcade-cta-btn">
+                                <i class="bi bi-controller" aria-hidden="true"></i>
+                                <span>Play {{ $gLabel }}</span>
+                            </a>
+
+                            <button type="button"
+                                    class="fp-arcade-motion-btn"
+                                    x-on:click="playInteractiveMove()"
+                                    aria-label="Play Live Move — Step through interactive move inside banner"
+                                    title="Play a live move right inside the banner">
+                                <i class="bi bi-hand-index-thumb-fill" aria-hidden="true"></i>
+                                <span>Try Live Move</span>
+                            </button>
+
+                            <button type="button"
+                                    class="fp-arcade-motion-btn"
+                                    x-on:click="togglePlay()"
+                                    :aria-label="playing ? 'Pause Demo — Pause live gameplay preview' : 'Watch Demo — Play live gameplay preview'"
+                                    :title="playing ? 'Pause preview' : 'Play preview'"
+                                    aria-label="Pause Demo — Pause live gameplay preview">
+                                <i class="bi" :class="playing ? 'bi-pause-fill' : 'bi-play-fill'" aria-hidden="true"></i>
+                                <span x-text="playing ? 'Pause Demo' : 'Watch Demo'">Pause Demo</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Right Column: Animated Live-Play Stage for this Game --}}
+                    <a href="/arcade?game={{ $gSlug }}"
+                       data-spin="true"
+                       class="fp-arcade-stage-card"
+                       aria-label="LIVE PLAY {{ $gProfile['tag'] }} — Watch live gameplay preview of {{ $gLabel }} and tap to play">
+                        <div class="fp-arcade-stage-top" aria-hidden="true">
+                            <span class="fp-arcade-live-badge">
+                                <span class="fp-arcade-live-dot" :class="{ 'is-paused': !playing }" aria-hidden="true"></span>
+                                <span>LIVE PLAY</span>
+                            </span>
+                            <span class="fp-arcade-tag-chip" title="{{ $gProfile['tag'] }}">{{ $gProfile['tag'] }}</span>
+                        </div>
+
+                        <div class="fp-arcade-board-box" aria-hidden="true">
+                            @switch($gSlug)
                     @case('wordie')
                         @php
                             $ssrWordie = [
@@ -1187,9 +1398,12 @@
                             @endfor
                         </div>
                 @endswitch
-            </div>
+                        </div>
 
-            <div class="fp-arcade-caption" aria-hidden="true" x-text="statusText">{{ $initialCaption }}</div>
-        </a>
+                        <div class="fp-arcade-caption" aria-hidden="true" x-text="statusText">{{ $gInitialCaption }}</div>
+                    </a>
+                </div>
+            </div>
+        @endforeach
     </div>
 </div>

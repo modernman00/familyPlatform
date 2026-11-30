@@ -5,9 +5,11 @@ declare(strict_types=1);
 /**
  * Sunday Family Sanctuary Digest - Cron Script
  *
- * Runs on Sunday evenings (18:00) to dispatch the personalized family digest
- * (Sunday Trivia, upcoming birthdays/anniversaries in the next 7 days, and lineage quests)
- * to keep family members actively engaged.
+ * Designed to run hourly on Sundays (and Saturday late UTC for Asia/Oceania)
+ * to dispatch the personalized family digest (Sunday Trivia, upcoming
+ * birthdays/anniversaries in the next 7 days, and lineage quests) during each
+ * member's own local Sunday afternoon window (12:00–17:59), deduplicated once
+ * per ISO week per member.
  *
  * Execution:
  * php /path/to/familyPlatform/cron/sunday_digest_cron.php [--dry-run]
@@ -38,6 +40,8 @@ try {
     echo "Completed.\n";
     echo "Families Scanned: " . (int)$result['families_scanned'] . "\n";
     echo "Members Notified: " . (int)$result['members_notified'] . "\n";
+    echo "Skipped (Outside Local Sunday Afternoon): " . (int)$result['skipped_timezone'] . "\n";
+    echo "Skipped (Already Sent This Week): " . (int)$result['skipped_already_sent'] . "\n";
 } catch (\Throwable $th) {
     echo "Error executing Sunday digest cron: " . $th->getMessage() . "\n";
     error_log("[sunday_digest_cron.php] " . $th->getMessage());

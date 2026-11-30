@@ -76,31 +76,6 @@
                     <div class="avatar-zoom-cue" aria-hidden="true" title="Enlarge photo">
                         <i class="bi bi-arrows-angle-expand"></i>
                     </div>
-
-                    <!-- Direct Profile Image Change Camera Button Overlay -->
-                    <button type="button" 
-                            class="avatar-camera-btn shadow-sm" 
-                            id="directAvatarChangeBtn" 
-                            title="Change profile photo" 
-                            aria-label="Change profile photo"
-                            onclick="triggerDirectAvatarFileSelect(event)">
-                        <i class="bi bi-camera-fill"></i>
-                    </button>
-                    <!-- Living Avatar Studio shortcut (mirrors the camera button) -->
-                    <a href="/member/emoji-studio"
-                       class="avatar-emoji-btn shadow-sm"
-                       id="avatarStudioShortcut"
-                       title="Create your living avatar"
-                       aria-label="Create your living avatar"
-                       onclick="event.stopPropagation()">
-                        <i class="bi bi-person-bounding-box" aria-hidden="true"></i>
-                    </a>
-                    <input type="file" 
-                           id="directAvatarUploadInput" 
-                           name="direct_img" 
-                           accept="image/*" 
-                           style="display: none;" 
-                           onchange="handleDirectAvatarUpload(this)">
                 </div>
             </div>
         </div>
@@ -108,11 +83,22 @@
         <div class="card-body pt-5 mt-3 d-flex flex-column align-items-center">
 
             <h2 class="h4 card-title fw-bold mb-1" id="leftColProfileName" style="color: var(--text-color); font-size: 1.25rem; letter-spacing: -0.01em;">
-                <span class="js-profile-name-text">{{ ucwords(strtolower($data['firstName'])) }} {{ ucwords(strtolower($data['lastName'])) }}</span>
+                <a href="/allMembers/seeProfile/{{ urlencode((string)($data['id'] ?? '')) }}"
+                   class="text-decoration-none js-profile-name-text"
+                   style="color: inherit;"
+                   title="Open your Personal Profile">
+                    {{ ucwords(strtolower($data['firstName'])) }} {{ ucwords(strtolower($data['lastName'])) }}
+                </a>
                 @if(empty($isPendingApproval))
                 <i class="bi bi-patch-check-fill profile-verified-tick" role="img" title="{{ __('profile.verified', 'Verified') }}" aria-label="{{ __('profile.verified', 'Verified') }}"></i>
                 @endif
             </h2>
+            <a href="/allMembers/seeProfile/{{ urlencode((string)($data['id'] ?? '')) }}"
+               class="small fw-semibold text-decoration-none mb-2 d-inline-flex align-items-center gap-1"
+               style="color: #a31621; font-size: 0.78rem;">
+                <span>View Personal Profile</span>
+                <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+            </a>
             @if(!empty($isPendingApproval))
             <span class="badge bg-warning text-dark fw-bold px-2.5 py-1 rounded-pill mb-2" style="font-size: 0.72rem; letter-spacing: 0.04em;">
                 <i class="bi bi-hourglass-split me-1"></i> PENDING APPROVAL
@@ -217,25 +203,25 @@
                     <i class="bi bi-grid-fill me-1.5 text-warning"></i> {{ __('profile.family_hub', 'Family Hub') }}
                 </a>
 
-                <a href="/creative-studio" class="btn fw-bold flex-fill text-decoration-none text-center shadow-sm" style="background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #f59e0b 100%); color: #ffffff !important; border: none; border-radius: 12px; padding: 10px 12px; font-size: 0.92rem; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.3); min-height: 44px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; flex-shrink: 0;" title="{{ __('profile.creative_studio', 'Creative Studio') }} - Tree Studio, flyers &amp; posters, festive cards, living archives and Family Arcade">
-                    <i class="bi bi-brush-fill me-1.5"></i> {{ __('profile.creative_studio', 'Creative Studio') }}
+                <a href="/family/roundtable" class="btn fw-semibold flex-fill text-decoration-none text-center shadow-xs" style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); color: #ffffff !important; border: 1.5px solid #d4af37; border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; flex-shrink: 0;">
+                    <i class="bi bi-shield-shaded me-1.5 text-warning"></i> Family RoundTable
                 </a>
 
-                <a href="/organogram/{{ $data['id'] ?? '' }}?mode=canvas" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Family Tree - View and build your interactive family lineage">
-                    <i class="bi bi-diagram-3-fill me-1.5" style="color: #059669;"></i> {{ __('profile.create_family_tree', 'Create Family Tree') }}
+                <a href="/wishlists" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content: center;" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Gift Wishlists — Post Christmas & Birthday gift ideas pinned for your chosen days">
+                    <i class="bi bi-gift-fill me-1.5" style="color: #d97706;"></i> Gift Wishlists
                 </a>
 
-                <a href="/kinship-calculator" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="{{ __('profile.kinship_calculator', 'Kinship Calculator') }} - Calculate exact relationship degrees and shared ancestry">
-                    <i class="bi bi-calculator-fill me-1.5" style="color: #a31621;"></i> {{ __('profile.kinship_calculator', 'Kinship Calculator') }}
+                <a href="/commitments" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Family Goals — Set recurring targets, view on Family Calendar, and log check-ins">
+                    <i class="bi bi-calendar2-heart-fill me-1.5" style="color: #a31621;"></i> Family Goals
                 </a>
+
+                <button type="button" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" data-bs-toggle="modal" data-bs-target="#createEventModal">
+                    <i class="bi bi-calendar-plus me-1.5" style="color: #2563eb;"></i> {{ __('profile.create_event', 'Create Event') }}
+                </button>
 
                 <button type="button" class="btn btn-primary text-white fw-bold shadow-sm flex-fill" style="background-color: var(--primary-color, #a31621); border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" data-bs-toggle="modal" data-bs-target="#editProfileModal" title="Edit Profile - Update your personal bio, photo, and details">
                     <i class="bi bi-pencil-square me-1.5"></i> {{ __('profile.edit_profile', 'Edit Profile') }}
                 </button>
-
-                <a href="/member/emoji-studio" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="3D Avatar & Emoji Studio - Create your 3D persona and use bespoke family emojis">
-                    <i class="bi bi-palette-fill me-1.5" style="color: #f59e0b;"></i> 3D Avatar Studio
-                </a>
 
                 <a href="/accountSetting#family-connections" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Family Connections - Manage friends, requests, and kin links">
                     <i class="bi bi-people-fill me-1.5" style="color: #2563eb;"></i> {{ __('profile.family_connections', 'Family Connections') }}
@@ -245,65 +231,13 @@
                     <i class="bi bi-qr-code me-1.5" style="color: #8b5cf6;"></i> {{ __('profile.family_code_mgt', 'Family Code Mgt') }}
                 </a>
 
-                <button type="button" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" data-bs-toggle="modal" data-bs-target="#inviteFamilyModal" title="{{ __('profile.invite_others', 'Invite Others') }} - Share your family code via WhatsApp or SMS">
-                    <i class="bi bi-person-plus-fill me-1.5" style="color: #b8202c;"></i> {{ __('profile.invite_others', 'Invite Others') }}
-                </button>
-
-                <button type="button" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" data-bs-toggle="modal" data-bs-target="#createEventModal">
-                    <i class="bi bi-calendar-plus me-1.5" style="color: #2563eb;"></i> {{ __('profile.create_event', 'Create Event') }}
-                </button>
-
-                <button type="button" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" data-bs-toggle="modal" data-bs-target="#createAnnouncementModal">
-                    <i class="bi bi-megaphone-fill me-1.5" style="color: #d97706;"></i> {{ __('profile.announcement', 'Announcement') }}
-                </button>
-
-                <a href="/familyJournal" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;">
-                    <i class="bi bi-journal-bookmark-fill me-1.5" style="color: #059669;"></i> Family Journal
-                </a>
-
-                <a href="/commitments" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Family Commitments — Set recurring targets, view on Family Calendar, and log check-ins">
-                    <i class="bi bi-calendar2-heart-fill me-1.5" style="color: #a31621;"></i> Family Commitments
-                </a>
-
-                <a href="/wishlists" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" title="Gift Wishlists — Post Christmas & Birthday gift ideas pinned for your chosen days">
-                    <i class="bi bi-gift-fill me-1.5" style="color: #d97706;"></i> Gift Wishlists
-                </a>
-
-                <a href="/family/roundtable" class="btn fw-semibold flex-fill text-decoration-none text-center shadow-xs" style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); color: #ffffff !important; border: 1.5px solid #d4af37; border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; flex-shrink: 0;">
-                    <i class="bi bi-shield-shaded me-1.5 text-warning"></i> Family RoundTable
-                </a>
-
-                <button type="button" id="directToImages" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" onclick="window.location.href='/profilepage/gallery'">
-                    <i class="bi bi-images me-1.5" style="color: #6366f1;"></i> {{ __('profile.photo_gallery', 'Photo Gallery') }}
-                </button>
-
-                <button type="button" id="quickLinkThenNow" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" onclick="scrollToProfileWidget('thenNowSection')" aria-label="{{ __('profile.then_and_now', 'Then & Now') }}">
-                    <i class="bi bi-hourglass-split me-1.5" style="color: #b8202c;"></i> {{ __('profile.then_and_now', 'Then & Now') }}
-                </button>
-
-                <button type="button" id="quickLinkMemoriesMilestones" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" onclick="scrollToProfileWidget('memoriesWidgetDesktop')" aria-label="{{ __('milestones.title', 'Memories & Milestones') }}">
-                    <i class="bi bi-stars me-1.5" style="color: #d97706;"></i> {{ __('milestones.title', 'Memories & Milestones') }}
-                </button>
-
-                <button type="button" id="quickLinkUpcomingEvents" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" onclick="scrollToProfileWidget('upcomingEventsSection', 'allUpcomingEventsModal')" aria-label="{{ __('profile.upcoming_events', 'Upcoming Events') }}">
-                    <i class="bi bi-calendar-event-fill me-1.5" style="color: #2563eb;"></i> {{ __('profile.upcoming_events', 'Upcoming Events') }}
-                </button>
-
-                <button type="button" id="quickLinkFamilyHeritage" class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;" onclick="scrollToProfileWidget('familyHeritageSection')" aria-label="{{ __('profile.family_heritage', 'Family Rituals & Quests') }}">
-                    <i class="bi bi-stars me-1.5" style="color: #059669;"></i> {{ __('profile.family_heritage', 'Family Rituals & Quests') }}
-                </button>
-
-                <a href="/how-to-use" class="btn btn-surface-action fw-semibold flex-fill text-decoration-none text-center d-inline-flex align-items-center justify-content-center" style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0;">
-                    <i class="bi bi-book-half me-1.5" style="color: #0284c7;"></i> {{ __('profile.how_to_use', 'How to Use Guide') }}
-                </a>
-
                 <button type="button"
-                        id="profileTourQuickBtn"
-                        data-profile-tour-trigger="true"
+                        id="moreToolsLauncherBtn"
                         class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center"
-                        style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
-                        title="Take an interactive guided tour of your Profile Page">
-                    <i class="bi bi-compass-fill me-1.5" style="color: #a31621;"></i> {{ __('profile.take_profile_tour', 'Profile Tour') }}
+                        style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0; border-style: dashed;"
+                        onclick="if (typeof window.openOmniSearchTools === 'function') { window.openOmniSearchTools(); } else if (typeof window.openOmniSearch === 'function') { window.openOmniSearch(); }"
+                        title="Open More Tools & Shortcuts (Family Tree, Creative Studio, 3D Avatar Studio, Photo Gallery, Journal, Kinship Calculator & more)">
+                    <i class="bi bi-grid-3x3-gap-fill me-1.5" style="color: #059669;"></i> More Tools &amp; Shortcuts (⌘K)
                 </button>
             </div>
             @else
@@ -435,424 +369,7 @@
                 100% { box-shadow: 0 0 0 0 rgba(163, 22, 33, 0); }
             }
             </style>
-            <script nonce="{{ csp_nonce($nonce ?? null) }}">
-            window.scrollToProfileWidget = function(targetId, modalFallbackId) {
-                var target = document.getElementById(targetId);
-                if (target && target.classList.contains('d-none')) {
-                    target.classList.remove('d-none');
-                }
-                if (target && target.offsetParent !== null) {
-                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    target.classList.add('highlight-section-pulse');
-                    setTimeout(function() {
-                        target.classList.remove('highlight-section-pulse');
-                    }, 2500);
-                    return false;
-                }
-                if (modalFallbackId) {
-                    var modalEl = document.getElementById(modalFallbackId);
-                    if (modalEl && window.bootstrap && window.bootstrap.Modal) {
-                        var bsModal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
-                        bsModal.show();
-                        return false;
-                    }
-                }
-                if (target) {
-                    target.classList.remove('d-none');
-                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    target.classList.add('highlight-section-pulse');
-                    setTimeout(function() {
-                        target.classList.remove('highlight-section-pulse');
-                    }, 2500);
-                }
-                return false;
-            };
-
-            // ── Cover photo (shared-lib FileUploader pipeline via /member/profilePage/coverImg) ──
-            (function() {
-                function coverCsrf() {
-                    return document.querySelector('meta[name="csrf-token"]')?.content
-                        || document.querySelector('input[name="token"]')?.value
-                        || @json($_SESSION['token'] ?? '');
-                }
-                function coverNotify(icon, title, text) {
-                    if (typeof Swal === 'undefined') { if (icon === 'error') alert(text || title); return; }
-                    if (icon === 'success') {
-                        Swal.fire({ toast: true, position: 'top-end', icon: icon, title: title, showConfirmButton: false, timer: 1500 });
-                    } else {
-                        Swal.fire({ icon: icon, title: title, text: text, confirmButtonColor: '#a31621' });
-                    }
-                }
-                function applyCover(url, pos) {
-                    var band = document.getElementById('profileCoverPhoto');
-                    if (!band) return;
-                    band.classList.toggle('has-cover', !!url);
-                    band.style.backgroundImage = url ? 'url("' + url + '")' : '';
-                    band.style.backgroundPosition = url ? (pos ? pos.x + '% ' + pos.y + '%' : '50% 50%') : '';
-                    document.getElementById('coverPhotoAddHint')?.classList.toggle('d-none', !!url);
-                    band.setAttribute('aria-label', url ? 'Edit cover photo' : 'Add cover photo');
-                }
-                // ── Reposition: drag (pointer) or arrow keys moves background-position; Save persists it ──
-                var adjust = null;
-                function readPos(band) {
-                    var parts = (band.style.backgroundPosition || '50% 50%').split(' ');
-                    return { x: parseFloat(parts[0]) || 50, y: parseFloat(parts[1] ?? parts[0]) || 50 };
-                }
-                function setPos(band, x, y) {
-                    x = Math.max(0, Math.min(100, x));
-                    y = Math.max(0, Math.min(100, y));
-                    band.style.backgroundPosition = x.toFixed(1) + '% ' + y.toFixed(1) + '%';
-                }
-                function measureOverflow(band, img) {
-                    // background-size: cover → scaled image overflows the band on one axis
-                    var w = band.clientWidth, h = band.clientHeight;
-                    var scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-                    return { x: img.naturalWidth * scale - w, y: img.naturalHeight * scale - h };
-                }
-                function onPointerDown(e) {
-                    if (!adjust || e.target.closest('button')) return;
-                    e.preventDefault();
-                    adjust.drag = { startX: e.clientX, startY: e.clientY, from: readPos(adjust.band) };
-                    adjust.band.setPointerCapture(e.pointerId);
-                    adjust.band.classList.add('is-dragging');
-                }
-                function onPointerMove(e) {
-                    if (!adjust || !adjust.drag) return;
-                    var o = adjust.overflow, d = adjust.drag;
-                    // Dragging the photo down reveals more of its top → percentage goes down
-                    var x = o.x > 0 ? d.from.x - ((e.clientX - d.startX) / o.x) * 100 : 50;
-                    var y = o.y > 0 ? d.from.y - ((e.clientY - d.startY) / o.y) * 100 : 50;
-                    setPos(adjust.band, x, y);
-                }
-                function onPointerUp(e) {
-                    if (!adjust || !adjust.drag) return;
-                    adjust.drag = null;
-                    adjust.band.classList.remove('is-dragging');
-                    try { adjust.band.releasePointerCapture(e.pointerId); } catch (_) {}
-                }
-                function onKey(e) {
-                    if (!adjust) return;
-                    var step = e.shiftKey ? 10 : 2, p = readPos(adjust.band);
-                    var map = { ArrowUp: [0, step], ArrowDown: [0, -step], ArrowLeft: [step, 0], ArrowRight: [-step, 0] };
-                    if (e.key === 'Escape') { e.preventDefault(); window.endCoverAdjust(false); return; }
-                    if (e.key === 'Enter') { e.preventDefault(); window.endCoverAdjust(true); return; }
-                    if (!map[e.key]) return;
-                    e.preventDefault();
-                    setPos(adjust.band, p.x + map[e.key][0], p.y + map[e.key][1]);
-                }
-
-                // ── Tap-to-edit menu (keeps the photo itself free of overlays) ──
-                function closeCoverMenu() {
-                    document.getElementById('coverPhotoMenu')?.classList.add('d-none');
-                    document.removeEventListener('pointerdown', onOutsideMenu, true);
-                    document.removeEventListener('keydown', onMenuKey, true);
-                }
-                function onOutsideMenu(e) {
-                    if (!e.target.closest('#coverPhotoMenu')) closeCoverMenu();
-                }
-                function onMenuKey(e) {
-                    if (e.key === 'Escape') { closeCoverMenu(); document.getElementById('profileCoverPhoto')?.focus(); }
-                }
-                window.openCoverMenu = function(e) {
-                    var band = document.getElementById('profileCoverPhoto');
-                    if (!band || adjust) return;
-                    if (e && e.target && e.target.closest && e.target.closest('#coverPhotoMenu, #coverAdjustBar')) return;
-                    if (e) e.preventDefault();
-                    if (!band.classList.contains('has-cover')) {
-                        document.getElementById('coverPhotoInput')?.click();
-                        return;
-                    }
-                    var menu = document.getElementById('coverPhotoMenu');
-                    if (!menu) return;
-                    if (!menu.classList.contains('d-none')) { closeCoverMenu(); return; }
-                    menu.classList.remove('d-none');
-                    menu.querySelector('button')?.focus({ preventScroll: true });
-                    // Defer so the opening tap doesn't immediately close it
-                    setTimeout(function() {
-                        document.addEventListener('pointerdown', onOutsideMenu, true);
-                        document.addEventListener('keydown', onMenuKey, true);
-                    }, 0);
-                };
-                window.coverMenuAction = function(action, e) {
-                    if (e) { e.preventDefault(); e.stopPropagation(); }
-                    closeCoverMenu();
-                    if (action === 'change') document.getElementById('coverPhotoInput')?.click();
-                    if (action === 'adjust') window.startCoverAdjust();
-                    if (action === 'remove') window.removeProfileCover();
-                };
-
-                window.startCoverAdjust = function() {
-                    var band = document.getElementById('profileCoverPhoto');
-                    if (!band || !band.classList.contains('has-cover') || adjust) return;
-                    var src = (band.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/) || [])[1];
-                    if (!src) return;
-                    var img = new Image();
-                    img.onload = function() {
-                        adjust = { band: band, original: band.style.backgroundPosition, overflow: measureOverflow(band, img), drag: null };
-                        band.classList.add('is-adjusting');
-                        band.setAttribute('tabindex', '0');
-                        band.setAttribute('aria-label', 'Cover photo position. Use arrow keys to move, Enter to save, Escape to cancel.');
-                        document.getElementById('coverAdjustBar')?.classList.remove('d-none');
-                        band.addEventListener('pointerdown', onPointerDown);
-                        band.addEventListener('pointermove', onPointerMove);
-                        band.addEventListener('pointerup', onPointerUp);
-                        band.addEventListener('pointercancel', onPointerUp);
-                        band.addEventListener('keydown', onKey);
-                        band.focus({ preventScroll: true });
-                    };
-                    img.src = src;
-                };
-
-                window.endCoverAdjust = async function(save) {
-                    if (!adjust) return;
-                    var band = adjust.band, original = adjust.original;
-                    band.removeEventListener('pointerdown', onPointerDown);
-                    band.removeEventListener('pointermove', onPointerMove);
-                    band.removeEventListener('pointerup', onPointerUp);
-                    band.removeEventListener('pointercancel', onPointerUp);
-                    band.removeEventListener('keydown', onKey);
-                    band.classList.remove('is-adjusting', 'is-dragging');
-                    band.removeAttribute('tabindex');
-                    band.removeAttribute('aria-label');
-                    document.getElementById('coverAdjustBar')?.classList.add('d-none');
-                    adjust = null;
-
-                    if (!save) { band.style.backgroundPosition = original; return; }
-                    var p = readPos(band);
-                    try {
-                        var body = new FormData();
-                        body.append('x', String(Math.round(p.x)));
-                        body.append('y', String(Math.round(p.y)));
-                        await postCover('/member/profilePage/coverImg/position', body);
-                        coverNotify('success', 'Cover position saved');
-                    } catch (err) {
-                        band.style.backgroundPosition = original;
-                        coverNotify('error', 'Could not save position', err.message);
-                    }
-                };
-
-                async function postCover(endpoint, body) {
-                    var token = coverCsrf();
-                    if (token) body.append('token', token);
-                    var res = await fetch(endpoint, {
-                        method: 'POST',
-                        body: body,
-                        headers: Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, token ? { 'X-CSRF-TOKEN': token } : {})
-                    });
-                    var json = await res.json().catch(function() { return {}; });
-                    if (!res.ok) throw new Error(json.message || json.error || 'Something went wrong. Please try again.');
-                    return json.message || {};
-                }
-
-                window.handleProfileCoverUpload = async function(input) {
-                    var file = input && input.files && input.files[0];
-                    if (!file) return;
-                    var band = document.getElementById('profileCoverPhoto');
-                    var previousBg = band ? band.style.backgroundImage : '';
-                    var hadCover = band ? band.classList.contains('has-cover') : false;
-
-                    if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) && !/\.(jpe?g|png|webp|heic)$/i.test(file.name)) {
-                        coverNotify('warning', 'Unsupported file', 'Please choose a JPG, PNG, WebP or HEIC photo.');
-                        input.value = '';
-                        return;
-                    }
-                    if (file.size > 10 * 1024 * 1024) {
-                        coverNotify('warning', 'File too large', 'Cover photos must be 10 MB or smaller.');
-                        input.value = '';
-                        return;
-                    }
-
-                    // Optimistic local preview while the upload runs
-                    var previewUrl = URL.createObjectURL(file);
-                    applyCover(previewUrl);
-                    if (band) band.classList.add('is-uploading');
-
-                    try {
-                        var body = new FormData();
-                        body.append('coverImageFile', file);
-                        var data = await postCover('/member/profilePage/coverImg', body);
-                        applyCover(data.coverUrl || previewUrl);
-                        coverNotify('success', 'Cover photo updated', '');
-                        // Let the member frame the new photo straight away
-                        if (data.coverUrl) window.startCoverAdjust();
-                    } catch (err) {
-                        if (band) {
-                            band.style.backgroundImage = previousBg;
-                            band.classList.toggle('has-cover', hadCover);
-                        }
-                        document.getElementById('coverPhotoAddHint')?.classList.toggle('d-none', hadCover);
-                        coverNotify('error', 'Upload failed', err.message);
-                    } finally {
-                        if (band) band.classList.remove('is-uploading');
-                        URL.revokeObjectURL(previewUrl);
-                        input.value = '';
-                    }
-                };
-
-                window.removeProfileCover = async function() {
-                    try {
-                        await postCover('/member/profilePage/coverImg/remove', new FormData());
-                        applyCover(null);
-                        coverNotify('success', 'Cover photo removed');
-                    } catch (err) {
-                        coverNotify('error', 'Could not remove cover', err.message);
-                    }
-                };
-            })();
-
-            window.triggerDirectAvatarFileSelect = function(e) {
-                if (e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                }
-                var input = document.getElementById('directAvatarUploadInput');
-                if (input) {
-                    input.click();
-                }
-            };
-
-            window.handleDirectAvatarUpload = async function(input) {
-                if (!input || !input.files || input.files.length === 0) return;
-                var file = input.files[0];
-                if (!file) return;
-
-                if (!file.type.startsWith('image/')) {
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Invalid File',
-                            text: 'Please select a valid image file (JPG, PNG, GIF, WebP).',
-                            confirmButtonColor: '#a31621'
-                        });
-                    } else {
-                        alert('Please select a valid image file.');
-                    }
-                    input.value = '';
-                    return;
-                }
-
-                if (file.size > 10 * 1024 * 1024) {
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'File Too Large',
-                            text: 'Profile image size must not exceed 10 MB.',
-                            confirmButtonColor: '#a31621'
-                        });
-                    } else {
-                        alert('Profile image size must not exceed 10 MB.');
-                    }
-                    input.value = '';
-                    return;
-                }
-
-                // Instant client preview across all avatars
-                var reader = new FileReader();
-                reader.onload = function(e) {
-                    var previewUrl = e.target.result;
-                    document.querySelectorAll('.avatar.profileImg, #profilePreview, #pfViewerThumb, #pfViewerMainImg').forEach(function(img) {
-                        img.src = previewUrl;
-                    });
-                };
-                reader.readAsDataURL(file);
-
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        title: 'Updating Profile Picture...',
-                        text: 'Uploading and saving your new photo.',
-                        allowOutsideClick: false,
-                        allowEscapeKey: false,
-                        didOpen: function() {
-                            Swal.showLoading();
-                        }
-                    });
-                }
-
-                var formData = new FormData();
-                formData.append('img', file);
-                formData.append('id', @json((string)($data['id'] ?? '')));
-
-                var csrfToken = document.querySelector('meta[name="csrf-token"]')?.content 
-                    || document.querySelector('input[name="token"]')?.value 
-                    || @json($_SESSION['token'] ?? '');
-                if (csrfToken) {
-                    formData.append('token', csrfToken);
-                }
-
-                try {
-                    var response = await fetch('/member/profilePage/editProfile', {
-                        method: 'POST',
-                        body: formData,
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest',
-                            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {})
-                        }
-                    });
-
-                    var result = await response.json().catch(function() { return {}; });
-
-                    if (response.ok) {
-                        var previewEl = document.getElementById('profilePreview');
-                        var nextAvatar = result.avatar || result.img || (previewEl ? previewEl.getAttribute('src') : '');
-                        if (nextAvatar) {
-                            window.dispatchEvent(new CustomEvent('fp:profile-updated', {
-                                detail: { avatar: nextAvatar }
-                            }));
-                        }
-                        if (typeof Swal !== 'undefined') {
-                            Swal.fire({
-                                toast: true,
-                                position: 'top-end',
-                                icon: 'success',
-                                title: 'Profile picture updated successfully!',
-                                showConfirmButton: false,
-                                timer: 1500,
-                                timerProgressBar: true
-                            });
-                        }
-                    } else {
-                        var errMsg = result.message || result.error || 'Failed to update profile picture. Please try again.';
-                        if (typeof Swal !== 'undefined') {
-                            Swal.fire({
-                                icon: 'error',
-                                title: 'Upload Failed',
-                                text: errMsg,
-                                confirmButtonColor: '#a31621',
-                                showCancelButton: true,
-                                confirmButtonText: 'Open Edit Profile',
-                                cancelButtonText: 'Dismiss'
-                            }).then(function(res) {
-                                if (res.isConfirmed) {
-                                    var modalEl = document.getElementById('editProfileModal');
-                                    if (modalEl && window.bootstrap && window.bootstrap.Modal) {
-                                        window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
-                                    }
-                                }
-                            });
-                        } else {
-                            alert(errMsg);
-                        }
-                    }
-                } catch (err) {
-                    console.error('Direct Avatar Upload Error:', err);
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Network Error',
-                            text: 'Could not connect to the server. Please try again.',
-                            confirmButtonColor: '#a31621'
-                        });
-                    } else {
-                        alert('Network error while updating profile picture.');
-                    }
-                } finally {
-                    input.value = '';
-                }
-            };
-            </script>
 
         </div>
     </div>
-    <div id="kin-requests-root"></div>
-    <script type="application/json" id="kin-requests-bootstrap">{!! json_encode(['id' => (string)($data['id'] ?? ''), 'firstName' => (string)($data['firstName'] ?? ''), 'lastName' => (string)($data['lastName'] ?? ''), 'img' => (string)($data['img'] ?? $data['profilePics'] ?? ''), 'famCode' => (string)($data['famCode'] ?? '')]) !!}</script>
 </div>
