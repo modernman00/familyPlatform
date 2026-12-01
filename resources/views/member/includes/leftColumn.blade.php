@@ -232,6 +232,15 @@
                 </a>
 
                 <button type="button"
+                        id="profileTourQuickBtn"
+                        data-profile-tour-trigger="true"
+                        class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center"
+                        style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;"
+                        title="Take an interactive guided tour of your Profile Page">
+                    <i class="bi bi-compass-fill me-1.5" style="color: #a31621;"></i> {{ __('profile.take_tour', 'Page Tour') }}
+                </button>
+
+                <button type="button"
                         id="moreToolsLauncherBtn"
                         class="btn btn-surface-action fw-semibold flex-fill d-inline-flex align-items-center justify-content-center"
                         style="border-radius: 12px; padding: 9px 12px; font-size: 0.9rem; min-height: 44px; white-space: nowrap; flex-shrink: 0; border-style: dashed;"
