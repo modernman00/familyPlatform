@@ -132,7 +132,9 @@
         <!-- Submit Button -->
         <button type="button" 
                 id="button" 
-                class="btn btn-primary w-100 py-3 fw-bold mb-4 rounded-3 d-flex justify-content-center align-items-center">
+                data-spin="true"
+                class="btn btn-primary w-100 py-3 fw-bold mb-4 rounded-3 d-flex justify-content-center align-items-center position-relative"
+                style="z-index: 2;">
             <span>Update Password</span> 
             <i class="fas fa-arrow-right ms-2"></i>
         </button>

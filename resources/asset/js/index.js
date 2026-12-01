@@ -152,7 +152,7 @@ if (window.location.pathname === '/register') {
     .then((module) => module.default)
     .catch((err) => showError(err));
 } else if (
-  window.location.pathname === '/login' 
+  window.location.pathname.replace(/\/+$/, '') === '/login'
 ) {
   if (qSel('.loginNav')) qSel('.loginNav').style.display = 'none'; // navbar mgt
 
@@ -163,7 +163,7 @@ if (window.location.pathname === '/register') {
     .then((module) => module.default)
     .catch((err) => showError(err));
 } else if (
-  window.location.pathname === '/lasu'
+  window.location.pathname.replace(/\/+$/, '') === '/lasu'
 ) {
   if (qSel('.loginNav')) qSel('.loginNav').style.display = 'none'; // navbar mgt
 
@@ -185,7 +185,7 @@ if (window.location.pathname === '/register') {
   )
     .then((module) => module.default)
     .catch((err) => showError(err));
-} else if (window.location.pathname === '/login/forgot') {
+} else if (window.location.pathname.replace(/\/+$/, '') === '/login/forgot') {
   if (qSel('.signup_login')) qSel('.signup_login').style.display = 'none'; // navbar mgt
 
   routePromise = import(
@@ -194,7 +194,7 @@ if (window.location.pathname === '/register') {
   )
     .then((module) => module.default)
     .catch((err) => showError(err));
-} else if (['/login/code', '/verify-email'].includes(window.location.pathname)) {
+} else if (['/login/code', '/verify-email'].includes(window.location.pathname.replace(/\/+$/, ''))) {
   if (qSel('.signup_login')) qSel('.signup_login').style.display = 'none'; // navbar mgt
 
   routePromise = import(
@@ -230,7 +230,7 @@ if (window.location.pathname === '/register') {
     .then((module) => module.default)
     .catch((err) => showError(err));
   window.ensureComposerBundle = () => routePromise;
-} else if (window.location.pathname === '/login/changePW' || window.location.pathname === '/changePW') {
+} else if (['/login/changePW', '/changePW'].includes(window.location.pathname.replace(/\/+$/, ''))) {
   if (qSel('.login')) qSel('.login').style.display = 'none'; // navbar mgt
   if (qSel('.signUp')) qSel('.signUp').style.display = 'none'; // navbar mgt
   // qSel('#loader').style.display ="none" // loader

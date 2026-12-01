@@ -1,17 +1,14 @@
 "use strict";
-import { createAdminLoginHandler, id } from '@modernman00/shared-js-lib';
+import { createResilientLoginHandler } from './resilientLoginHelper';
 
-id("setLoader").style.display = "none";
-
-
-createAdminLoginHandler({
+createResilientLoginHandler({
     formId: 'lasu',
     buttonId: 'button',
     emailId: 'email',
     passwordId: 'password',
     showToggleId: 'showPassword',
     route: 'lasu',
-    redirect: redirect,
+    redirect: typeof redirect !== 'undefined' ? redirect : '/admin/dashboard',
     theme: 'bulma',
     recaptchaAction: 'ADMIN_LOGIN'
 });
