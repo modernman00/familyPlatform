@@ -550,6 +550,7 @@ final class Register extends Db
                         if ($inviter && !empty($inviter['id'])) {
                             $inviterId = (string)$inviter['id'];
                             $notifiedApproverIds[$inviterId] = true;
+                            $approvalService->setApproverId((int)$approvalData['request_id'], $inviterId);
                             $notificationService->sendFamilyApprovalNotification(
                                 $inviterId,
                                 $newUserInfo,

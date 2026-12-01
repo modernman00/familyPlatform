@@ -318,13 +318,18 @@ class FamilyCodeApprovalService
         $cleanContact = trim($emailOrMobile);
         $cleanPhoneDigits = preg_replace('/[^0-9]/', '', $cleanContact);
 
-        // Match by email/mobile in the family
+        // Match by email/mobile in the family (primary famCode or approved user_families)
         $stmt = $this->pdo->prepare(
             'SELECT a.id, p.firstName, p.lastName, c.email, c.mobile
              FROM personal p
              JOIN account a ON a.id = p.id
              LEFT JOIN contact c ON c.id = p.id
-             WHERE (LOWER(TRIM(REPLACE(p.famCode, "#", ""))) = LOWER(?) OR LOWER(TRIM(p.famCode)) = LOWER(?))
+             LEFT JOIN user_families uf ON uf.user_id = p.id AND uf.status = "approved"
+             WHERE (
+                 LOWER(TRIM(REPLACE(p.famCode, "#", ""))) = LOWER(?)
+                 OR LOWER(TRIM(p.famCode)) = LOWER(?)
+                 OR LOWER(TRIM(REPLACE(COALESCE(uf.family_code, ""), "#", ""))) = LOWER(?)
+             )
              AND (
                  (c.email IS NOT NULL AND LOWER(TRIM(c.email)) = LOWER(?))
                  OR (a.email IS NOT NULL AND LOWER(TRIM(a.email)) = LOWER(?))
@@ -336,7 +341,7 @@ class FamilyCodeApprovalService
         );
 
         $phonePattern = '%' . ($cleanPhoneDigits !== '' ? $cleanPhoneDigits : $cleanContact) . '%';
-        $stmt->execute([$cleanCode, $familyCode, $cleanContact, $cleanContact, $cleanContact, $phonePattern]);
+        $stmt->execute([$cleanCode, $familyCode, $cleanCode, $cleanContact, $cleanContact, $cleanContact, $phonePattern]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($result) {
@@ -483,7 +488,8 @@ class FamilyCodeApprovalService
      */
     public function getPendingApprovalsWithDetails(string $userId, ?string $familyCode = null): array
     {
-        if ($familyCode) {
+        $cleanSessionFam = $familyCode !== null ? strtoupper(trim(str_replace('#', '', $familyCode))) : '';
+        if ($cleanSessionFam !== '') {
             $stmt = $this->pdo->prepare(
                 'SELECT far.*, p.firstName AS reqFirstName, p.lastName AS reqLastName, pp.img AS reqImg
                  FROM family_approval_requests far
@@ -494,13 +500,27 @@ class FamilyCodeApprovalService
                    AND (
                        far.approver_id = ?
                        OR (
-                           (far.approver_id IS NULL OR far.created_at <= DATE_SUB(NOW(), INTERVAL 20 MINUTE) OR far.broadcasted_at IS NOT NULL)
-                           AND UPPER(TRIM(REPLACE(far.family_code, "#", ""))) = UPPER(TRIM(REPLACE(?, "#", "")))
+                           (far.approver_id IS NULL OR far.approver_id = "" OR far.created_at <= DATE_SUB(NOW(), INTERVAL 20 MINUTE) OR far.broadcasted_at IS NOT NULL)
+                           AND (
+                               UPPER(TRIM(REPLACE(far.family_code, "#", ""))) = ?
+                               OR EXISTS (
+                                   SELECT 1 FROM user_families uf
+                                   WHERE uf.user_id = ? AND uf.status = "approved"
+                                     AND CONVERT(UPPER(TRIM(REPLACE(uf.family_code, "#", ""))) USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(UPPER(TRIM(REPLACE(far.family_code, "#", ""))) USING utf8mb4) COLLATE utf8mb4_unicode_ci
+                               )
+                               OR EXISTS (
+                                   SELECT 1 FROM personal pm
+                                   WHERE pm.id = ?
+                                     AND pm.famCode IS NOT NULL
+                                     AND pm.famCode != ""
+                                     AND CONVERT(UPPER(TRIM(REPLACE(pm.famCode, "#", ""))) USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(UPPER(TRIM(REPLACE(far.family_code, "#", ""))) USING utf8mb4) COLLATE utf8mb4_unicode_ci
+                               )
+                           )
                        )
                    )
                  ORDER BY far.created_at DESC'
             );
-            $stmt->execute([$userId, $userId, $familyCode]);
+            $stmt->execute([$userId, $userId, $cleanSessionFam, $userId, $userId]);
         } else {
             $stmt = $this->pdo->prepare(
                 'SELECT far.*, p.firstName AS reqFirstName, p.lastName AS reqLastName, pp.img AS reqImg
@@ -512,17 +532,28 @@ class FamilyCodeApprovalService
                    AND (
                        far.approver_id = ?
                        OR (
-                           (far.created_at <= DATE_SUB(NOW(), INTERVAL 20 MINUTE) OR far.broadcasted_at IS NOT NULL)
-                           AND EXISTS (
-                               SELECT 1 FROM user_families uf 
-                               WHERE uf.user_id = ? AND uf.status = "approved" 
-                                 AND UPPER(TRIM(REPLACE(uf.family_code, "#", ""))) = UPPER(TRIM(REPLACE(far.family_code, "#", "")))
+                           (far.approver_id IS NULL OR far.approver_id = "" OR far.created_at <= DATE_SUB(NOW(), INTERVAL 20 MINUTE) OR far.broadcasted_at IS NOT NULL)
+                           AND (
+                               EXISTS (
+                                   SELECT 1 FROM user_families uf
+                                   WHERE uf.user_id = ? AND uf.status = "approved"
+                                     AND UPPER(TRIM(REPLACE(uf.family_code, "#", ""))) = UPPER(TRIM(REPLACE(far.family_code, "#", "")))
+                               )
+                               OR EXISTS (
+                                   SELECT 1 FROM personal pm
+                                   WHERE pm.id = ?
+                                     AND COALESCE(pm.familyStatus, "approved") != "pending"
+                                     AND (
+                                         UPPER(TRIM(REPLACE(COALESCE(pm.famCode, ""), "#", ""))) = UPPER(TRIM(REPLACE(far.family_code, "#", "")))
+                                         OR UPPER(TRIM(REPLACE(COALESCE(pm.maternal_family_code, ""), "#", ""))) = UPPER(TRIM(REPLACE(far.family_code, "#", "")))
+                                     )
+                               )
                            )
                        )
                    )
                  ORDER BY far.created_at DESC'
             );
-            $stmt->execute([$userId, $userId, $userId]);
+            $stmt->execute([$userId, $userId, $userId, $userId]);
         }
 
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -746,6 +777,19 @@ class FamilyCodeApprovalService
             );
             $stmtChkFam->execute([$approverId, $cleanCode]);
             $isApprovedFamilyMember = (bool)$stmtChkFam->fetchColumn();
+
+            if (!$isApprovedFamilyMember) {
+                $stmtChkPersonal = $this->pdo->prepare(
+                    'SELECT 1 FROM personal
+                     WHERE id = ?
+                       AND famCode IS NOT NULL
+                       AND famCode != ""
+                       AND UPPER(TRIM(REPLACE(famCode, "#", ""))) = ?
+                     LIMIT 1'
+                );
+                $stmtChkPersonal->execute([$approverId, $cleanCode]);
+                $isApprovedFamilyMember = (bool)$stmtChkPersonal->fetchColumn();
+            }
 
             if (!$isApprovedFamilyMember) {
                 error_log("[FamilyCodeApprovalService] approveRequest denied: user {$approverId} is not an approved member of {$cleanCode}");

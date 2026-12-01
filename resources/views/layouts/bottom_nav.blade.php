@@ -1,6 +1,12 @@
 <style>
 /* Scroll-stability & Frosted Acrylic Standard (v2.1 Instagram/iOS Glassmorphism) */
 .pwa-bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 9990;
+    pointer-events: auto;
     background: var(--nav-frosted-bg, rgba(255, 255, 255, 0.88)) !important;
     -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
     backdrop-filter: blur(20px) saturate(180%) !important;
@@ -86,7 +92,6 @@ body.dark-theme .pwa-tab-item,
 .pwa-tab-center-action {
     touch-action: manipulation !important;
     -webkit-tap-highlight-color: transparent !important;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .pwa-tab-center-action:active .pwa-center-btn-bubble {
     transform: scale(0.92);
@@ -246,26 +251,64 @@ body.dark-mode #pwaWhisperTab .pwa-tab-label,
             }
         });
 
+        // Shared handlers for instant touch activation + click fallback
+        function handleNotifTabActivate(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            var dropdown = document.getElementById('notificationDropdown');
+            var desktopBtn = document.getElementById('notificationBtn');
+            if (dropdown && window.innerWidth < 992) {
+                if (dropdown.parentNode !== document.body) {
+                    document.body.appendChild(dropdown);
+                    dropdown.classList.add('mobile-pwa-dropdown');
+                }
+                dropdown.classList.toggle('show');
+            } else if (desktopBtn) {
+                desktopBtn.click();
+            } else {
+                window.location.href = '/notifications';
+            }
+        }
+
+        function handleQuickCameraActivate(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            if (typeof window.ensureComposerBundle === 'function') {
+                window.ensureComposerBundle();
+            }
+            var postModalEl = document.getElementById('postModal');
+            var fileInput = document.getElementById('imageUpload');
+            if (postModalEl && window.bootstrap && window.bootstrap.Modal) {
+                var modal = window.bootstrap.Modal.getOrCreateInstance(postModalEl);
+                modal.show();
+                if (fileInput) {
+                    try {
+                        fileInput.click();
+                    } catch (err) {
+                        console.warn('[Camera] Direct click fallback:', err);
+                    }
+                }
+            } else {
+                window.location.href = '/profilePage?open_camera=1';
+            }
+        }
+
         // Reliable 1-Tap Alerts Tab Fallback (works even before pwaManager.js finishes booting)
         var notifTabEl = document.getElementById('pwaNotifTab');
         if (notifTabEl && !notifTabEl.hasAttribute('data-notif-tab-bound')) {
             notifTabEl.setAttribute('data-notif-tab-bound', 'true');
             notifTabEl.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                var dropdown = document.getElementById('notificationDropdown');
-                var desktopBtn = document.getElementById('notificationBtn');
-                if (dropdown && window.innerWidth < 992) {
-                    if (dropdown.parentNode !== document.body) {
-                        document.body.appendChild(dropdown);
-                        dropdown.classList.add('mobile-pwa-dropdown');
-                    }
-                    dropdown.classList.toggle('show');
-                } else if (desktopBtn) {
-                    desktopBtn.click();
-                } else {
-                    window.location.href = '/notifications';
+                var lastTouch = parseInt(notifTabEl.dataset.fastTapHandled || '0', 10);
+                if (Date.now() - lastTouch < 450) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
                 }
+                handleNotifTabActivate(e);
             });
         }
 
@@ -273,27 +316,59 @@ body.dark-mode #pwaWhisperTab .pwa-tab-label,
         var cameraBtn = document.getElementById('pwaQuickCameraBtn');
         if (cameraBtn) {
             cameraBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                if (typeof window.ensureComposerBundle === 'function') {
-                    window.ensureComposerBundle();
+                var lastTouch = parseInt(cameraBtn.dataset.fastTapHandled || '0', 10);
+                if (Date.now() - lastTouch < 450) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
                 }
-                var postModalEl = document.getElementById('postModal');
-                var fileInput = document.getElementById('imageUpload');
-                if (postModalEl && window.bootstrap && window.bootstrap.Modal) {
-                    var modal = window.bootstrap.Modal.getOrCreateInstance(postModalEl);
-                    modal.show();
-                    if (fileInput) {
-                        try {
-                            fileInput.click();
-                        } catch (err) {
-                            console.warn('[Camera] Direct click fallback:', err);
-                        }
-                    }
-                } else {
-                    window.location.href = '/profilePage?open_camera=1';
-                }
+                handleQuickCameraActivate(e);
             });
         }
+
+        // Fast-tap touch reliability on all footer tabs (prevents lost clicks from micro-drifts or momentum scroll)
+        tabs.forEach(function(tab) {
+            var downX = 0, downY = 0, downTime = 0, activePointerId = null;
+            tab.addEventListener('pointerdown', function(e) {
+                if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                activePointerId = e.pointerId;
+                downX = e.clientX;
+                downY = e.clientY;
+                downTime = Date.now();
+            }, { passive: true });
+
+            tab.addEventListener('pointerup', function(e) {
+                if ((e.pointerType !== 'touch' && e.pointerType !== 'pen') || e.pointerId !== activePointerId) return;
+                activePointerId = null;
+                var dx = Math.abs(e.clientX - downX);
+                var dy = Math.abs(e.clientY - downY);
+                var elapsed = Date.now() - downTime;
+                if (dx > 16 || dy > 16 || elapsed > 650) return;
+
+                tab.dataset.fastTapHandled = String(Date.now());
+                var tabHref = tab.getAttribute('href');
+                if (tab.id === 'pwaNotifTab') {
+                    handleNotifTabActivate(e);
+                } else if (tab.id === 'pwaQuickCameraBtn') {
+                    handleQuickCameraActivate(e);
+                } else if (tabHref && tabHref.charAt(0) === '/') {
+                    window.location.assign(tabHref);
+                }
+            });
+
+            tab.addEventListener('pointercancel', function() {
+                activePointerId = null;
+            }, { passive: true });
+
+            if (tab.tagName === 'A') {
+                tab.addEventListener('click', function(e) {
+                    var lastTouch = parseInt(tab.dataset.fastTapHandled || '0', 10);
+                    if (Date.now() - lastTouch < 450 && tab.getAttribute('href') && tab.getAttribute('href').charAt(0) === '/') {
+                        e.preventDefault();
+                    }
+                });
+            }
+        });
 
         // Auto-open modal if navigated from another page via ?open_camera=1
         var urlParams = new URLSearchParams(window.location.search);

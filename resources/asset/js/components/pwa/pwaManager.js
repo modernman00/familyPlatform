@@ -710,9 +710,10 @@ class PWAManager {
       });
     });
 
-    // Wire Alerts Tab click
+    // Wire Alerts Tab click (guard against double-binding with bottom_nav.blade.php)
     const notifTab = document.getElementById('pwaNotifTab');
-    if (notifTab) {
+    if (notifTab && !notifTab.hasAttribute('data-notif-tab-bound')) {
+      notifTab.setAttribute('data-notif-tab-bound', 'true');
       notifTab.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();

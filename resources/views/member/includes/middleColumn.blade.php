@@ -818,9 +818,6 @@
   <!-- Unified Daily Family Spark (Living Spark Card) -->
   @includeIf('member.includes.dailyFamilySparkCard')
 
-  <!-- Daily Family Arcade Banner (All Games Horizontal Sliding Frame) -->
-  @includeIf('member.includes.dailyArcadeBanner')
-
   <!-- Collapsible Family Highlights & Discoveries (keeps #feed-root posts high above the fold) -->
   <div class="mb-3" x-data="{ openHighlights: Alpine.$persist(false).as('fp_feed_highlights_open') }">
     <button type="button"
