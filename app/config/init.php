@@ -87,6 +87,23 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     ]);
 }
 
+// Capture first-party founder-funnel UTM attribution safely for sign-up reporting
+if (session_status() === PHP_SESSION_ACTIVE) {
+    $utmKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
+    $capturedUtm = [];
+    foreach ($utmKeys as $utmKey) {
+        if (isset($_GET[$utmKey]) && is_string($_GET[$utmKey])) {
+            $cleanUtm = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', trim($_GET[$utmKey])) ?? '', 0, 64);
+            if ($cleanUtm !== '') {
+                $capturedUtm[$utmKey] = $cleanUtm;
+            }
+        }
+    }
+    if ($capturedUtm !== []) {
+        $_SESSION['founder_attribution'] = $capturedUtm;
+    }
+}
+
 // Prevent browser caching to ensure latest state is always fetched
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Cache-Control: post-check=0, pre-check=0", false);

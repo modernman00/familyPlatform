@@ -595,6 +595,17 @@ final class Register extends Db
                 }
 
                 $welcomeFirstName = !empty($cleanData['firstName']) ? trim((string)$cleanData['firstName']) : 'Family Member';
+                if (!empty($_SESSION['founder_attribution']) && is_array($_SESSION['founder_attribution'])) {
+                    try {
+                        \Src\AuditLogger::log('signup_attribution', array_merge(
+                            ['app' => 'familyplatform', 'user_id' => (string) ($cleanData['id'] ?? '')],
+                            $_SESSION['founder_attribution']
+                        ));
+                        unset($_SESSION['founder_attribution']);
+                    } catch (\Throwable $attrEx) {
+                        error_log('[Register.php] Attribution log warning: ' . $attrEx->getMessage());
+                    }
+                }
                 $welcomeSubject = "Welcome to your family dynasty, {$welcomeFirstName}! 🌳 Your private sanctuary is ready";
                 // The account is already committed at this point. A failed
                 // welcome email (bad mailbox, SMTP outage) must not turn a
