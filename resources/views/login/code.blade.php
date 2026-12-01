@@ -103,7 +103,7 @@
         </div>
 
         <!-- Submit Button -->
-        <button type="button" 
+        <button type="submit" 
                 id="button" 
                 data-spin="true"
                 class="btn btn-primary w-100 py-3 fw-bold mb-3 rounded-3 d-flex justify-content-center align-items-center position-relative"

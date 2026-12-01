@@ -79,3 +79,14 @@ $router->map('POST', '/login/changePW', 'App\controller\login\PassChange@verify'
 $router->map('GET', '/changePW', 'App\controller\login\PassChange@show', 'ChangePW_PASSWORD_ALIAS');
 $router->map('POST', '/changePW', 'App\controller\login\PassChange@verify', 'ChangePW_VERIFY_ALIAS');
 
+// 401 fallback routes for shared-lib AuthGateMiddleware / PasswordRecoveryService
+$router->map('GET|HEAD', '/error401', function () {
+    http_response_code(401);
+    view('errors.401');
+}, 'auth_error_401');
+$router->map('GET|HEAD', '/401', function () {
+    http_response_code(401);
+    view('errors.401');
+}, 'auth_error_401_short');
+
+

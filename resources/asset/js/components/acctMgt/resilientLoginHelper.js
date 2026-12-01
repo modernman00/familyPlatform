@@ -1,5 +1,13 @@
-import { loginSubmission, setButtonLoading, clearButtonLoading, swalError, bindEvent, showPassword } from "@modernman00/shared-js-lib";
-import { id } from "@modernman00/shared-js-lib";
+import {
+  loginSubmission,
+  setButtonLoading,
+  clearButtonLoading,
+  swalError,
+  bindEvent,
+  showPassword,
+  matchInput,
+  id
+} from "@modernman00/shared-js-lib";
 
 /**
  * Ensures #setLoader exists for legacy shared-js-lib showLoader/clearLoader.
@@ -17,13 +25,13 @@ export function ensureSetLoader() {
 
 /**
  * Retrieves a reCAPTCHA token with ready() gating and a hard timeout so
- * mobile networks or blocked third-party scripts never freeze the submit button.
+ * mobile networks or blocked third-party scripts never freeze auth buttons.
  *
  * @param {string} action
  * @param {number} timeoutMs
  * @returns {Promise<string|null>}
  */
-export async function getResilientRecaptchaToken(action = 'LOGIN', timeoutMs = 2500) {
+export async function getResilientRecaptchaToken(action = 'SUBMIT', timeoutMs = 2500) {
   if (typeof window === 'undefined') return null;
   const siteKey = window.RECAPTCHA_SITE_KEY || window.recaptchaSiteKey || null;
   if (!siteKey || !window.grecaptcha) return null;
@@ -69,32 +77,24 @@ export async function getResilientRecaptchaToken(action = 'LOGIN', timeoutMs = 2
 }
 
 /**
- * Binds a resilient, single-flight login handler with immediate spinner feedback
- * and timeout-guarded reCAPTCHA Enterprise execution.
+ * Core containerised auth form handler:
+ * - Single-flight submission lock (prevents double-fire across click + submit)
+ * - Immediate FamilyPlatformSpinner / ButtonLoader visual feedback
+ * - Timeout-guarded reCAPTCHA Enterprise execution (2.5s cap)
+ * - Guaranteed spinner cleanup in finally
  */
-export function createResilientLoginHandler({
+export function createResilientFormHandler({
   formId,
   buttonId = 'button',
-  passwordId = 'password',
-  showToggleId = 'showPassword',
   route,
   redirect,
-  theme = 'bootstrap',
-  recaptchaAction = 'LOGIN',
-  lengthLimitArray = null,
-  optionalFields = []
+  theme = 'bulma',
+  lengthLimit = null,
+  optionalFields = [],
+  recaptchaAction = 'SUBMIT',
+  typeMap = { email: 'email', password: 'general' }
 }) {
   ensureSetLoader();
-
-  const passwordInput = id(passwordId);
-  const toggleLabel = id(showToggleId);
-  if (passwordInput) {
-    passwordInput.setAttribute('autocomplete', 'current-password');
-  }
-  if (toggleLabel) {
-    toggleLabel.setAttribute('aria-label', 'Warning: this will display your password on the screen.');
-  }
-  bindEvent({ id: showToggleId, handler: () => showPassword(passwordId) });
 
   let isSubmitting = false;
 
@@ -123,14 +123,14 @@ export function createResilientLoginHandler({
         redirect,
         buttonId,
         css: theme,
-        lengthLimit: lengthLimitArray,
-        optionalFields: [...optionalFields, buttonId, 'button', 'loginBtn', 'submit', 'token', 'redirect'],
+        lengthLimit,
+        optionalFields,
         recaptchaToken: token ? { token, action: recaptchaAction } : null,
-        typeMap: { email: 'email', password: 'general' }
+        typeMap
       });
     } catch (err) {
-      console.error('Login submission error:', err);
-      swalError(err?.message || 'Unable to sign in right now. Please try again.', true);
+      console.error('Auth form submission error:', err);
+      swalError(err?.message || 'Form submission encountered an unexpected error.', true);
     } finally {
       isSubmitting = false;
       if (btn) {
@@ -151,4 +151,143 @@ export function createResilientLoginHandler({
     btnEl.addEventListener('click', handleSubmit);
     btnEl.setAttribute('data-ready', 'true');
   }
+}
+
+/**
+ * Drop-in replacement for createAdminLoginHandler.
+ */
+export function createResilientLoginHandler({
+  formId,
+  buttonId = 'button',
+  passwordId = 'password',
+  showToggleId = 'showPassword',
+  route,
+  redirect,
+  theme = 'bootstrap',
+  recaptchaAction = 'LOGIN',
+  lengthLimitArray = null,
+  optionalFields = []
+}) {
+  const passwordInput = id(passwordId);
+  const toggleLabel = id(showToggleId);
+  if (passwordInput) {
+    passwordInput.setAttribute('autocomplete', 'current-password');
+  }
+  if (toggleLabel) {
+    toggleLabel.setAttribute('aria-label', 'Warning: this will display your password on the screen.');
+  }
+  bindEvent({ id: showToggleId, handler: () => showPassword(passwordId) });
+
+  createResilientFormHandler({
+    formId,
+    buttonId,
+    route,
+    redirect,
+    theme,
+    lengthLimit: lengthLimitArray,
+    optionalFields: [...optionalFields, buttonId, 'button', 'loginBtn', 'submit', 'token', 'redirect'],
+    recaptchaAction
+  });
+}
+
+/**
+ * Drop-in replacement for forgotSubmitHandler.
+ */
+export function createResilientForgotHandler({
+  formId,
+  buttonId = 'button',
+  route,
+  redirect,
+  theme = 'bulma',
+  lengthLimitArray = null,
+  recaptchaAction = 'FORGOT'
+}) {
+  createResilientFormHandler({
+    formId,
+    buttonId,
+    route,
+    redirect,
+    theme,
+    lengthLimit: lengthLimitArray,
+    optionalFields: [buttonId, 'button', 'submit', 'token'],
+    recaptchaAction
+  });
+}
+
+/**
+ * Drop-in replacement for createCodeSubmitHandler.
+ */
+export function createResilientCodeHandler({
+  formId,
+  buttonId = 'button',
+  route,
+  redirect,
+  theme = 'bulma',
+  lengthLimitArray = null,
+  recaptchaAction = 'SUBMIT'
+}) {
+  createResilientFormHandler({
+    formId,
+    buttonId,
+    route,
+    redirect,
+    theme,
+    lengthLimit: lengthLimitArray,
+    optionalFields: [buttonId, 'button', 'submit', 'token'],
+    recaptchaAction
+  });
+}
+
+/**
+ * Drop-in replacement for setupPasswordChange.
+ */
+export function createResilientPasswordChangeHandler({
+  formId = 'changePassword',
+  buttonId = 'button',
+  passwordId = 'password',
+  confirmId = 'confirm_password',
+  showToggleId = 'showPassword',
+  errorId = 'confirm_password_error',
+  helpId = 'password_help',
+  route,
+  redirect,
+  lengthLimitArray = null,
+  optionalFields = [],
+  theme = 'bulma',
+  recaptchaAction = 'CHANGE_PASSWORD'
+} = {}) {
+  const passwordInput = id(passwordId);
+  const confirmInput = id(confirmId);
+  const showToggle = id(showToggleId);
+  const helperText = id(helpId);
+
+  if (passwordInput) {
+    passwordInput.setAttribute('autocomplete', 'new-password');
+  }
+  if (confirmInput) {
+    confirmInput.setAttribute('autocomplete', 'new-password');
+  }
+  if (showToggle) {
+    showToggle.setAttribute('aria-label', 'Warning: this will display your password on the screen.');
+  }
+  if (helperText) {
+    helperText.setAttribute('aria-live', 'polite');
+    helperText.textContent =
+      'Password must be at least 8 characters long, contain at least one uppercase letter, one lowercase letter, one number, and one special character.';
+  }
+
+  bindEvent({ id: showToggleId, handler: () => showPassword(passwordId) });
+  matchInput(passwordId, confirmId, errorId);
+
+  createResilientFormHandler({
+    formId,
+    buttonId,
+    route,
+    redirect,
+    theme,
+    lengthLimit: lengthLimitArray,
+    optionalFields: [...optionalFields, buttonId, 'button', 'submit', 'token'],
+    recaptchaAction,
+    typeMap: { [passwordId]: 'password', [confirmId]: 'password' }
+  });
 }

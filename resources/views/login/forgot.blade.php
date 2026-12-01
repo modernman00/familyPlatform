@@ -28,6 +28,8 @@
     <div class="alert alert-danger border-0 rounded-3 py-3 mb-4 text-white" style="background-color: rgba(220, 38, 38, 0.25); border: 1px solid rgba(220, 38, 38, 0.5) !important;">
         @if($_GET['error'] === 'not_found')
             Email address not found in our family records.
+        @elseif($_GET['error'] === 'expired')
+            Your password reset session has expired or requires verification. Please enter your email to request a new recovery code.
         @else
             An error occurred. Please verify your email and try again.
         @endif
@@ -69,7 +71,7 @@
         </div>
 
         <!-- Submit Button -->
-        <button type="button" 
+        <button type="submit" 
                 id="button" 
                 data-spin="true"
                 class="btn btn-primary w-100 py-3 fw-bold mb-4 rounded-3 d-flex justify-content-center align-items-center position-relative"

@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(profile): restore profileTourQuickBtn trigger in leftColumn",
+    "title": "Fix(auth): make mobile Sign In responsive with immediate spinner and timeout-guarded reCAPTCHA",
     "notes": [
+        "Fix(auth): make mobile Sign In responsive with immediate spinner and timeout-guarded reCAPTCHA",
         "Fix(profile): restore profileTourQuickBtn trigger in leftColumn",
-        "Hide feed games banner, fix multi-family approval visibility, and improve bottom nav touch clicks",
-        "Profile widgets summary client, timezone-aware digest & reel curation, and preflight hardening"
+        "Hide feed games banner, fix multi-family approval visibility, and improve bottom nav touch clicks"
     ],
     "released_at": "2026-12-01",
-    "commit": "51607a3c"
+    "commit": "bff779ed"
 }

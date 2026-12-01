@@ -22,6 +22,15 @@ final class PassChange
                 redirect('/profilePage');
                 return;
             }
+            $hasVerifiedResetSession = isset($_SESSION['auth']['identifyCust'])
+                && ($_SESSION['auth']['codeVerified'] ?? false) === true
+                && isset($_SESSION['auth']['codeVerified_ts'])
+                && is_numeric($_SESSION['auth']['codeVerified_ts'])
+                && (time() - (int) $_SESSION['auth']['codeVerified_ts']) <= 900;
+            if (!$hasVerifiedResetSession) {
+                redirect('/login/forgot?verify=1&error=expired');
+                return;
+            }
             PasswordResetFunctionality::show('login/passChange');
         } catch (\Throwable $th) {
             Utility::showError($th);

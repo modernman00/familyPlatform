@@ -1,4 +1,4 @@
-import {  forgotSubmitHandler } from '@modernman00/shared-js-lib';
+import { createResilientForgotHandler } from '../acctMgt/resilientLoginHelper';
 
 // Defensive safeguard: ensure #setLoader exists for legacy shared-js-lib showLoader/clearLoader
 if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
@@ -13,7 +13,7 @@ if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
 localStorage.setItem('redirect', '/login/changePW');
 sessionStorage.setItem('fromForgot', 'true');
 
-forgotSubmitHandler({
+createResilientForgotHandler({
   formId: 'forgot',
   route: '/login/forgot',
   redirect: '/login/code',

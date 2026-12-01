@@ -1,4 +1,4 @@
-import { forgotSubmitHandler } from '@modernman00/shared-js-lib';
+import { createResilientForgotHandler } from './resilientLoginHelper';
 
 // Defensive safeguard: ensure #setLoader exists for legacy shared-js-lib showLoader/clearLoader
 if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
@@ -12,11 +12,9 @@ if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
 
 sessionStorage.setItem('fromForgot', 'true');
 
-
-forgotSubmitHandler({
+createResilientForgotHandler({
   formId: 'forgot',
   route: '/login/forgot',
   redirect: '/login/code',
   theme: 'bulma'
- 
 });

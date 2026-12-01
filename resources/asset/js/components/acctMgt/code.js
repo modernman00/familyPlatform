@@ -1,5 +1,6 @@
 'use strict';
-import { createCodeSubmitHandler, qSelAll, id } from '@modernman00/shared-js-lib';
+import { qSelAll, id } from '@modernman00/shared-js-lib';
+import { createResilientCodeHandler } from './resilientLoginHelper';
 
 // Defensive safeguard: ensure #setLoader exists for legacy shared-js-lib showLoader/clearLoader
 if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
@@ -33,9 +34,9 @@ if (redirectTo === '/profilePage') {
   } catch (e) {}
 }
 
-// The shared library binds the click handler on #button and submits form#code,
+// The resilient handler binds submit + click on #button and submits form#code,
 // posting the hidden #codeValue field that the OTP boxes below keep in sync.
-createCodeSubmitHandler({
+createResilientCodeHandler({
   formId: 'code',
   route: '/login/code',
   buttonId: 'button',

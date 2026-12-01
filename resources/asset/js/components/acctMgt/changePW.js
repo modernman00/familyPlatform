@@ -1,4 +1,4 @@
-import { setupPasswordChange } from '@modernman00/shared-js-lib';
+import { createResilientPasswordChangeHandler } from './resilientLoginHelper';
 
 // Defensive safeguard: ensure #setLoader exists for legacy shared-js-lib showLoader/clearLoader
 if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
@@ -10,7 +10,7 @@ if (typeof document !== 'undefined' && !document.getElementById('setLoader')) {
   document.body.appendChild(dummyLoader);
 }
 
-setupPasswordChange({
+createResilientPasswordChangeHandler({
   formId: 'changePW',
   buttonId: 'button',
   passwordId: 'password',
@@ -21,4 +21,3 @@ setupPasswordChange({
   redirect: '/login',
   optionalFields: ['token', 'showPassword', 'confirm_password']
 });
-
