@@ -123,7 +123,53 @@ try {
 
 // Get all "navbar-burger" elements
 
-if (window.location.pathname === '/register') {
+// Authoritative page identity: DOM data-page-id takes precedence over pathname so
+// auth views rendered on any URL (e.g. PWA start_url /profilePage?source=pwa_homescreen)
+// always bind their auth handler and never accidentally load member bundles.
+const pageId = (typeof document !== 'undefined' && document.body)
+  ? (document.body.getAttribute('data-page-id') || '').trim()
+  : '';
+const cleanPath = window.location.pathname.replace(/\/+$/, '');
+const hasLoginForm = typeof document !== 'undefined'
+  && document.getElementById('login')?.tagName === 'FORM';
+
+if (pageId === 'login' || cleanPath === '/login' || hasLoginForm) {
+  if (qSel('.loginNav')) qSel('.loginNav').style.display = 'none'; // navbar mgt
+
+  routePromise = import(
+    /* webpackChunkName: 'login' */
+    './components/acctMgt/login'
+  )
+    .then((module) => module.default)
+    .catch((err) => showError(err));
+} else if (pageId === 'forgot' || cleanPath === '/login/forgot') {
+  if (qSel('.signup_login')) qSel('.signup_login').style.display = 'none'; // navbar mgt
+
+  routePromise = import(
+    /* webpackChunkName: 'forgotPwd' */
+    './components/forgotPwd/'
+  )
+    .then((module) => module.default)
+    .catch((err) => showError(err));
+} else if (pageId === 'code' || ['/login/code', '/verify-email'].includes(cleanPath)) {
+  if (qSel('.signup_login')) qSel('.signup_login').style.display = 'none'; // navbar mgt
+
+  routePromise = import(
+    /* webpackChunkName: 'code' */
+    './components/acctMgt/code'
+  )
+    .then((module) => module.default)
+    .catch((err) => showError(err));
+} else if (pageId === 'changePW' || ['/login/changePW', '/changePW'].includes(cleanPath)) {
+  if (qSel('.login')) qSel('.login').style.display = 'none'; // navbar mgt
+  if (qSel('.signUp')) qSel('.signUp').style.display = 'none'; // navbar mgt
+  routePromise = import(
+    /* webpackChunkName: 'changePW' */
+    './components/changePW/'
+  )
+    .then((module) => module.default)
+    .catch((err) => showError(err));
+} else if (cleanPath === '/register') {
   if (qSel('.registerNav')) qSel('.registerNav').style.display = 'none'; // navbar mgt
 
   routePromise = import(
@@ -132,7 +178,7 @@ if (window.location.pathname === '/register') {
   )
     .then((module) => module.default)
     .catch((err) => showError(err));
-} else if (window.location.pathname === '/allMembers') {
+} else if (cleanPath === '/allMembers') {
   if (qSel('.allMemberNav')) qSel('.allMemberNav').style.display = 'none';
   if (qSel('.allMembersNav')) qSel('.allMembersNav').style.display = 'none';
 
@@ -151,20 +197,7 @@ if (window.location.pathname === '/register') {
   )
     .then((module) => module.default)
     .catch((err) => showError(err));
-} else if (
-  window.location.pathname.replace(/\/+$/, '') === '/login'
-) {
-  if (qSel('.loginNav')) qSel('.loginNav').style.display = 'none'; // navbar mgt
-
-  routePromise = import(
-    /* webpackChunkName: 'login' */
-    './components/acctMgt/login'
-  )
-    .then((module) => module.default)
-    .catch((err) => showError(err));
-} else if (
-  window.location.pathname.replace(/\/+$/, '') === '/lasu'
-) {
+} else if (cleanPath === '/lasu') {
   if (qSel('.loginNav')) qSel('.loginNav').style.display = 'none'; // navbar mgt
 
   routePromise = import(
@@ -185,25 +218,7 @@ if (window.location.pathname === '/register') {
   )
     .then((module) => module.default)
     .catch((err) => showError(err));
-} else if (window.location.pathname.replace(/\/+$/, '') === '/login/forgot') {
-  if (qSel('.signup_login')) qSel('.signup_login').style.display = 'none'; // navbar mgt
-
-  routePromise = import(
-    /* webpackChunkName: 'forgotPwd' */
-    './components/forgotPwd/'
-  )
-    .then((module) => module.default)
-    .catch((err) => showError(err));
-} else if (['/login/code', '/verify-email'].includes(window.location.pathname.replace(/\/+$/, ''))) {
-  if (qSel('.signup_login')) qSel('.signup_login').style.display = 'none'; // navbar mgt
-
-  routePromise = import(
-    /* webpackChunkName: 'code' */
-    './components/acctMgt/code'
-  )
-    .then((module) => module.default)
-    .catch((err) => showError(err));
-} else if (window.location.pathname === '/profilepage/img') {
+} else if (cleanPath === '/profilepage/img') {
   // qSel('.login').style.display ="none" // navbar mgt
   routePromise = import(
     /* webpackChunkName: 'img' */
@@ -230,17 +245,7 @@ if (window.location.pathname === '/register') {
     .then((module) => module.default)
     .catch((err) => showError(err));
   window.ensureComposerBundle = () => routePromise;
-} else if (['/login/changePW', '/changePW'].includes(window.location.pathname.replace(/\/+$/, ''))) {
-  if (qSel('.login')) qSel('.login').style.display = 'none'; // navbar mgt
-  if (qSel('.signUp')) qSel('.signUp').style.display = 'none'; // navbar mgt
-  // qSel('#loader').style.display ="none" // loader
-  routePromise = import(
-    /* webpackChunkName: 'changePW' */
-    './components/changePW/'
-  )
-    .then((module) => module.default)
-    .catch((err) => showError(err));
-} else if (window.location.pathname === '/createFamilyCode') {
+} else if (cleanPath === '/createFamilyCode') {
   routePromise = import(
     /* webpackChunkName: 'familyCode' */
     './components/register/familyCode'

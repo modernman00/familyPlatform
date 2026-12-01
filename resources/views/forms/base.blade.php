@@ -464,9 +464,6 @@
 
     @include('component.submitSpinner')
     @include('partials.pwa-register')
-    @if(!preg_match('#^/(login|register|verify-email|lasu)#i', (string) ($_SERVER['REQUEST_URI'] ?? '/')))
-        @include('partials.social-share')
-    @endif
 
     @if(($_ENV['APP_ENV'] ?? '') !== 'local')
     @if(!empty($_ENV['RECAPTCHA_SITE_KEY']))

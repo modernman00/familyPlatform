@@ -120,7 +120,7 @@ final class RouteDispatch
                     if ($isJsonRequest) {
                         throw new UnauthorisedException("Unauthorized");
                     }
-                    (new \App\controller\login\Login)->show();
+                    redirect('/login');
                     return;
                 }
 
@@ -129,7 +129,7 @@ final class RouteDispatch
                     if ($isJsonRequest) {
                         throw new UnauthorisedException("Unauthorized");
                     }
-                    (new \App\controller\login\Login)->show();
+                    redirect('/login');
                     return;
                 }
                 $id = checkInput($VerifyJWT['id']);
@@ -147,7 +147,6 @@ final class RouteDispatch
         call_user_func_array([new $controller, $method], array_values($this->match['params']));
 
     } catch (UnauthorisedException $e) {
-        http_response_code(401);
         $isApi = false;
         if (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) {
             $isApi = true;
@@ -160,12 +159,13 @@ final class RouteDispatch
         }
 
         if ($isApi) {
+            http_response_code(401);
             header('Content-Type: application/json');
             echo json_encode(['message' => $e->getMessage(), 'code' => 401, 'status' => 'error'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         } else {
             error_log('UNAUTHORISED REDIRECT: ' . $e->getMessage());
             // Do NOT call session_destroy() here — transient auth misses must never wipe the active session
-            (new \App\controller\login\Login)->show();
+            redirect('/login');
             return;
         }
     } catch (\Src\Exceptions\ValidationException $e) {

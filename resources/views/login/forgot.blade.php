@@ -48,7 +48,7 @@
     </div>
 
     <!-- Forgot Password Form -->
-    <form id="forgot" class="styleform_form mt-3" autocomplete="on">
+    <form id="forgot" method="POST" action="/login/forgot" class="styleform_form mt-3" autocomplete="on">
         @include('csrf')
         <input type="hidden" name="token" value="{{ $_SESSION['token'] ?? '' }}">
 

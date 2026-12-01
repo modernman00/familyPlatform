@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(auth): make mobile Sign In responsive with immediate spinner and timeout-guarded reCAPTCHA",
+    "title": "Fix(auth): encapsulate resilient auth form handlers across forgot/code/changePW and guard unverified reset routes",
     "notes": [
+        "Fix(auth): encapsulate resilient auth form handlers across forgot/code/changePW and guard unverified reset routes",
         "Fix(auth): make mobile Sign In responsive with immediate spinner and timeout-guarded reCAPTCHA",
-        "Fix(profile): restore profileTourQuickBtn trigger in leftColumn",
-        "Hide feed games banner, fix multi-family approval visibility, and improve bottom nav touch clicks"
+        "Fix(profile): restore profileTourQuickBtn trigger in leftColumn"
     ],
     "released_at": "2026-12-01",
-    "commit": "bff779ed"
+    "commit": "297a97a3"
 }

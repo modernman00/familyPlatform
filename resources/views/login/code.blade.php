@@ -77,7 +77,7 @@
     </div>
 
     <!-- 2FA Form -->
-    <form id="code" class="styleform_form mt-3" autocomplete="off" data-redirect="{{ $targetRedirect }}">
+    <form id="code" method="POST" action="/login/code" class="styleform_form mt-3" autocomplete="off" data-redirect="{{ $targetRedirect }}">
         @include('csrf')
         <input type="hidden" name="token" id="token" value="{{ $_SESSION['token'] ?? '' }}">
         <input type="hidden" name="code" id="codeValue" x-model="combinedCode">

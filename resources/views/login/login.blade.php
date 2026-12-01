@@ -90,7 +90,7 @@
     </div>
 
     <!-- Email Sign-In Form -->
-    <form id="login" class="styleform_form mt-2" autocomplete="on">
+    <form id="login" method="POST" action="/login" class="styleform_form mt-2" autocomplete="on">
         @include('csrf')
         <input type="hidden" name="token" value="{{ $_SESSION['token'] ?? '' }}">
 

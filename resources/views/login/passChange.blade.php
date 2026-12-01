@@ -44,7 +44,7 @@
     </div>
 
     <!-- Password Change Form -->
-    <form id="changePW" class="styleform_form changePW mt-3" autocomplete="off">
+    <form id="changePW" method="POST" action="/login/changePW" class="styleform_form changePW mt-3" autocomplete="off">
         @include('csrf')
         <input type="hidden" name="token" value="{{ $_SESSION['token'] ?? '' }}">
 
