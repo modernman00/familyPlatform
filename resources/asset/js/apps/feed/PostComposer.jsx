@@ -31,6 +31,7 @@ export function PostComposer({ bootstrap, onOptimisticInsert, onReplaceOptimisti
     const [submitting, setSubmitting] = useState(false);
     const [brokenAvatar, setBrokenAvatar] = useState(false);
     const [linkPreview, setLinkPreview] = useState(null);
+    const [brokenPreviewImgUrl, setBrokenPreviewImgUrl] = useState('');
     const [dismissedLinkUrl, setDismissedLinkUrl] = useState('');
     const fileInputRef = useRef(null);
 
@@ -366,7 +367,7 @@ export function PostComposer({ bootstrap, onOptimisticInsert, onReplaceOptimisti
                         >
                             <i className="bi bi-x-lg" aria-hidden="true" />
                         </button>
-                        {linkPreview.image && (
+                        {linkPreview.image && brokenPreviewImgUrl !== linkPreview.image && (
                             <div className="link-preview-card__media">
                                 <img
                                     src={linkPreview.image}
@@ -374,6 +375,7 @@ export function PostComposer({ bootstrap, onOptimisticInsert, onReplaceOptimisti
                                     referrerPolicy="no-referrer"
                                     loading="lazy"
                                     className="w-100 h-100 object-fit-cover"
+                                    onError={() => setBrokenPreviewImgUrl(linkPreview.image)}
                                 />
                             </div>
                         )}

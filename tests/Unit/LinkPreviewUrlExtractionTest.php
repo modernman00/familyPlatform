@@ -84,4 +84,24 @@ final class LinkPreviewUrlExtractionTest extends TestCase
         $this->assertSame('Facebook Stories require you to sign in on Facebook to watch.', $loginWallPayload['description']);
         $this->assertSame('Watch Story on Facebook →', $loginWallPayload['cta_label']);
     }
+
+    public function testDetectsBotChallengeHtmlAndBuildsResilientArticleUserAgents(): void
+    {
+        $challengeMethod = new \ReflectionMethod(LinkPreviewService::class, 'isBotChallengeHtml');
+        $uaMethod = new \ReflectionMethod(LinkPreviewService::class, 'buildCandidateUserAgents');
+
+        $datadomeHtml = '<html><head><title>forbes.com</title></head><body><p id="cmsg">Please enable JS and disable any ad blocker</p><script>var dd={"host":"geo.captcha-delivery.com"};</script></body></html>';
+        $this->assertTrue($challengeMethod->invoke(null, $datadomeHtml));
+
+        $validArticleHtml = '<html><head><meta property="og:title" content="Article"><meta property="og:image" content="https://example.com/hero.jpg"></head></html>';
+        $this->assertFalse($challengeMethod->invoke(null, $validArticleHtml));
+
+        $articleUas = $uaMethod->invoke(null, 'https://www.forbes.com/sites/test/2026/01/01/ai/');
+        $this->assertContains('WhatsApp/2.23.20.0', $articleUas);
+        $this->assertGreaterThanOrEqual(3, count($articleUas));
+
+        $igUas = $uaMethod->invoke(null, 'https://www.instagram.com/reel/DUNGKnBCSdC/');
+        $this->assertCount(1, $igUas);
+        $this->assertStringContainsString('facebookexternalhit/1.1', $igUas[0]);
+    }
 }

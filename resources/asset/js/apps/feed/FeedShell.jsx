@@ -8,7 +8,6 @@ import { PostCard } from './PostCard';
 import { LightboxModal } from './LightboxModal';
 import { VideoModal } from './VideoModal';
 import { WhatsNewBanner } from './WhatsNewBanner';
-import { FeedInteractiveShowcase, SHOWCASE_ITEMS } from './FeedInteractiveShowcase';
 import { createLazyModal } from '../shared/lazyIslandModal';
 
 const LazyViewersModal = createLazyModal(
@@ -1614,53 +1613,34 @@ export function FeedShell({ bootstrap = {} }) {
                 </div>
             )}
 
-            {/* Posts List + Interleaved Live-Playable Games & App Functionality Adverts */}
-            {!loading && posts.map((post, postIdx) => {
-                // Weave a live interactive app-feature spotlight after the 1st post and every 2 posts thereafter (all games now live in Daily Family Arcade horizontal slider)
-                const shouldShowInterleavedShowcase = postIdx === 0 || (postIdx + 1) % 2 === 0;
-                const showcaseSlot = postIdx === 0 ? 0 : Math.floor((postIdx + 1) / 2);
-                const slotCategory = 'feature';
-
-                return (
-                    <div key={post.post_no} data-feed-item-wrapper={post.post_no}>
-                        <IslandErrorBoundary
-                            name={`PostCard-${post.post_no}`}
-                            fallbackTitle="This family memory could not be displayed."
-                            compact
-                        >
-                            <PostCard
-                                post={post}
-                                bootstrap={profileBootstrap}
-                                isFirstPost={postIdx === 0}
-                                isHighlighted={String(highlightedPostNo) === String(post.post_no)}
-                                onReactPost={handleReactPost}
-                                onVotePoll={handleVotePoll}
-                                onMutateComments={handleMutateComments}
-                                onUpdatePost={handleUpdatePost}
-                                onDeletePost={handleDeletePost}
-                                onSelectHashtag={handleSelectHashtag}
-                                onOpenLightbox={handleOpenLightbox}
-                                onOpenVideo={handleOpenVideo}
-                                onOpenPostViewers={handleOpenPostViewers}
-                                onOpenCommentViewers={handleOpenCommentViewers}
-                                onOpenSharePortal={handleOpenSharePortal}
-                            />
-                        </IslandErrorBoundary>
-
-                        {shouldShowInterleavedShowcase && (
-                            <FeedInteractiveShowcase
-                                slotIndex={showcaseSlot % SHOWCASE_ITEMS.length}
-                                initialCategory={slotCategory}
-                            />
-                        )}
-                    </div>
-                );
-            })}
-
-            {/* Evergreen Interactive Showcase Deck when feed has 0 posts so discovery never stops */}
-            {!loading && posts.length === 0 && (
-                <FeedInteractiveShowcase slotIndex={0} initialCategory="all" />
-            )}
+            {/* Posts List */}
+            {!loading && posts.map((post, postIdx) => (
+                <div key={post.post_no} data-feed-item-wrapper={post.post_no}>
+                    <IslandErrorBoundary
+                        name={`PostCard-${post.post_no}`}
+                        fallbackTitle="This family memory could not be displayed."
+                        compact
+                    >
+                        <PostCard
+                            post={post}
+                            bootstrap={profileBootstrap}
+                            isFirstPost={postIdx === 0}
+                            isHighlighted={String(highlightedPostNo) === String(post.post_no)}
+                            onReactPost={handleReactPost}
+                            onVotePoll={handleVotePoll}
+                            onMutateComments={handleMutateComments}
+                            onUpdatePost={handleUpdatePost}
+                            onDeletePost={handleDeletePost}
+                            onSelectHashtag={handleSelectHashtag}
+                            onOpenLightbox={handleOpenLightbox}
+                            onOpenVideo={handleOpenVideo}
+                            onOpenPostViewers={handleOpenPostViewers}
+                            onOpenCommentViewers={handleOpenCommentViewers}
+                            onOpenSharePortal={handleOpenSharePortal}
+                        />
+                    </IslandErrorBoundary>
+                </div>
+            ))}
 
             {/* Pagination / Infinite Scroll Sentinel */}
             {!loading && hasMore && !hashtagFilter && (

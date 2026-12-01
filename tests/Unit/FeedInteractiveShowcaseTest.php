@@ -40,14 +40,14 @@ final class FeedInteractiveShowcaseTest extends TestCase
         self::assertStringContainsString("id: 'feat_director_mode'", $content);
     }
 
-    public function testFeedShellWeavesInteractiveShowcasesIntoPostStream(): void
+    public function testFeedShellDoesNotRenderInteractiveFeedSpotlight(): void
     {
         $feedShellFile = $this->rootDir . '/resources/asset/js/apps/feed/FeedShell.jsx';
         self::assertFileExists($feedShellFile);
 
         $content = (string) file_get_contents($feedShellFile);
-        self::assertStringContainsString('FeedInteractiveShowcase', $content);
-        self::assertStringContainsString('shouldShowInterleavedShowcase', $content);
+        self::assertStringNotContainsString('FeedInteractiveShowcase', $content);
+        self::assertStringNotContainsString('shouldShowInterleavedShowcase', $content);
     }
 
     public function testDailyArcadeBannerIncludesInteractiveTryLiveMoveControl(): void

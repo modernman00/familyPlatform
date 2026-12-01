@@ -419,13 +419,14 @@ final class LinkPreviewService
 
         foreach ($handles as $idx => $ch) {
             $html = $buffers[$idx] ?? '';
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $u = $uncached[$idx];
             curl_multi_remove_handle($mh, $ch);
             if (\PHP_VERSION_ID < 80500) {
                 @curl_close($ch);
             }
 
-            if ($html !== '') {
+            if ($html !== '' && ($httpCode === 200 || $httpCode === 206 || $httpCode === 0) && !self::isBotChallengeHtml($html)) {
                 $ogData = self::parseMetadata($html, $u);
                 if (!empty($ogData['title']) || !empty($ogData['image_url'])) {
                     $urlHash = hash('sha256', $u);
@@ -683,9 +684,13 @@ final class LinkPreviewService
                     && $allowNetworkFetch
                     && (empty($extra['fb_v2']) || empty($extra['video_url']));
 
+                $isSynthesizedFallback = !empty($extra['is_synthesized_fallback'])
+                    || (empty($cached['image_url']) && str_starts_with((string)($cached['description'] ?? ''), 'Explore '));
+                $needsArticleUaUpgrade = $isSynthesizedFallback && $allowNetworkFetch && empty($extra['ua_fallback_v3']);
+
                 $isFresh = !empty($cached['expires_at']) && strtotime((string)$cached['expires_at']) > time();
-                $hasRichContent = !empty($cached['image_url']) || !empty($cached['extra_data']) || !empty($cached['title']);
-                if (!$needsInstagramV2Upgrade && !$needsFacebookV2Upgrade && ($isFresh || $hasRichContent || !$allowNetworkFetch)) {
+                $hasRichContent = !$isSynthesizedFallback && (!empty($cached['image_url']) || !empty($cached['extra_data']) || !empty($cached['title']));
+                if (!$needsInstagramV2Upgrade && !$needsFacebookV2Upgrade && !$needsArticleUaUpgrade && ($isFresh || $hasRichContent || !$allowNetworkFetch)) {
                     if ($extra !== []) {
                         $cached = array_merge($cached, $extra);
                     }
@@ -780,9 +785,15 @@ final class LinkPreviewService
         // 5. Store into cache
         try {
             $now = date('Y-m-d H:i:s');
-            $expires = date('Y-m-d H:i:s', time() + self::CACHE_TTL_SECONDS);
+            $isSynth = !empty($ogData['is_synthesized_fallback']);
+            $ttl = $isSynth ? 900 : self::CACHE_TTL_SECONDS;
+            $expires = date('Y-m-d H:i:s', time() + $ttl);
 
             $extraDataArr = [];
+            if ($isSynth) {
+                $extraDataArr['is_synthesized_fallback'] = true;
+                $extraDataArr['ua_fallback_v3'] = true;
+            }
             if (!empty($ogData['video_url'])) {
                 $extraDataArr['video_url'] = $ogData['video_url'];
             }
@@ -914,6 +925,44 @@ final class LinkPreviewService
     }
 
     /**
+     * Detect anti-bot / WAF interstitial pages (DataDome, Cloudflare) that lack real OpenGraph metadata.
+     */
+    private static function isBotChallengeHtml(string $html): bool
+    {
+        if (strlen($html) > 30000) {
+            return false;
+        }
+        if (stripos($html, 'og:image') !== false || stripos($html, 'og:title') !== false) {
+            return false;
+        }
+        $lower = strtolower($html);
+        return str_contains($lower, 'geo.captcha-delivery.com')
+            || str_contains($lower, 'cf-browser-verification')
+            || str_contains($lower, 'attention required! | cloudflare')
+            || (str_contains($lower, 'just a moment') && str_contains($lower, 'cloudflare'))
+            || str_contains($lower, 'please enable js and disable any ad blocker');
+    }
+
+    /**
+     * Ordered User-Agent candidates for article/link unfurling.
+     * Primary preserves social-platform crawler rules; fallbacks bypass DataDome/WAF blocks on `facebookexternalhit`.
+     *
+     * @return array<int, non-empty-string>
+     */
+    private static function buildCandidateUserAgents(string $url): array
+    {
+        $primary = self::crawlerUserAgentForUrl($url);
+        if (self::isInstagramDomain($url) || self::isFacebookDomain($url)) {
+            return [$primary];
+        }
+        return [
+            $primary,
+            'WhatsApp/2.23.20.0',
+            'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+        ];
+    }
+
+    /**
      * Performs a resilient HTTP GET fetching only the HTML <head> section and response security headers
      * (X-Frame-Options, Content-Security-Policy) for iframe embeddability verification.
      * Follows redirects manually so every hop is SSRF-validated via isSafeUrl().
@@ -926,17 +975,43 @@ final class LinkPreviewService
             return ['html' => null, 'headers' => []];
         }
 
+        $lastHeaders = [];
+        foreach (self::buildCandidateUserAgents($url) as $userAgent) {
+            $attempt = self::fetchHtmlHeadSingleUa($url, $userAgent);
+            $lastHeaders = $attempt['headers'];
+            if ($attempt['html'] !== null && !self::isBotChallengeHtml($attempt['html'])) {
+                return ['html' => $attempt['html'], 'headers' => $attempt['headers']];
+            }
+            $code = $attempt['http_code'];
+            $shouldRetry = in_array($code, [401, 403, 429, 503], true)
+                || ($attempt['html'] !== null && self::isBotChallengeHtml($attempt['html']));
+            if (!$shouldRetry) {
+                break;
+            }
+        }
+
+        return ['html' => null, 'headers' => $lastHeaders];
+    }
+
+    /**
+     * Single User-Agent attempt for fetchHtmlHeadWithHeaders().
+     *
+     * @param non-empty-string $userAgent
+     * @return array{html: ?string, headers: array<string, string>, http_code: int}
+     */
+    private static function fetchHtmlHeadSingleUa(string $url, string $userAgent): array
+    {
         $currentUrl = $url;
         $maxRedirects = 5;
 
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
             if ($currentUrl === '' || !self::isSafeUrl($currentUrl)) {
-                return ['html' => null, 'headers' => []];
+                return ['html' => null, 'headers' => [], 'http_code' => 0];
             }
 
             $ch = curl_init();
             if ($ch === false) {
-                return ['html' => null, 'headers' => []];
+                return ['html' => null, 'headers' => [], 'http_code' => 0];
             }
 
             $responseBuffer = '';
@@ -955,7 +1030,7 @@ final class LinkPreviewService
                 CURLOPT_ENCODING => '',
                 CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-                CURLOPT_USERAGENT => self::crawlerUserAgentForUrl($currentUrl),
+                CURLOPT_USERAGENT => $userAgent,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_HEADERFUNCTION => function ($chInstance, string $headerLine) use (&$capturedHeaders, &$redirectLocation): int {
@@ -1004,7 +1079,7 @@ final class LinkPreviewService
             if ($httpCode >= 300 && $httpCode < 400 && $redirectLocation !== null && $hop < $maxRedirects) {
                 $nextUrl = self::resolveRedirectUrl($currentUrl, $redirectLocation);
                 if ($nextUrl === null) {
-                    return ['html' => null, 'headers' => $capturedHeaders];
+                    return ['html' => null, 'headers' => $capturedHeaders, 'http_code' => $httpCode];
                 }
                 $currentUrl = $nextUrl;
                 continue;
@@ -1012,13 +1087,13 @@ final class LinkPreviewService
 
             // Code 200 or 206 (or abort from write function returning 0 when head captured)
             if (($execResult === true || $responseBuffer !== '') && ($httpCode === 200 || $httpCode === 206 || $httpCode === 0)) {
-                return ['html' => $responseBuffer, 'headers' => $capturedHeaders];
+                return ['html' => $responseBuffer, 'headers' => $capturedHeaders, 'http_code' => $httpCode];
             }
 
-            return ['html' => null, 'headers' => $capturedHeaders];
+            return ['html' => null, 'headers' => $capturedHeaders, 'http_code' => $httpCode];
         }
 
-        return ['html' => null, 'headers' => []];
+        return ['html' => null, 'headers' => [], 'http_code' => 0];
     }
 
     /**
@@ -1147,66 +1222,80 @@ final class LinkPreviewService
         }
 
         $maxBytes = 5 * 1024 * 1024; // 5 MB safety cap
-        $currentImgUrl = $trimmed;
         $maxRedirects = 4;
         $imgBuffer = '';
         $ok = false;
         $status = 0;
         $contentType = '';
 
-        for ($hop = 0; $hop <= $maxRedirects; $hop++) {
-            if (!self::isSafeUrl($currentImgUrl)) {
-                return null;
-            }
-            $ch = curl_init($currentImgUrl);
-            if ($ch === false) {
-                return null;
-            }
-
+        foreach (['facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php) WhatsApp/2.23.20.0', 'WhatsApp/2.23.20.0'] as $imgUa) {
+            $currentImgUrl = $trimmed;
             $imgBuffer = '';
-            $redirectLocation = null;
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => false,
-                CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_TIMEOUT => 4,
-                CURLOPT_CONNECTTIMEOUT => 2,
-                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-                CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_USERAGENT => 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php) WhatsApp/2.23.20.0',
-                CURLOPT_HEADERFUNCTION => function ($chInstance, string $headerLine) use (&$redirectLocation): int {
-                    $parts = explode(':', $headerLine, 2);
-                    if (count($parts) === 2 && strtolower(trim($parts[0])) === 'location') {
-                        $redirectLocation = trim($parts[1]);
-                    }
-                    return strlen($headerLine);
-                },
-                CURLOPT_WRITEFUNCTION => function ($chInstance, string $chunk) use (&$imgBuffer, $maxBytes): int {
-                    if (strlen($imgBuffer) + strlen($chunk) > $maxBytes) {
-                        return 0;
-                    }
-                    $imgBuffer .= $chunk;
-                    return strlen($chunk);
-                },
-            ]);
+            $ok = false;
+            $status = 0;
+            $contentType = '';
 
-            $ok = curl_exec($ch);
-            $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $contentType = strtolower(trim(explode(';', (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE))[0]));
-            if (\PHP_VERSION_ID < 80500) {
-                @curl_close($ch);
-            }
-
-            if ($status >= 300 && $status < 400 && $redirectLocation !== null && $hop < $maxRedirects) {
-                $nextUrl = self::resolveRedirectUrl($currentImgUrl, $redirectLocation);
-                if ($nextUrl === null) {
+            for ($hop = 0; $hop <= $maxRedirects; $hop++) {
+                if (!self::isSafeUrl($currentImgUrl)) {
                     return null;
                 }
-                $currentImgUrl = $nextUrl;
-                continue;
+                $ch = curl_init($currentImgUrl);
+                if ($ch === false) {
+                    return null;
+                }
+
+                $imgBuffer = '';
+                $redirectLocation = null;
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => false,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_TIMEOUT => 4,
+                    CURLOPT_CONNECTTIMEOUT => 2,
+                    CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_USERAGENT => $imgUa,
+                    CURLOPT_HEADERFUNCTION => function ($chInstance, string $headerLine) use (&$redirectLocation): int {
+                        $parts = explode(':', $headerLine, 2);
+                        if (count($parts) === 2 && strtolower(trim($parts[0])) === 'location') {
+                            $redirectLocation = trim($parts[1]);
+                        }
+                        return strlen($headerLine);
+                    },
+                    CURLOPT_WRITEFUNCTION => function ($chInstance, string $chunk) use (&$imgBuffer, $maxBytes): int {
+                        if (strlen($imgBuffer) + strlen($chunk) > $maxBytes) {
+                            return 0;
+                        }
+                        $imgBuffer .= $chunk;
+                        return strlen($chunk);
+                    },
+                ]);
+
+                $ok = curl_exec($ch);
+                $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $contentType = strtolower(trim(explode(';', (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE))[0]));
+                if (\PHP_VERSION_ID < 80500) {
+                    @curl_close($ch);
+                }
+
+                if ($status >= 300 && $status < 400 && $redirectLocation !== null && $hop < $maxRedirects) {
+                    $nextUrl = self::resolveRedirectUrl($currentImgUrl, $redirectLocation);
+                    if ($nextUrl === null) {
+                        return null;
+                    }
+                    $currentImgUrl = $nextUrl;
+                    continue;
+                }
+                break;
             }
-            break;
+
+            if ($ok && $status >= 200 && $status < 300 && strlen($imgBuffer) >= 256) {
+                break;
+            }
+            if (!in_array($status, [401, 403, 429, 503], true)) {
+                break;
+            }
         }
 
         if (!$ok || $status < 200 || $status >= 300 || strlen($imgBuffer) < 256) {
@@ -1842,6 +1931,7 @@ final class LinkPreviewService
             'description' => "Explore {$cleanDomain}",
             'image_url' => null,
             'card_type' => 'summary_large_image',
+            'is_synthesized_fallback' => true,
         ];
     }
 

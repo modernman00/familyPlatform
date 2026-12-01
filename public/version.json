@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Feat(pwa): auto-apply service worker updates in real time on controllerchange and foreground resume",
+    "title": "Fix(profile): restore profileTourQuickBtn trigger in leftColumn",
     "notes": [
-        "Feat(pwa): auto-apply service worker updates in real time on controllerchange and foreground resume",
-        "Fix(pwa): add zero-dep inline @mention & confirm-share fallback, cache-bust chunk ./index.js imports, and purge stale SW caches",
-        "Fix(composer): restore synchronous composer loading, mobile @mention reliability & SW version auto-sync"
+        "Fix(profile): restore profileTourQuickBtn trigger in leftColumn",
+        "Hide feed games banner, fix multi-family approval visibility, and improve bottom nav touch clicks",
+        "Profile widgets summary client, timezone-aware digest & reel curation, and preflight hardening"
     ],
-    "released_at": "2026-11-30",
-    "commit": "45f370fd"
+    "released_at": "2026-12-01",
+    "commit": "e911b96f"
 }
