@@ -251,27 +251,63 @@ final class FamilyRequestFlowTest extends FamilyRequestTestCase
         $this->seedMember($adminId, $familyCode, 'Admin', 'Olaogun');
         $this->seedMember($memberId, $familyCode, 'Test', 'Member');
 
-        $this->pdo->prepare(
-            'INSERT INTO user_families (user_id, family_code, status, role) VALUES (?, ?, "approved", "member")'
-        )->execute([$memberId, $familyCode]);
+        $stmtInsert = $this->pdo->prepare(
+            'INSERT INTO user_families (user_id, family_code, status, role) VALUES (?, ?, ?, ?)'
+        );
+        $stmtInsert->execute([$adminId, $familyCode, 'approved', 'admin']);
+        $stmtInsert->execute([$memberId, $familyCode, 'approved', 'member']);
 
-        $this->authenticateAs($adminId);
+        try {
+            $this->authenticateAs($adminId);
 
-        $controller = new \App\controller\members\AllMembersController();
-        $response = $this->captureJsonOutput(fn() => $controller->removeProfile($memberId));
+            $controller = new \App\controller\members\AllMembersController();
+            $response = $this->captureJsonOutput(fn() => $controller->removeProfile($memberId));
 
-        $this->assertSame('success', $response['status'] ?? null);
+            $this->assertSame('success', $response['status'] ?? null);
 
-        // Verify member is no longer in user_families for this code
-        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM user_families WHERE user_id = ? AND family_code = ?');
-        $stmt->execute([$memberId, $familyCode]);
-        $this->assertSame(0, (int)$stmt->fetchColumn(), 'Target member should be deleted from user_families.');
+            // Verify member is no longer in user_families for this code
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM user_families WHERE user_id = ? AND family_code = ?');
+            $stmt->execute([$memberId, $familyCode]);
+            $this->assertSame(0, (int)$stmt->fetchColumn(), 'Target member should be deleted from user_families.');
 
-        // Verify target member's personal famCode was isolated away from SAMEFAM123
-        $stmtPersonal = $this->pdo->prepare('SELECT famCode FROM personal WHERE id = ?');
-        $stmtPersonal->execute([$memberId]);
-        $newFamCode = $stmtPersonal->fetchColumn();
-        $this->assertNotSame($familyCode, $newFamCode, 'Target member should be switched to their own solo family code.');
+            // Verify target member's personal famCode was isolated away from SAMEFAM123
+            $stmtPersonal = $this->pdo->prepare('SELECT famCode FROM personal WHERE id = ?');
+            $stmtPersonal->execute([$memberId]);
+            $newFamCode = $stmtPersonal->fetchColumn();
+            $this->assertNotSame($familyCode, $newFamCode, 'Target member should be switched to their own solo family code.');
+        } finally {
+            $this->pdo->prepare('DELETE FROM user_families WHERE user_id IN (?, ?)')->execute([$adminId, $memberId]);
+        }
+    }
+
+    public function test_remove_profile_non_admin_same_family_member_is_rejected(): void
+    {
+        $callerId = $this->testMemberId('caller');
+        $memberId = $this->testMemberId('member');
+        $familyCode = 'SAMEFAMNONADMIN123';
+        $this->seedMember($callerId, $familyCode, 'Regular', 'Member');
+        $this->seedMember($memberId, $familyCode, 'Target', 'Member');
+
+        $stmtInsert = $this->pdo->prepare(
+            'INSERT INTO user_families (user_id, family_code, status, role) VALUES (?, ?, ?, ?)'
+        );
+        $stmtInsert->execute([$callerId, $familyCode, 'approved', 'member']);
+        $stmtInsert->execute([$memberId, $familyCode, 'approved', 'member']);
+
+        try {
+            $this->authenticateAs($callerId);
+
+            $controller = new \App\controller\members\AllMembersController();
+            $response = $this->captureJsonOutput(fn() => $controller->removeProfile($memberId));
+
+            $this->assertSame('error', $response['status'] ?? null);
+
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM user_families WHERE user_id = ? AND family_code = ?');
+            $stmt->execute([$memberId, $familyCode]);
+            $this->assertSame(1, (int)$stmt->fetchColumn(), 'Non-admin caller must not evict target from user_families.');
+        } finally {
+            $this->pdo->prepare('DELETE FROM user_families WHERE user_id IN (?, ?)')->execute([$callerId, $memberId]);
+        }
     }
 
     public function test_remove_profile_non_existent_connection_returns_404(): void
