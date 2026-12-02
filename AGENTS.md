@@ -41,6 +41,7 @@ Inspired by the 7-component automated production pipeline—and hardened with 3 
    - **Overnight / long-running autonomous target** → `/goal` + `Carbon` or `Argon`.
    - **Frontend / UI pass** → `Carbon` or `Argon` (High Thinking) + `/browser` for visual QA.
    - **Standard feature / bug (Tier 1–2)** → `Hydrogen` (Tier 1) or `Neon` / `Argon` (Tier 2), executing Stages 1–10 autonomously to completion.
+5. **Mandatory Tier 2/3 Plan Review Pause:** On **Tier 2 and Tier 3** tasks, **ALWAYS pause** after Stage 2 (`Refined Brief`, `5-Bullet Research Brief`, and Implementation Plan listing target files, data shapes, and edge cases) for CEO approval before writing code — unless `/goal` or explicit zero-stop execution is requested.
 
 ---
 
