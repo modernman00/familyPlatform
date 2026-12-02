@@ -30,11 +30,11 @@ final class ProfileWidgetsController extends BaseController
      */
     private static function resolveSessionFamilyContext(string $userId): array
     {
-        $primaryFamCode = is_string($_SESSION['famCode'] ?? null)
-            ? ltrim(strtoupper(trim($_SESSION['famCode'])), '#')
-            : '';
-        $rawFamCodes = $_SESSION['famCodes'] ?? ($primaryFamCode !== '' ? [$primaryFamCode] : []);
-        $famCodes = is_array($rawFamCodes) ? array_values(array_filter(array_map('strval', $rawFamCodes))) : [];
+        $primaryFamCode = BaseController::getActiveFamilyCode($userId);
+        $famCodes = BaseController::getUserFamilyCodes($userId);
+        if ($primaryFamCode !== '' && !in_array($primaryFamCode, $famCodes, true)) {
+            array_unshift($famCodes, $primaryFamCode);
+        }
 
         return [
             'primaryFamCode' => $primaryFamCode,

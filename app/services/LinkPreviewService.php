@@ -1936,6 +1936,22 @@ final class LinkPreviewService
     }
 
     /**
+     * Detects whether a canonical redirect URL landed on a generic platform login gate
+     * (e.g. Facebook /login.php or Instagram /accounts/login/) rather than the shared resource.
+     */
+    private static function isAuthWallRedirectUrl(string $url): bool
+    {
+        if ($url === '') {
+            return false;
+        }
+        $path = strtolower((string)(parse_url($url, PHP_URL_PATH) ?? ''));
+        if ($path === '') {
+            return false;
+        }
+        return (bool)preg_match('#^/(?:login(?:\.php)?|accounts/login|checkpoint)(?:/|$)#i', $path);
+    }
+
+    /**
      * Formats preview data into standard front-end contract.
      *
      * @param array<string, mixed> $data
@@ -1946,7 +1962,7 @@ final class LinkPreviewService
     {
         $url = self::decodeMetaUrl((string)($data['canonical_url'] ?? $data['url'] ?? $sourceRequestedUrl ?? ''));
         $requestedUrl = self::decodeMetaUrl($sourceRequestedUrl ?? (string)($data['url'] ?? $url));
-        if ($url === '') {
+        if ($url === '' || ($requestedUrl !== '' && self::isAuthWallRedirectUrl($url) && !self::isAuthWallRedirectUrl($requestedUrl))) {
             $url = $requestedUrl;
         }
         $domain = (string)($data['domain'] ?? parse_url($url, PHP_URL_HOST) ?? '');

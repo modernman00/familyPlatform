@@ -200,6 +200,35 @@ foreach ($iterator as $file) {
             }
         }
     }
+
+    // --- CHECK 12: DUAL-FAMILY-CODE ROSTER PARITY GUARD ---
+    // Multi-member roster queries in app/ must use BaseController::getApprovedMembersForFamilyCode()
+    // or include user_families (status='approved'), never raw `WHERE ... p.famCode = ?` alone.
+    if (
+        $extension === 'php'
+        && str_contains($filePath, '/app/')
+        && !preg_match('#/(BaseController|AllMembersData|FamilyCodeApprovalService|FamilyMigrationService|FamilyCodeRenameService|BirthFamilyCodeService|OmniSearchService|OnboardingService|LineagePromptService|FamilyTreeAccessService|KinWhisperService|AllMembersController|Register|OAuthController)\.php$#', $filePath)
+    ) {
+        if (preg_match_all('/SELECT\b[^;]{0,600}\bFROM\s+personal(?:\s+(?:AS\s+)?p)?\b[^;]{0,600}\bWHERE\b[^;]{0,300}\b(?:p\.)?famCode\s*=\s*\?/is', $content, $rosterMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($rosterMatches[0] as $rMatch) {
+                $stmtEnd = strpos($content, ';', $rMatch[1]);
+                $sqlSnippet = $stmtEnd !== false
+                    ? substr($content, $rMatch[1], $stmtEnd - $rMatch[1])
+                    : substr($content, $rMatch[1], 800);
+                if (stripos($sqlSnippet, 'user_families') === false && !preg_match('/\b(?:p\.)?id\s*(?:=|IN)\s*/i', $sqlSnippet)) {
+                    $lineNumber = substr_count(substr($content, 0, $rMatch[1]), "\n") + 1;
+                    $violations[] = [
+                        'severity' => 'CRITICAL',
+                        'rule' => 'MUST-HAVE #12: Single-Code Roster Query Excludes Dual-Code Birth Members',
+                        'file' => $filePath,
+                        'line' => $lineNumber,
+                        'remediation' => 'Use `BaseController::getApprovedMembersForFamilyCode($famCode)` or join/check `user_families (status = \'approved\')` alongside `personal.famCode`.',
+                    ];
+                    $exitCode = 1;
+                }
+            }
+        }
+    }
 }
 
 // --- CHECK 5: UNIVERSAL BUTTON SPINNER INVARIANT (JUMOKE MANDATE) ---

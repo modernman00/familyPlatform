@@ -948,6 +948,7 @@ body.dark-theme .fhub #familyAiContent .form-select option { background: #0f172a
 
 @section('content')
 <div class="container-fluid py-4 fhub" style="max-width: 1200px;">
+    @include('partials.dual_family_switcher')
     {{-- Hub Header Banner with User's Exact High-Definition Artwork & Interactive Hotspots --}}
     <div class="ai-hub-hero-banner shadow-sm">
         <h1 class="visually-hidden">Family Hub &mdash; The Fun Place</h1>

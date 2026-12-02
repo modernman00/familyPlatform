@@ -5,6 +5,7 @@
 @push('styles')
     <link rel="preload" href="/public/css/outfit.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="/public/css/outfit.css"></noscript>
+    <link rel="stylesheet" href="/public/css/feed-cards.css?v={{ assetVersion('css/feed-cards.css') }}">
     <link rel="stylesheet" href="/public/css/seeProfile.css?v={{ assetVersion('css/seeProfile.css') }}">
 @endpush
 
@@ -116,7 +117,7 @@
                                title="Create your living 3D avatar"
                                aria-label="Create your living 3D avatar"
                                onclick="event.stopPropagation()">
-                                <i class="bi bi-person-bounding-box" aria-hidden="true"></i>
+                                <i class="bi bi-stars" aria-hidden="true"></i>
                             </a>
                             <input type="file"
                                    id="directAvatarUploadInput"
@@ -171,6 +172,13 @@
                                 <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                 <span>Edit Profile</span>
                             </button>
+                            <a href="/kin-whispers" class="sp-action-pill sp-action-pill--outline" title="Open FamChat — Private family messages and voice dedications">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink: 0;">
+                                    <path d="M12 3C6.48 3 2 6.82 2 11.5C2 13.68 2.98 15.66 4.6 17.16L3.4 21L7.72 19.3C9.07 19.75 10.51 20 12 20C17.52 20 22 16.18 22 11.5C22 6.82 17.52 3 12 3Z" fill="#a31621"/>
+                                    <path d="M12 15.4C12 15.4 8.2 13.1 8.2 10.6C8.2 9.4 9.15 8.5 10.25 8.5C10.95 8.5 11.58 8.85 12 9.45C12.42 8.85 13.05 8.5 13.75 8.5C14.85 8.5 15.8 9.4 15.8 10.6C15.8 13.1 12 15.4 12 15.4Z" fill="#ffffff"/>
+                                </svg>
+                                <span>FamChat</span>
+                            </a>
                             <a href="/profilepage/gallery" class="sp-action-pill sp-action-pill--outline" title="Manage your personal photo gallery">
                                 <i class="bi bi-images" aria-hidden="true"></i>
                                 <span>Photo Gallery</span>
@@ -181,7 +189,10 @@
                             </a>
                         @else
                             <a href="/kin-whispers?recipient_id={{ urlencode($targetMemberId) }}" class="sp-action-pill sp-action-pill--primary" title="Send a private FamChat message to {{ $data['fullName'] }}">
-                                <i class="bi bi-lock"></i>
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink: 0;">
+                                    <path d="M12 3C6.48 3 2 6.82 2 11.5C2 13.68 2.98 15.66 4.6 17.16L3.4 21L7.72 19.3C9.07 19.75 10.51 20 12 20C17.52 20 22 16.18 22 11.5C22 6.82 17.52 3 12 3Z" fill="currentColor"/>
+                                    <path d="M12 15.4C12 15.4 8.2 13.1 8.2 10.6C8.2 9.4 9.15 8.5 10.25 8.5C10.95 8.5 11.58 8.85 12 9.45C12.42 8.85 13.05 8.5 13.75 8.5C14.85 8.5 15.8 9.4 15.8 10.6C15.8 13.1 12 15.4 12 15.4Z" fill="#a31621"/>
+                                </svg>
                                 <span>FamChat</span>
                             </a>
                             <span class="sp-action-pill sp-action-pill--connected" title="Connected family member">
@@ -351,21 +362,26 @@
                             <span class="sp-gallery-count-link">{{ count($timelinePosts ?? []) }} {{ count($timelinePosts ?? []) === 1 ? 'post' : 'posts' }}</span>
                         </div>
 
+                        <div id="sp-timeline-island-root" x-ignore>
                         @if(!empty($timelinePosts))
                             <div class="sp-timeline-feed">
                                 @foreach($timelinePosts as $tPost)
                                     @php
                                         $tPostNo = (int)($tPost['post_no'] ?? 0);
-                                        $tRawMsg = (string)($tPost['postMessage'] ?? ($tPost['displayMessage'] ?? ''));
-                                        $tMsg = trim((string)preg_replace('/\[style:[a-z0-9_]+\]\s*/i', '', $tRawMsg));
+                                        $tWillRenderPreview = \App\services\ProfileTimelinePostPresenter::shouldRenderLinkPreview($tPost);
+                                        $tStageMeta = \App\services\ProfileTimelinePostPresenter::resolveStageMeta($tPost);
+                                        $tCleanCaption = \App\services\ProfileTimelinePostPresenter::getCleanCaption($tPost, $tWillRenderPreview);
+                                        $tArEmoji = isset($tPost['ar_emoji']) && is_string($tPost['ar_emoji']) ? $tPost['ar_emoji'] : null;
+                                        $tRichHtml = \App\services\ProfileTimelinePostPresenter::renderRichPostHtml($tCleanCaption, $tArEmoji, $tStageMeta !== null);
                                         $tDate = (string)($tPost['date_created'] ?? '');
                                         $tImages = is_array($tPost['images'] ?? null) ? $tPost['images'] : [];
                                         $tImageCount = count($tImages);
                                         $tReactionsCount = (int)($tPost['reactions_count'] ?? (is_array($tPost['reactions'] ?? null) ? count($tPost['reactions']) : 0));
                                         $tCommentsCount = (int)($tPost['comments_count'] ?? 0);
                                         $tAuthorAvatar = '/resources/images/profile/' . ($data['profilePics'] ?? 'avatarM.png');
+                                        $tLinkPreview = ($tWillRenderPreview && is_array($tPost['link_preview'] ?? null)) ? $tPost['link_preview'] : null;
                                     @endphp
-                                    <div class="sp-timeline-item">
+                                    <div class="sp-timeline-item" data-timeline-post-no="{{ $tPostNo }}">
                                         <span class="sp-timeline-node" aria-hidden="true"></span>
                                         <article class="sp-timeline-card">
                                             <div class="sp-timeline-header">
@@ -386,8 +402,82 @@
                                                 @endif
                                             </div>
 
-                                            @if($tMsg !== '')
-                                                <p class="sp-timeline-body">{{ $tMsg }}</p>
+                                            @if($tRichHtml !== '')
+                                                @if($tImageCount === 0 && $tStageMeta !== null)
+                                                    @php
+                                                        $tStageLen = mb_strlen($tCleanCaption);
+                                                        $tStageBodyCls = $tStageLen <= 120 ? 'fp-text-stage__body--hero' : ($tStageLen <= 260 ? 'fp-text-stage__body--prose' : 'fp-text-stage__body--extended');
+                                                    @endphp
+                                                    <div class="post-content mb-3">
+                                                        <div class="fp-text-stage fp-text-stage--{{ $tStageMeta['slug'] }}{{ $tStageMeta['category'] === 'scenic' ? ' fp-text-stage--scenic' : '' }}" data-testid="feed-text-stage-card">
+                                                            <div class="fp-text-stage__orb fp-text-stage__orb--a" aria-hidden="true"></div>
+                                                            <div class="fp-text-stage__orb fp-text-stage__orb--b" aria-hidden="true"></div>
+                                                            @if($tStageMeta['category'] === 'scenic')
+                                                                <div class="fp-text-stage__bokeh" aria-hidden="true"></div>
+                                                            @else
+                                                                <div class="fp-text-stage__grid" aria-hidden="true"></div>
+                                                            @endif
+                                                            @if(!empty($tStageMeta['badge']))
+                                                                <div class="fp-text-stage__header">
+                                                                    <span class="fp-stage-badge"><span>{{ $tStageMeta['badge'] }}</span></span>
+                                                                </div>
+                                                            @endif
+                                                            <div class="fp-text-stage__body {{ $tStageBodyCls }}">{!! $tRichHtml !!}</div>
+                                                        </div>
+                                                    </div>
+                                                @else
+                                                    <div class="sp-timeline-body">{!! $tRichHtml !!}</div>
+                                                @endif
+                                            @endif
+
+                                            @if($tLinkPreview !== null)
+                                                @php
+                                                    $lpUrlRaw = (string)($tLinkPreview['url'] ?? '');
+                                                    $lpOrigRaw = (string)($tLinkPreview['original_url'] ?? '');
+                                                    $lpHref = (str_contains($lpUrlRaw, '/login') && $lpOrigRaw !== '') ? $lpOrigRaw : ($lpUrlRaw !== '' ? $lpUrlRaw : ($lpOrigRaw !== '' ? $lpOrigRaw : '#'));
+                                                    $lpImg = trim(str_replace('&amp;', '&', (string)($tLinkPreview['image'] ?? '')));
+                                                    $lpTitle = (string)($tLinkPreview['title'] ?? $lpHref);
+                                                    $lpDesc = (string)($tLinkPreview['description'] ?? '');
+                                                    $lpSite = (string)($tLinkPreview['site_name'] ?? ($tLinkPreview['domain'] ?? 'Web Link'));
+                                                    $lpDomain = (string)($tLinkPreview['domain'] ?? $lpSite);
+                                                    $lpCta = (string)($tLinkPreview['cta_label'] ?? 'Open Link →');
+                                                    $lpIcon = \App\services\ProfileTimelinePostPresenter::resolvePlatformIconClass($tLinkPreview);
+                                                @endphp
+                                                <div class="link-preview-container mb-3" data-render-mode="{{ $tLinkPreview['render_mode'] ?? 'external_card' }}">
+                                                    <a href="{{ $lpHref }}" target="_blank" rel="noopener noreferrer" class="link-preview-card text-decoration-none rounded-3 overflow-hidden shadow-sm">
+                                                        @if($lpImg !== '')
+                                                            <div class="link-preview-card__media">
+                                                                <img src="{{ $lpImg }}" alt="{{ $lpTitle }}" class="w-100 h-100 object-fit-cover" loading="lazy" referrerpolicy="no-referrer">
+                                                                <span class="link-preview-card__platform-pill">{{ $lpSite }}</span>
+                                                            </div>
+                                                        @endif
+                                                        <div class="p-3 link-preview-card__body">
+                                                            <div class="d-flex justify-content-between align-items-center mb-1 link-preview-card__eyebrow">
+                                                                <small class="text-uppercase fw-semibold">{{ $lpDomain }}</small>
+                                                                <small class="fw-medium link-preview-card__type">
+                                                                    <i class="bi bi-lightning-charge-fill me-1" aria-hidden="true"></i> Rich Preview
+                                                                </small>
+                                                            </div>
+                                                            <div class="d-flex align-items-start gap-3">
+                                                                @if($lpImg === '')
+                                                                    <div class="link-preview-card__icon-tile" aria-hidden="true">
+                                                                        <i class="bi {{ $lpIcon }}"></i>
+                                                                    </div>
+                                                                @endif
+                                                                <div class="min-w-0 flex-grow-1">
+                                                                    <h4 class="h6 fw-bold mb-1 link-preview-card__title">{{ $lpTitle }}</h4>
+                                                                    @if($lpDesc !== '')
+                                                                        <p class="small mb-2 link-preview-card__desc">{{ $lpDesc }}</p>
+                                                                    @endif
+                                                                </div>
+                                                            </div>
+                                                            <div class="pt-2 d-flex justify-content-between align-items-center link-preview-card__footer">
+                                                                <span class="small text-truncate link-preview-card__url" style="max-width: 58%;">{{ $lpSite }}</span>
+                                                                <span class="badge rounded-pill px-3 py-1 link-preview-card__cta d-inline-flex align-items-center">{{ $lpCta }}</span>
+                                                            </div>
+                                                        </div>
+                                                    </a>
+                                                </div>
                                             @endif
 
                                             @if($tImageCount > 0)
@@ -448,6 +538,7 @@
                                 @endif
                             </div>
                         @endif
+                        </div>
                     </div>
                 </div>
             </div>
@@ -579,8 +670,16 @@
         $seeProfileBootstrapJson = json_encode([
             'publicPhotos' => array_values($publicPhotos ?? []),
             'memberId' => (string)($viewedMemberId ?? ($data['id'] ?? '')),
+            'memberName' => (string)($data['fullName'] ?? 'Family Member'),
+            'memberAvatar' => '/resources/images/profile/' . ($data['profilePics'] ?? 'avatarM.png'),
+            'userId' => $viewerIdForProfile,
+            'famCode' => (string)($_SESSION['famCode'] ?? ''),
+            'csrfToken' => (string)($_SESSION['token'] ?? ''),
             'canEditCover' => !empty($canEditCover),
             'isOwnProfile' => !empty($ownProfile),
+            'timelinePosts' => array_values($timelinePosts ?? []),
+            'timelineHasMore' => !empty($timelineHasMore),
+            'timelineNextCursor' => $timelineNextCursor ?? null,
         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}';
     @endphp
     <script type="application/json" id="see-profile-bootstrap">{!! $seeProfileBootstrapJson !!}</script>

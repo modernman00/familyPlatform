@@ -37,13 +37,7 @@ final class FamilyJournalController extends BaseController
             throw new ForbiddenException("Authentication required to access family journals.");
         }
 
-        $famCode = (string)($_SESSION['famCode'] ?? '');
-        if (empty($famCode)) {
-            $userRow = SelectFn::selectOneRow('personal', 'id', $this->userId);
-            $famCode = (string)($userRow['famCode'] ?? '');
-            $_SESSION['famCode'] = $famCode;
-        }
-        $this->famCode = $famCode;
+        $this->famCode = BaseController::getActiveFamilyCode($this->userId);
         if (empty($this->famCode)) {
             throw new ForbiddenException("Active family group membership is required to access family chronicles.");
         }

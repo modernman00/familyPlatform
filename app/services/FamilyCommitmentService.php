@@ -1159,10 +1159,8 @@ final class FamilyCommitmentService
 
         $famCode = (string)($row['fam_code'] ?? '');
         if ($famCode !== '') {
-            $stmt = $this->pdo->prepare('SELECT id FROM personal WHERE famCode = ? AND deleted_at IS NULL');
-            $stmt->execute([$famCode]);
-            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $uid) {
-                $uidStr = (string)$uid;
+            foreach (\App\controller\BaseController::getApprovedMembersForFamilyCode($famCode) as $member) {
+                $uidStr = $member['id'];
                 if ($uidStr !== '' && !in_array($uidStr, $ids, true)) {
                     $ids[] = $uidStr;
                 }

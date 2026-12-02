@@ -24,3 +24,6 @@ $router->map('POST', '/account/request-deletion', 'App\controller\members\DataPr
 $router->map('GET', '/api/privacy/restrictions', 'App\controller\members\MemberRestrictionController@listDirectory', 'api_privacy_restrictions_list');
 $router->map('POST', '/api/privacy/restrictions/update', 'App\controller\members\MemberRestrictionController@upsert', 'api_privacy_restrictions_upsert');
 $router->map('POST', '/api/privacy/restrictions/remove', 'App\controller\members\MemberRestrictionController@remove', 'api_privacy_restrictions_remove');
+
+// Active Family Code Switcher for Bucket B dual-code rooms
+$router->map('POST', '/api/family-code/switch-active', 'App\controller\members\SettingController@switchActiveFamilyCode', 'api_family_code_switch_active');

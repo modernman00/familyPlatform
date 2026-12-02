@@ -211,10 +211,18 @@ class BaseController
             }
 
             // Silas Guard: Verify token_version against account table to prevent revoked sessions
-            $dbTable = $_ENV['DB_TABLE_LOGIN'] ?? 'account';
-            $stmt = Db::connect2()->prepare("SELECT token_version, type, email, status FROM {$dbTable} WHERE id = ? LIMIT 1");
-            $stmt->execute([$userId]);
-            $accountRow = $stmt->fetch(\PDO::FETCH_ASSOC);
+            $rawTable = (string) ($_ENV['DB_TABLE_LOGIN'] ?? 'account');
+            $dbTable = in_array($rawTable, ['account', 'users', 'login'], true) ? $rawTable : 'account';
+            $sqlAccount = sprintf('SELECT token_version, type, email, status FROM `%s` WHERE id = ? LIMIT 1', $dbTable);
+
+            try {
+                $stmt = Db::connect2()->prepare($sqlAccount);
+                $stmt->execute([$userId]);
+                $accountRow = $stmt->fetch(\PDO::FETCH_ASSOC);
+            } catch (\PDOException $pdoEx) {
+                error_log('rehydrateSession transient DB error: ' . $pdoEx->getMessage());
+                return;
+            }
 
             if (!$accountRow) {
                 throw new \Exception("Account no longer exists");
@@ -243,27 +251,45 @@ class BaseController
             $_SESSION['user_id'] = $userId;
             $_SESSION['loggedIn'] = true;
 
-            // Also hydrate famCode if empty
+            // Also hydrate famCode if empty (non-fatal on transient DB error)
             if (empty($_SESSION['famCode'])) {
-                $pStmt = Db::connect2()->prepare("SELECT famCode FROM personal WHERE id = ? LIMIT 1");
-                $pStmt->execute([$userId]);
-                $famCode = $pStmt->fetchColumn();
-                if ($famCode) {
-                    $_SESSION['famCode'] = (string) $famCode;
+                try {
+                    $pStmt = Db::connect2()->prepare("SELECT famCode FROM personal WHERE id = ? LIMIT 1");
+                    $pStmt->execute([$userId]);
+                    $famCode = $pStmt->fetchColumn();
+                    if ($famCode) {
+                        $_SESSION['famCode'] = (string) $famCode;
+                    }
+                } catch (\PDOException $e) {
+                    error_log('rehydrateSession famCode lookup skipped: ' . $e->getMessage());
                 }
             }
         } catch (\Throwable $e) {
-            // Invalid, expired, revoked, or tampered token: silently clear the dead cookie
+            error_log('rehydrateSession cleared invalid auth cookie: ' . $e->getMessage());
+            // Invalid, expired, revoked, or tampered token: clear the dead cookie (host-only + legacy domain)
             $isHttps = (isset($_SERVER['HTTPS']) && ($_SERVER['HTTPS'] === 'on' || $_SERVER['HTTPS'] === 1)) ||
                 (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+            $appEnv = strtolower((string) ($_ENV['APP_ENV'] ?? 'production'));
+            $secure = !in_array($appEnv, ['local', 'development'], true) && $isHttps;
             if (!headers_sent()) {
-                setcookie($tokenName, '', [
+                $clearOpts = [
                     'expires' => time() - 3600,
                     'path' => '/',
-                    'secure' => $isHttps,
+                    'secure' => $secure,
                     'httponly' => true,
-                    'samesite' => 'Lax'
-                ]);
+                    'samesite' => 'Lax',
+                ];
+                setcookie($tokenName, '', $clearOpts);
+
+                $cookieDomain = trim((string) ($_ENV['COOKIE_DOMAIN'] ?? ''));
+                if ($cookieDomain === '') {
+                    $parsedHost = parse_url((string) ($_ENV['APP_URL'] ?? ''), PHP_URL_HOST);
+                    $cookieDomain = is_string($parsedHost) ? trim($parsedHost) : '';
+                }
+                if ($cookieDomain !== '') {
+                    $clearOpts['domain'] = $cookieDomain;
+                    setcookie($tokenName, '', $clearOpts);
+                }
             }
         }
     }
@@ -399,15 +425,23 @@ class BaseController
      */
     public static function sessionSharesFamily(string $famCode): bool
     {
-        $normalize = static fn(string $c): string => strtoupper(ltrim(trim($c), '#'));
-        $normFamCode = $normalize($famCode);
+        $normFamCode = self::normaliseFamilyCode($famCode);
         if ($normFamCode === '') {
+            return false;
+        }
+
+        $sessionId = isset($_SESSION['id']) && is_scalar($_SESSION['id']) ? trim((string) $_SESSION['id']) : '';
+        if ($sessionId !== '') {
+            return in_array($normFamCode, self::getUserFamilyCodes($sessionId, true), true);
+        }
+
+        if (!empty($_SESSION['is_pending_approval'])) {
             return false;
         }
 
         $sessionCodes = [];
         if (!empty($_SESSION['famCode']) && is_string($_SESSION['famCode'])) {
-            $sessionCodes[] = $normalize($_SESSION['famCode']);
+            $sessionCodes[] = self::normaliseFamilyCode($_SESSION['famCode']);
         }
         $many = $_SESSION['famCodes'] ?? [];
         if (is_string($many)) {
@@ -416,38 +450,12 @@ class BaseController
         if (is_array($many)) {
             foreach ($many as $fc) {
                 if (is_string($fc) && trim($fc) !== '') {
-                    $sessionCodes[] = $normalize($fc);
+                    $sessionCodes[] = self::normaliseFamilyCode($fc);
                 }
             }
         }
-        if (in_array($normFamCode, $sessionCodes, true)) {
-            return true;
-        }
 
-        $sessionId = isset($_SESSION['id']) && is_scalar($_SESSION['id']) ? (string) $_SESSION['id'] : '';
-        if ($sessionId === '') {
-            return false;
-        }
-
-        try {
-            $stmt = Db::connect2()->prepare(
-                "SELECT 1 FROM user_families WHERE user_id = ? AND UPPER(TRIM(REPLACE(family_code, '#', ''))) = ? LIMIT 1"
-            );
-            $stmt->execute([$sessionId, $normFamCode]);
-            if ((bool) $stmt->fetchColumn()) {
-                return true;
-            }
-
-            // Fallback to personal table
-            $stmtPersonal = Db::connect2()->prepare(
-                "SELECT 1 FROM personal WHERE id = ? AND UPPER(TRIM(REPLACE(famCode, '#', ''))) = ? LIMIT 1"
-            );
-            $stmtPersonal->execute([$sessionId, $normFamCode]);
-            return (bool) $stmtPersonal->fetchColumn();
-        } catch (\Throwable $e) {
-            error_log('sessionSharesFamily check failed: ' . $e->getMessage());
-            return false;
-        }
+        return in_array($normFamCode, $sessionCodes, true);
     }
 
     /**
@@ -478,6 +486,14 @@ class BaseController
         }
         if ($memberId === '') {
             return false;
+        }
+
+        $viewerCodes = self::getUserFamilyCodes($sessionId);
+        if ($viewerCodes !== []) {
+            $memberCodes = self::getUserFamilyCodes($memberId, false);
+            if (array_intersect($viewerCodes, $memberCodes) !== []) {
+                return true;
+            }
         }
 
         try {
@@ -525,12 +541,60 @@ class BaseController
             return [];
         }
 
+        $approvedMap = [];
+        $blockedMap = [];
+        $hasAnyUfRow = false;
+        $pCode = '';
+
+        try {
+            $db = Db::connect2();
+            $stmtUf = $db->prepare("SELECT family_code, status FROM user_families WHERE user_id = ?");
+            $stmtUf->execute([$cleanUserId]);
+            $ufRows = $stmtUf->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+
+            $hasAnyUfRow = !empty($ufRows);
+            foreach ($ufRows as $row) {
+                $n = self::normaliseFamilyCode((string)($row['family_code'] ?? ''));
+                if ($n === '') {
+                    continue;
+                }
+                if (strtolower((string)($row['status'] ?? '')) === 'approved') {
+                    $approvedMap[$n] = true;
+                    unset($blockedMap[$n]);
+                } elseif (!isset($approvedMap[$n])) {
+                    $blockedMap[$n] = true;
+                }
+            }
+
+            $stmtP = $db->prepare("SELECT famCode FROM personal WHERE id = ? LIMIT 1");
+            $stmtP->execute([$cleanUserId]);
+            $pCode = self::normaliseFamilyCode((string)($stmtP->fetchColumn() ?: ''));
+        } catch (\Throwable $e) {
+            error_log('getUserFamilyCodes failed: ' . $e->getMessage());
+        }
+
         $codes = [];
+        // Keep primary personal.famCode first when valid and not blocked by pending/rejected status
+        $pCodeValid = $pCode !== '' && !isset($blockedMap[$pCode]) && (!$hasAnyUfRow || !empty($approvedMap));
+        if ($pCodeValid) {
+            $codes[$pCode] = true;
+        }
+
+        foreach ($approvedMap as $code => $_) {
+            $codes[$code] = true;
+        }
+
         $sessionId = isset($_SESSION['id']) && is_scalar($_SESSION['id']) ? trim((string) $_SESSION['id']) : '';
-        if ($includeSession && $sessionId !== '' && hash_equals($sessionId, $cleanUserId) && empty($_SESSION['is_pending_approval'])) {
+        if (
+            $includeSession
+            && $sessionId !== ''
+            && hash_equals($sessionId, $cleanUserId)
+            && empty($_SESSION['is_pending_approval'])
+            && !$hasAnyUfRow
+        ) {
             if (!empty($_SESSION['famCode']) && is_string($_SESSION['famCode'])) {
                 $n = self::normaliseFamilyCode($_SESSION['famCode']);
-                if ($n !== '') {
+                if ($n !== '' && !isset($blockedMap[$n])) {
                     $codes[$n] = true;
                 }
             }
@@ -542,7 +606,7 @@ class BaseController
                 foreach ($many as $fc) {
                     if (is_string($fc)) {
                         $n = self::normaliseFamilyCode($fc);
-                        if ($n !== '') {
+                        if ($n !== '' && !isset($blockedMap[$n])) {
                             $codes[$n] = true;
                         }
                     }
@@ -550,35 +614,118 @@ class BaseController
             }
         }
 
-        try {
-            $db = Db::connect2();
-            $stmtUf = $db->prepare("SELECT family_code, status FROM user_families WHERE user_id = ?");
-            $stmtUf->execute([$cleanUserId]);
-            $ufRows = $stmtUf->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        return array_keys($codes);
+    }
 
-            $hasAnyUfRow = !empty($ufRows);
-            foreach ($ufRows as $row) {
-                if (strtolower((string)($row['status'] ?? '')) === 'approved') {
-                    $n = self::normaliseFamilyCode((string)($row['family_code'] ?? ''));
-                    if ($n !== '') {
-                        $codes[$n] = true;
-                    }
-                }
-            }
+    /**
+     * Resolve the active family code for family-scoped rooms/games (Bucket B).
+     * Honours $_SESSION['activeFamCode'] when the user holds that approved code,
+     * otherwise falls back to their primary family code without modifying personal.famCode.
+     */
+    public static function getActiveFamilyCode(?string $userId = null): string
+    {
+        $resolvedUserId = trim($userId ?? (isset($_SESSION['id']) && is_scalar($_SESSION['id']) ? (string) $_SESSION['id'] : ''));
+        $heldCodes = $resolvedUserId !== '' ? self::getUserFamilyCodes($resolvedUserId) : [];
 
-            if (!$hasAnyUfRow || !empty($codes)) {
-                $stmtP = $db->prepare("SELECT famCode FROM personal WHERE id = ? LIMIT 1");
-                $stmtP->execute([$cleanUserId]);
-                $pCode = self::normaliseFamilyCode((string)($stmtP->fetchColumn() ?: ''));
-                if ($pCode !== '' && (!$hasAnyUfRow || isset($codes[$pCode]))) {
-                    $codes[$pCode] = true;
-                }
-            }
-        } catch (\Throwable $e) {
-            error_log('getUserFamilyCodes failed: ' . $e->getMessage());
+        $active = isset($_SESSION['activeFamCode']) && is_scalar($_SESSION['activeFamCode'])
+            ? self::normaliseFamilyCode((string) $_SESSION['activeFamCode'])
+            : '';
+        if ($active !== '' && ($heldCodes === [] ? self::sessionSharesFamily($active) : in_array($active, $heldCodes, true))) {
+            return $active;
         }
 
-        return array_keys($codes);
+        if ($heldCodes !== []) {
+            return $heldCodes[0];
+        }
+
+        return isset($_SESSION['famCode']) && is_scalar($_SESSION['famCode'])
+            ? self::normaliseFamilyCode((string) $_SESSION['famCode'])
+            : '';
+    }
+
+    /**
+     * Switch the session's active Bucket B family code after verifying the user
+     * holds an approved membership for it.
+     */
+    public static function setActiveFamilyCode(string $famCode, ?string $userId = null): bool
+    {
+        $norm = self::normaliseFamilyCode($famCode);
+        if ($norm === '') {
+            return false;
+        }
+
+        $resolvedUserId = trim($userId ?? (isset($_SESSION['id']) && is_scalar($_SESSION['id']) ? (string) $_SESSION['id'] : ''));
+        if ($resolvedUserId === '') {
+            return false;
+        }
+
+        $heldCodes = self::getUserFamilyCodes($resolvedUserId);
+        if (!in_array($norm, $heldCodes, true)) {
+            return false;
+        }
+
+        $_SESSION['activeFamCode'] = $norm;
+        return true;
+    }
+
+    /**
+     * Return all approved members belonging to $famCode via either personal.famCode
+     * or user_families (status = 'approved'). Single source of truth for family-scoped
+     * rosters (Round Table, Tribunal, Commitments, AI Hub).
+     *
+     * @return list<array{id: string, firstName: string, lastName: string, profilePics: ?string}>
+     */
+    public static function getApprovedMembersForFamilyCode(string $famCode, string $excludeUserId = ''): array
+    {
+        $norm = self::normaliseFamilyCode($famCode);
+        if ($norm === '') {
+            return [];
+        }
+
+        try {
+            $db = Db::connect2();
+            $excludeClause = $excludeUserId !== '' ? ' AND p.id <> ?' : '';
+            $sql = sprintf(
+                "SELECT DISTINCT p.id, p.firstName, p.lastName, pp.img AS profilePics
+                 FROM personal p
+                 LEFT JOIN profilePics pp ON p.id = pp.id
+                 WHERE p.deleted_at IS NULL
+                   AND (
+                       (p.famCode IS NOT NULL AND p.famCode != '' AND UPPER(TRIM(REPLACE(p.famCode, '#', ''))) = ?)
+                       OR EXISTS (
+                           SELECT 1 FROM user_families uf
+                           WHERE uf.user_id = p.id
+                             AND LOWER(uf.status) = 'approved'
+                             AND UPPER(TRIM(REPLACE(uf.family_code, '#', ''))) = ?
+                       )
+                   )%s
+                 ORDER BY p.firstName ASC, p.lastName ASC",
+                $excludeClause
+            );
+
+            $params = [$norm, $norm];
+            if ($excludeUserId !== '') {
+                $params[] = $excludeUserId;
+            }
+
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+
+            $members = [];
+            foreach ($rows as $row) {
+                $members[] = [
+                    'id' => (string)($row['id'] ?? ''),
+                    'firstName' => (string)($row['firstName'] ?? ''),
+                    'lastName' => (string)($row['lastName'] ?? ''),
+                    'profilePics' => isset($row['profilePics']) && $row['profilePics'] !== '' ? (string)$row['profilePics'] : null,
+                ];
+            }
+            return $members;
+        } catch (\Throwable $e) {
+            error_log('[BaseController::getApprovedMembersForFamilyCode] ' . $e->getMessage());
+            return [];
+        }
     }
 
     /**

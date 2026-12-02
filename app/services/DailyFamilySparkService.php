@@ -876,10 +876,8 @@ final class DailyFamilySparkService
             return;
         }
         try {
-            $mStmt = $db->prepare("SELECT id, firstName, lastName FROM personal WHERE famCode = ? OR famCode = ?");
-            $mStmt->execute([$famCode, '#' . $famCode]);
             /** @var array<int, array<string, mixed>> $members */
-            $members = $mStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $members = \App\controller\BaseController::getApprovedMembersForFamilyCode($famCode);
             $mentionedIds = CommentThreadService::extractMentionedIds($replyBody, $members, $senderId);
             if ($mentionedIds === [] || !class_exists(NotificationOrchestrator::class)) {
                 return;

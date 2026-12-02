@@ -33,11 +33,18 @@ class AllMembersData extends InnerJoin
     public function getAllMembers(int|string $id): array
     {
         try {
-            $query = "SELECT DISTINCT p.id, p.firstName, p.lastName, p.famCode, p.created_at, 
+            $viewerId = (string)$id;
+            $viewerCodes = $this->resolveViewerFamilyCodes($viewerId);
+            $extraParams = [];
+            $caseSharesFam = $this->buildMemberSharesFamilyClause('am_case', $viewerCodes, $extraParams);
+            $whereSharesFam = $this->buildMemberSharesFamilyClause('am_where', $viewerCodes, $extraParams);
+
+            $query = sprintf(
+                "SELECT DISTINCT p.id, p.firstName, p.lastName, p.famCode, p.created_at, 
                        ofm.father_name AS fatherName, ofm.mother_name AS motherName, ofm.spouse_name AS spouseName, 
                        pp.img, c.email, c.country, c.mobile, 
                        CASE 
-                           WHEN p.famCode = user_p.famCode THEN 'family'
+                           WHEN %s THEN 'family'
                            WHEN rm.requester_id = :id5 AND rm.approver_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted') THEN 'approved_you'
                            WHEN rm.approver_id = :id6 AND rm.requester_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted') THEN 'you_approved'
                            ELSE 'other'
@@ -45,27 +52,30 @@ class AllMembersData extends InnerJoin
                        rm.requester_id, rm.approver_id, rm.status, rm.requesterCode,
                        rm.relationship_category, rm.relationship_role, rm.relationship_note
                 FROM personal AS p
-                  INNER JOIN personal AS user_p ON user_p.id = :id1
                    LEFT JOIN otherFamily AS ofm ON p.id = ofm.id
                    LEFT JOIN profilePics AS pp ON p.id = pp.id
                    LEFT JOIN contact AS c ON p.id = c.id
                    LEFT JOIN requestMgt AS rm ON ((p.id = rm.approver_id AND rm.requester_id = :id2) 
                                                OR (p.id = rm.requester_id AND rm.approver_id = :id3))
                 WHERE p.id != :id4 
-                  AND (p.famCode = user_p.famCode OR LOWER(rm.status) IN ('approved', 'accepted'))";
+                  AND p.deleted_at IS NULL
+                  AND (%s OR LOWER(rm.status) IN ('approved', 'accepted'))",
+                $caseSharesFam,
+                $whereSharesFam
+            );
 
             $result = self::connect2()->prepare($query);
-            $result->execute([
-                ':id1' => $id,
-                ':id2' => $id,
-                ':id3' => $id,
-                ':id4' => $id,
-                ':id5' => $id,
-                ':id6' => $id,
-            ]);
+            $execParams = array_merge([
+                ':id2' => $viewerId,
+                ':id3' => $viewerId,
+                ':id4' => $viewerId,
+                ':id5' => $viewerId,
+                ':id6' => $viewerId,
+            ], $extraParams);
+            $result->execute($execParams);
 
             $rows = $result->fetchAll(PDO::FETCH_ASSOC);
-            return $this->maskUnsharedFamilyCodes($this->uniqueById($rows), (string)$id);
+            return $this->maskUnsharedFamilyCodes($this->uniqueById($rows), $viewerId);
         } catch (PDOException $e) {
             showError($e);
             return [];
@@ -321,7 +331,12 @@ class AllMembersData extends InnerJoin
     {
         try {
             $isSuperAdmin = self::isSuperAdmin($userId) ? 1 : 0;
-            $sql = "
+            $viewerCodes = $this->resolveViewerFamilyCodes($userId, $famCode);
+            $famParams = [];
+            $sharesFamClause = $this->buildMemberSharesFamilyClause('dir_fam', $viewerCodes, $famParams);
+
+            $sql = sprintf(
+                "
             SELECT DISTINCT 
                 p.id,
                 p.firstName,
@@ -366,7 +381,7 @@ class AllMembersData extends InnerJoin
                 )
             WHERE 
                 p.id != :userId_where_not_me
-                AND (p.famCode != :famCode_outside OR :famCode_empty = '')
+                AND NOT (%s)
                 AND p.deleted_at IS NULL
                 AND (:is_super_admin = 1 OR LOWER(TRIM(COALESCE(c.show_my_profile, 'on'))) != 'off')
             ORDER BY 
@@ -374,12 +389,12 @@ class AllMembersData extends InnerJoin
                 p.lastName ASC
             LIMIT :limit_rows
             OFFSET :offset_rows
-            ";
+            ",
+                $sharesFamClause
+            );
 
             $stmt = self::connect2()->prepare($sql);
             $stmt->bindValue(':userId_where_not_me', $userId, \PDO::PARAM_STR);
-            $stmt->bindValue(':famCode_outside', $famCode, \PDO::PARAM_STR);
-            $stmt->bindValue(':famCode_empty', $famCode, \PDO::PARAM_STR);
             $stmt->bindValue(':req_case_approved_you', $userId, \PDO::PARAM_STR);
             $stmt->bindValue(':req_case_you_approved', $userId, \PDO::PARAM_STR);
             $stmt->bindValue(':req_join_outgoing', $userId, \PDO::PARAM_STR);
@@ -387,6 +402,9 @@ class AllMembersData extends InnerJoin
             $stmt->bindValue(':is_super_admin', $isSuperAdmin, \PDO::PARAM_INT);
             $stmt->bindValue(':limit_rows', $limit, \PDO::PARAM_INT);
             $stmt->bindValue(':offset_rows', $offset, \PDO::PARAM_INT);
+            foreach ($famParams as $paramName => $paramVal) {
+                $stmt->bindValue($paramName, $paramVal, \PDO::PARAM_STR);
+            }
 
             $stmt->execute();
             $result = $stmt->fetchAll(\PDO::FETCH_ASSOC);
@@ -726,35 +744,13 @@ class AllMembersData extends InnerJoin
     public static function getFamCode($id): array
     {
         try {
-            $query = "SELECT family_code FROM user_families WHERE user_id = :id AND status = 'approved'";
-            $statement = parent::connect2()->prepare($query);
-            $statement->execute(['id' => $id]);
-            $results = $statement->fetchAll(PDO::FETCH_ASSOC);
-            
-            $famCodes = array_column($results, 'family_code');
-            
-            // Fallback to legacy personal table ONLY if no rows exist in user_families (for transition safety).
-            // If the user has records in user_families (such as 'pending'), DO NOT fall back to prevent leaking unapproved codes.
-            if (empty($famCodes)) {
-                $hasUfStmt = parent::connect2()->prepare("SELECT COUNT(*) FROM user_families WHERE user_id = ?");
-                $hasUfStmt->execute([$id]);
-                $hasAnyUserFamilyRow = ((int)$hasUfStmt->fetchColumn()) > 0;
-
-                if (!$hasAnyUserFamilyRow) {
-                    $legacyQuery = "SELECT famCode FROM personal WHERE id = :id";
-                    $legacyStatement = parent::connect2()->prepare($legacyQuery);
-                    $legacyStatement->execute(['id' => $id]);
-                    $legacyResult = $legacyStatement->fetch(PDO::FETCH_ASSOC);
-                    if ($legacyResult && !empty($legacyResult['famCode'])) {
-                        $famCodes[] = $legacyResult['famCode'];
-                    }
-                }
-            }
+            $userId = is_scalar($id) ? (string)$id : '';
+            $famCodes = \App\controller\BaseController::getUserFamilyCodes($userId, false);
 
             return [
-                'famCode' => $famCodes // Return array of codes instead of single string
+                'famCode' => $famCodes
             ];
-        } catch (PDOException $e) {
+        } catch (\Throwable $e) {
             showError($e);
             return ['famCode' => []];
         }
@@ -783,7 +779,30 @@ class AllMembersData extends InnerJoin
             $cleanDigits = (string) preg_replace('/[^0-9]/', '', $cleanTerm);
             $digitsLike = ($cleanDigits !== '' && strlen($cleanDigits) >= 3) ? ('%' . $cleanDigits . '%') : $like;
 
-            $sql = "
+            $viewerCodes = $this->resolveViewerFamilyCodes($requesterId, $famCode);
+            $famParams = [];
+            $caseSharesFam = $this->buildMemberSharesFamilyClause('srch_case', $viewerCodes, $famParams);
+            $privacySharesFam = $this->buildMemberSharesFamilyClause('srch_priv', $viewerCodes, $famParams);
+            $searchSharesFam = $this->buildMemberSharesFamilyClause('srch_code', $viewerCodes, $famParams);
+            $orderSharesFam = $this->buildMemberSharesFamilyClause('srch_ord', $viewerCodes, $famParams);
+
+            if ($viewerCodes !== []) {
+                $ufSearchPlaceholders = [];
+                foreach ($viewerCodes as $idx => $code) {
+                    $uKey = ':srch_uf_code_' . $idx;
+                    $ufSearchPlaceholders[] = $uKey;
+                    $famParams[$uKey] = $code;
+                }
+                $ufSearchClause = sprintf(
+                    "EXISTS (SELECT 1 FROM user_families AS uf_srch WHERE uf_srch.user_id = p.id AND LOWER(uf_srch.status) = 'approved' AND UPPER(TRIM(REPLACE(uf_srch.family_code, '#', ''))) LIKE :search_uf_famCode AND (:is_super_admin_uf = 1 OR UPPER(TRIM(REPLACE(uf_srch.family_code, '#', ''))) IN (%s)))",
+                    implode(', ', $ufSearchPlaceholders)
+                );
+            } else {
+                $ufSearchClause = "(:is_super_admin_uf = 1 AND EXISTS (SELECT 1 FROM user_families AS uf_srch WHERE uf_srch.user_id = p.id AND LOWER(uf_srch.status) = 'approved' AND UPPER(TRIM(REPLACE(uf_srch.family_code, '#', ''))) LIKE :search_uf_famCode))";
+            }
+
+            $sql = sprintf(
+                "
             SELECT DISTINCT 
                 p.id,
                 p.firstName,
@@ -798,7 +817,7 @@ class AllMembersData extends InnerJoin
                 COALESCE(c.country, '') AS country,
                 COALESCE(c.mobile, '') AS mobile,
                 CASE 
-                    WHEN (p.famCode = :famCode_case AND p.famCode != '') THEN 'family'
+                    WHEN %s THEN 'family'
                     WHEN rm.requester_id = :req_case_approved_you
                          AND rm.approver_id = p.id
                          AND LOWER(rm.status) IN ('approved', 'accepted')
@@ -833,7 +852,7 @@ class AllMembersData extends InnerJoin
                 AND (
                     :is_super_admin = 1
                     OR LOWER(TRIM(COALESCE(c.show_my_profile, 'on'))) != 'off'
-                    OR (p.famCode = :famCode_privacy AND p.famCode != '')
+                    OR %s
                 )
                 AND (
                     p.firstName LIKE :search_firstName
@@ -844,12 +863,13 @@ class AllMembersData extends InnerJoin
                     OR acc.email LIKE :search_acc_email
                     OR c.mobile LIKE :search_mobile
                     OR REPLACE(REPLACE(REPLACE(c.mobile, ' ', ''), '-', ''), '+', '') LIKE :search_mobile_digits
-                    OR ((:is_super_admin_search = 1 OR (p.famCode = :famCode_search AND p.famCode != '')) AND p.famCode LIKE :search_famCode)
+                    OR ((:is_super_admin_search = 1 OR %s) AND p.famCode LIKE :search_famCode)
+                    OR %s
                     OR c.country LIKE :search_country
                 )
             ORDER BY
                 CASE 
-                    WHEN (p.famCode = :famCode_order_family AND p.famCode != '') THEN 1
+                    WHEN %s THEN 1
                     WHEN rm.requester_id = :req_order_outgoing
                          AND rm.approver_id = p.id
                          AND LOWER(rm.status) IN ('approved', 'accepted')
@@ -864,14 +884,15 @@ class AllMembersData extends InnerJoin
                 p.lastName ASC
             LIMIT :limit_rows
             OFFSET :offset_rows
-        ";
+        ",
+                $caseSharesFam,
+                $privacySharesFam,
+                $searchSharesFam,
+                $ufSearchClause,
+                $orderSharesFam
+            );
 
             $stmt = self::connect2()->prepare($sql);
-
-            // --- famCode placeholders ---
-            $stmt->bindValue(':famCode_case', $famCode, PDO::PARAM_STR);
-            $stmt->bindValue(':famCode_privacy', $famCode, PDO::PARAM_STR);
-            $stmt->bindValue(':famCode_order_family', $famCode, PDO::PARAM_STR);
 
             // --- requesterId placeholders (strictly string IDs) ---
             $stmt->bindValue(':req_case_approved_you', $requesterId, PDO::PARAM_STR);
@@ -883,7 +904,11 @@ class AllMembersData extends InnerJoin
             $stmt->bindValue(':req_order_incoming', $requesterId, PDO::PARAM_STR);
             $stmt->bindValue(':is_super_admin', $isSuperAdmin, PDO::PARAM_INT);
             $stmt->bindValue(':is_super_admin_search', $isSuperAdmin, PDO::PARAM_INT);
-            $stmt->bindValue(':famCode_search', $famCode, PDO::PARAM_STR);
+            $stmt->bindValue(':is_super_admin_uf', $isSuperAdmin, PDO::PARAM_INT);
+
+            foreach ($famParams as $paramName => $paramVal) {
+                $stmt->bindValue($paramName, $paramVal, PDO::PARAM_STR);
+            }
 
             // --- search term placeholders ---
             $stmt->bindValue(':search_firstName', $like, PDO::PARAM_STR);
@@ -895,6 +920,7 @@ class AllMembersData extends InnerJoin
             $stmt->bindValue(':search_mobile', $like, PDO::PARAM_STR);
             $stmt->bindValue(':search_mobile_digits', $digitsLike, PDO::PARAM_STR);
             $stmt->bindValue(':search_famCode', $like, PDO::PARAM_STR);
+            $stmt->bindValue(':search_uf_famCode', $like, PDO::PARAM_STR);
             $stmt->bindValue(':search_country', $like, PDO::PARAM_STR);
 
             // --- pagination ---
@@ -917,7 +943,65 @@ class AllMembersData extends InnerJoin
     }
 
     /**
+     * Resolve all normalised, approved family codes for a viewer (primary + secondary/birth).
+     *
+     * @return list<string>
+     */
+    private function resolveViewerFamilyCodes(string $viewerId, string $fallbackFamCode = ''): array
+    {
+        $codes = \App\controller\BaseController::getUserFamilyCodes($viewerId);
+        $normFallback = \App\controller\BaseController::normaliseFamilyCode($fallbackFamCode);
+        if ($normFallback !== '' && !in_array($normFallback, $codes, true)) {
+            $codes[] = $normFallback;
+        }
+        return array_values(array_unique($codes));
+    }
+
+    /**
+     * Build a parameterised SQL predicate that matches members sharing ANY approved
+     * family code with the viewer (via personal.famCode or approved user_families).
+     *
+     * @param list<string> $viewerCodes
+     * @param array<string, string> $params
+     */
+    private function buildMemberSharesFamilyClause(string $paramPrefix, array $viewerCodes, array &$params): string
+    {
+        if ($viewerCodes === []) {
+            return '0 = 1';
+        }
+
+        $pPlaceholders = [];
+        $ufPlaceholders = [];
+        foreach ($viewerCodes as $idx => $code) {
+            $pKey = ':' . $paramPrefix . '_p_' . $idx;
+            $ufKey = ':' . $paramPrefix . '_uf_' . $idx;
+            $pPlaceholders[] = $pKey;
+            $ufPlaceholders[] = $ufKey;
+            $params[$pKey] = $code;
+            $params[$ufKey] = $code;
+        }
+
+        $pIn = implode(', ', $pPlaceholders);
+        $ufIn = implode(', ', $ufPlaceholders);
+
+        return sprintf(
+            "((p.famCode IS NOT NULL AND p.famCode != '' AND UPPER(TRIM(REPLACE(p.famCode, '#', ''))) IN (%s))
+              OR EXISTS (
+                  SELECT 1 FROM user_families AS uf_chk
+                  WHERE uf_chk.user_id = p.id
+                    AND LOWER(uf_chk.status) = 'approved'
+                    AND UPPER(TRIM(REPLACE(uf_chk.family_code, '#', ''))) IN (%s)
+              ))",
+            $pIn,
+            $ufIn
+        );
+    }
+
+    /**
      * Ensure family codes are never exposed to users who do not belong to those families.
+     * For dual-code family members whose primary personal.famCode differs from the shared
+     * code (e.g. shared via birth code in user_families), surface the shared code instead
+     * of leaking their private marital code.
      *
      * @param array<int, array<string, mixed>> $rows
      * @return array<int, array<string, mixed>>
@@ -931,10 +1015,55 @@ class AllMembersData extends InnerJoin
         $viewerCodes = \App\controller\BaseController::getUserFamilyCodes($viewerId);
         $allowedMap = array_fill_keys($viewerCodes, true);
 
-        foreach ($rows as &$row) {
+        $needsSharedCodeLookup = [];
+        foreach ($rows as $idx => $row) {
+            $normCode = \App\controller\BaseController::normaliseFamilyCode((string)($row['famCode'] ?? ''));
+            if (($row['relationType'] ?? '') === 'family' && ($normCode === '' || !isset($allowedMap[$normCode]))) {
+                $memberId = (string)($row['id'] ?? '');
+                if ($memberId !== '') {
+                    $needsSharedCodeLookup[$idx] = $memberId;
+                }
+            }
+        }
+
+        $sharedCodeByUser = [];
+        if (!empty($needsSharedCodeLookup) && !empty($viewerCodes)) {
+            try {
+                $uidList = array_values(array_unique(array_values($needsSharedCodeLookup)));
+                $uPlaceholders = implode(', ', array_fill(0, count($uidList), '?'));
+                $cPlaceholders = implode(', ', array_fill(0, count($viewerCodes), '?'));
+                $sql = sprintf(
+                    "SELECT user_id, UPPER(TRIM(REPLACE(family_code, '#', ''))) AS shared_code
+                     FROM user_families
+                     WHERE user_id IN (%s)
+                       AND LOWER(status) = 'approved'
+                       AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)",
+                    $uPlaceholders,
+                    $cPlaceholders
+                );
+                $stmt = self::connect2()->prepare($sql);
+                $stmt->execute(array_merge($uidList, $viewerCodes));
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $ufRow) {
+                    $uid = (string)($ufRow['user_id'] ?? '');
+                    $sc = (string)($ufRow['shared_code'] ?? '');
+                    if ($uid !== '' && $sc !== '' && !isset($sharedCodeByUser[$uid])) {
+                        $sharedCodeByUser[$uid] = $sc;
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('[AllMembersData::maskUnsharedFamilyCodes] Shared code lookup failed: ' . $e->getMessage());
+            }
+        }
+
+        foreach ($rows as $idx => &$row) {
             $normCode = \App\controller\BaseController::normaliseFamilyCode((string)($row['famCode'] ?? ''));
             if ($normCode === '' || !isset($allowedMap[$normCode])) {
-                $row['famCode'] = '';
+                $uid = (string)($row['id'] ?? '');
+                if (($row['relationType'] ?? '') === 'family' && isset($sharedCodeByUser[$uid])) {
+                    $row['famCode'] = $sharedCodeByUser[$uid];
+                } else {
+                    $row['famCode'] = '';
+                }
                 if (array_key_exists('requesterCode', $row)) {
                     $row['requesterCode'] = '';
                 }

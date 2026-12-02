@@ -41,9 +41,28 @@ final class Reel extends Select
             $pdo = self::connect2();
             $expiryDays = self::getExpirationDays();
             $expiryClause = $expiryDays > 0 ? " AND r.created_at >= DATE_SUB(NOW(), INTERVAL :expiryDays DAY)" : "";
-            
+
+            $viewerId = (string)$userId;
+            $viewerCodes = \App\controller\BaseController::getUserFamilyCodes($viewerId);
+            $normFam = \App\controller\BaseController::normaliseFamilyCode($famCode);
+            if ($normFam !== '' && !in_array($normFam, $viewerCodes, true) && \App\controller\BaseController::sessionSharesFamily($normFam)) {
+                $viewerCodes[] = $normFam;
+            }
+
+            $famPlaceholders = [];
+            $famBindings = [];
+            foreach ($viewerCodes as $idx => $code) {
+                $key = ':reel_fc_' . $idx;
+                $famPlaceholders[] = $key;
+                $famBindings[$key] = $code;
+            }
+            $famWhere = $famPlaceholders !== []
+                ? sprintf("UPPER(TRIM(REPLACE(r.famCode, '#', ''))) IN (%s)", implode(', ', $famPlaceholders))
+                : '0 = 1';
+
             // Join reels with personal profile and reactions
-            $sql = "SELECT r.id, r.user_id, r.famCode, r.caption, r.video_url, r.thumbnail_url, 
+            $sql = sprintf(
+                "SELECT r.id, r.user_id, r.famCode, r.caption, r.video_url, r.thumbnail_url, 
                            r.aspect_ratio, r.category, r.music_title, r.audio_url, r.video_volume, r.music_volume, r.audio_start_sec,
                            r.chrono_sync_cluster_id, r.chrono_sync_label, r.time_bridge_node_id, r.views_count, r.created_at,
                            p.firstName, p.lastName, pp.img AS profilePics,
@@ -55,22 +74,27 @@ final class Reel extends Select
                     FROM family_reels AS r
                     LEFT JOIN personal AS p ON r.user_id = p.id
                     LEFT JOIN profilePics AS pp ON r.user_id = pp.id
-                    WHERE (r.famCode = :famCode
+                    WHERE (%s
                        OR r.user_id = :currUser2
                        OR r.user_id IN (
                            SELECT rm.approver_id FROM requestMgt rm WHERE rm.requester_id = :currUser3 AND LOWER(rm.status) IN ('approved', 'accepted')
                            UNION
                            SELECT rm2.requester_id FROM requestMgt rm2 WHERE rm2.approver_id = :currUser4 AND LOWER(rm2.status) IN ('approved', 'accepted')
-                       ))" . $expiryClause . "
+                       ))%s
                     ORDER BY r.created_at DESC
-                    LIMIT :limit OFFSET :offset";
+                    LIMIT :limit OFFSET :offset",
+                $famWhere,
+                $expiryClause
+            );
 
             $stmt = $pdo->prepare($sql);
-            $stmt->bindValue(':currUser', (string)$userId, PDO::PARAM_STR);
-            $stmt->bindValue(':famCode', (string)$famCode, PDO::PARAM_STR);
-            $stmt->bindValue(':currUser2', (string)$userId, PDO::PARAM_STR);
-            $stmt->bindValue(':currUser3', (string)$userId, PDO::PARAM_STR);
-            $stmt->bindValue(':currUser4', (string)$userId, PDO::PARAM_STR);
+            $stmt->bindValue(':currUser', $viewerId, PDO::PARAM_STR);
+            $stmt->bindValue(':currUser2', $viewerId, PDO::PARAM_STR);
+            $stmt->bindValue(':currUser3', $viewerId, PDO::PARAM_STR);
+            $stmt->bindValue(':currUser4', $viewerId, PDO::PARAM_STR);
+            foreach ($famBindings as $paramKey => $paramCode) {
+                $stmt->bindValue($paramKey, $paramCode, PDO::PARAM_STR);
+            }
             if ($expiryDays > 0) {
                 $stmt->bindValue(':expiryDays', $expiryDays, PDO::PARAM_INT);
             }

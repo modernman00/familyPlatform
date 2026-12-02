@@ -190,6 +190,8 @@ body.dark-theme .commitment-day-chip,
      x-init="init()"
      x-cloak>
 
+    @include('partials.dual_family_switcher')
+
     <!-- Hero Header -->
     <div class="commitments-hero mb-4 shadow-sm">
         <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">

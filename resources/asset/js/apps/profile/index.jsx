@@ -6,6 +6,7 @@ import './leftColumnCover';
 import { readIslandBootstrap } from '../shared/bootstrap';
 import { IslandErrorBoundary } from '../shared/IslandErrorBoundary';
 import { UpcomingEventsIsland } from './UpcomingEventsIsland';
+import { SeeProfileTimelineIsland } from './SeeProfileTimelineIsland';
 
 function formatTitleCase(str) {
     return String(str || '')
@@ -58,6 +59,18 @@ export function mountProfileSidebars() {
                 <UpcomingEventsIsland bootstrap={eventsBootstrap} />
             </IslandErrorBoundary>,
             eventsRoot
+        );
+    }
+
+    const timelineRoot = document.getElementById('sp-timeline-island-root');
+    if (timelineRoot && timelineRoot.dataset.fpTimelineMounted !== '1') {
+        timelineRoot.dataset.fpTimelineMounted = '1';
+        const seeProfileBootstrap = readIslandBootstrap('see-profile-bootstrap', {});
+        render(
+            <IslandErrorBoundary name="SeeProfileTimeline" fallbackTitle="Unable to display timeline posts." compact>
+                <SeeProfileTimelineIsland bootstrap={seeProfileBootstrap} />
+            </IslandErrorBoundary>,
+            timelineRoot
         );
     }
 

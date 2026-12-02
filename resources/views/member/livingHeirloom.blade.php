@@ -160,6 +160,7 @@
     }
 </style>
 <div class="container py-4" id="livingHeirloomStudioRoot">
+    @include('partials.dual_family_switcher')
     @include('member.creativeStudioTabs', ['creativeTab' => 'heirloom'])
 
     <div class="mb-4 text-center">

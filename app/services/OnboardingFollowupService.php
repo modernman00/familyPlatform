@@ -475,9 +475,7 @@ final class OnboardingFollowupService
                 continue;
             }
 
-            $mStmt = $db->prepare('SELECT COUNT(*) FROM personal WHERE famCode = ?');
-            $mStmt->execute([$famCode]);
-            $memberCount = (int)$mStmt->fetchColumn();
+            $memberCount = count(\App\controller\BaseController::getApprovedMembersForFamilyCode($famCode));
 
             if ($memberCount > 3) {
                 self::recordLifecycleEvent($userId, self::EVENT_DAY7_REFERRAL, 'skipped_already_populated', [

@@ -61,6 +61,7 @@
 
 @section('content')
 <div class="container-fluid py-4" style="max-width: 1200px;">
+    @include('partials.dual_family_switcher')
     {{-- RoundTable Header --}}
     <div class="roundtable-hero text-center mb-4">
         <div class="roundtable-hero-content">

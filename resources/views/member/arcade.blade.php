@@ -6,6 +6,7 @@
 @section('content')
 <div class="container-fluid px-2 px-md-3 py-2 py-md-4" style="max-width: 1240px;">
     @include('member.creativeStudioTabs', ['creativeTab' => 'arcade'])
+    @include('partials.dual_family_switcher')
 
     <script id="arcade-bootstrap" type="application/json" nonce="{{ csp_nonce($nonce ?? null) }}">
         @json($bootstrap ?? [])

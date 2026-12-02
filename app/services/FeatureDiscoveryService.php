@@ -437,9 +437,7 @@ final class FeatureDiscoveryService
                     return ($img !== '' && !str_contains($img, 'avatarM.png') && !str_contains($img, 'avatarF.png'));
 
                 case 'invite_extended_day7':
-                    $s = $this->db->prepare('SELECT COUNT(*) FROM personal WHERE famCode = ? AND id != ?');
-                    $s->execute([$famCode, $userId]);
-                    return ((int)$s->fetchColumn()) >= 2;
+                    return count(\App\controller\BaseController::getApprovedMembersForFamilyCode($famCode, $userId)) >= 2;
 
                 case 'then_now_studio_day14':
                     $s = $this->db->prepare('SELECT 1 FROM post_comparisons pc JOIN post p ON pc.post_no = p.post_no WHERE p.id = ? LIMIT 1');

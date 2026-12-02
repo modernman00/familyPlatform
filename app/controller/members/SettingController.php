@@ -1470,4 +1470,62 @@ final class SettingController extends BaseController
             return false;
         }
     }
+
+    /**
+     * POST /api/family-code/switch-active
+     * Switches the active Bucket B family code in session after verifying membership.
+     */
+    public function switchActiveFamilyCode(): void
+    {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        try {
+            $userId = (string)($_SESSION['id'] ?? '');
+            if ($userId === '') {
+                http_response_code(401);
+                echo json_encode(['status' => 'error', 'message' => 'Authentication required.']);
+                return;
+            }
+
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) && trim($raw) !== '' ? (json_decode($raw, true) ?: []) : [];
+            $sessionToken = (string)($_SESSION['token'] ?? '');
+            $headerToken = (string)($_SERVER['HTTP_X_XSRF_TOKEN'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+            $bodyToken = (string)($json['token'] ?? $_POST['token'] ?? '');
+            $provided = $headerToken !== '' ? $headerToken : $bodyToken;
+
+            if ($sessionToken === '' || $provided === '' || !hash_equals($sessionToken, $provided)) {
+                http_response_code(403);
+                echo json_encode(['status' => 'error', 'message' => 'Invalid CSRF token.']);
+                return;
+            }
+
+            $requestedCode = (string)($json['family_code'] ?? $_POST['family_code'] ?? '');
+            if (!BaseController::setActiveFamilyCode($requestedCode, $userId)) {
+                http_response_code(403);
+                echo json_encode(['status' => 'error', 'message' => 'You do not hold an approved membership for that family code.']);
+                return;
+            }
+
+            $activeCode = BaseController::getActiveFamilyCode($userId);
+            try {
+                \Src\AuditLogger::log('family_code.switch_active', [
+                    'user_id' => $userId,
+                    'active_fam_code' => $activeCode,
+                ]);
+            } catch (\Throwable) {
+                // Non-fatal audit logging
+            }
+
+            echo json_encode([
+                'status' => 'success',
+                'activeFamCode' => $activeCode,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[SettingController::switchActiveFamilyCode] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['status' => 'error', 'message' => 'Unable to switch active family code.']);
+        }
+    }
 }

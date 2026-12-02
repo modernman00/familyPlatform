@@ -175,7 +175,7 @@ export function RichTextTokens({
                     key={i}
                     type="button"
                     className="btn btn-link p-0 border-0 align-baseline fw-semibold text-decoration-underline"
-                    style={{ color: isStage ? '#fde68a' : '#a31621' }}
+                    style={{ color: isStage ? '#fde68a' : 'var(--fp-inline-hashtag-color, #a31621)' }}
                     onClick={() => onSelectHashtag?.(tok.tag)}
                 >
                     {tok.value}
@@ -192,7 +192,7 @@ export function RichTextTokens({
                     target={isExternal ? '_blank' : undefined}
                     rel={isExternal ? 'noopener noreferrer' : undefined}
                     className="fw-semibold text-decoration-underline"
-                    style={{ color: isStage ? '#93c5fd' : '#a31621' }}
+                    style={{ color: isStage ? '#93c5fd' : 'var(--fp-inline-link-color, #a31621)' }}
                 >
                     {tok.label || tok.value}
                 </a>

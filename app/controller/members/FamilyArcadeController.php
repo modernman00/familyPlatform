@@ -31,7 +31,7 @@ final class FamilyArcadeController extends BaseController
             exit;
         }
 
-        $famCode = (string) ($_SESSION['famCode'] ?? '');
+        $famCode = BaseController::getActiveFamilyCode($userId);
         $db = Db::connect2();
         $resolvedName = self::resolveSessionName($db);
         $firstName = $resolvedName['firstName'];
@@ -87,7 +87,7 @@ final class FamilyArcadeController extends BaseController
                 return;
             }
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied to this family network.']);
@@ -220,7 +220,7 @@ final class FamilyArcadeController extends BaseController
             self::validateCsrf($input);
             Limiter::limit($userId . ':arcade_submit');
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied to this family network.']);
@@ -355,7 +355,7 @@ final class FamilyArcadeController extends BaseController
                 return;
             }
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied.']);
@@ -401,7 +401,7 @@ final class FamilyArcadeController extends BaseController
                 return;
             }
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied.']);
@@ -477,7 +477,7 @@ final class FamilyArcadeController extends BaseController
             }
             self::validateCsrf($input);
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied.']);
@@ -532,7 +532,7 @@ final class FamilyArcadeController extends BaseController
             }
             self::validateCsrf($input);
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             $raceToken = preg_replace('/[^a-fA-F0-9]/', '', (string) ($input['raceToken'] ?? '')) ?? '';
             $progress = max(0, min(100, (int) ($input['progress'] ?? 0)));
 
@@ -598,7 +598,7 @@ final class FamilyArcadeController extends BaseController
             }
             self::validateCsrf($input);
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied.']);
@@ -687,7 +687,7 @@ final class FamilyArcadeController extends BaseController
                 return;
             }
 
-            $famCode = (string) ($_SESSION['famCode'] ?? '');
+            $famCode = BaseController::getActiveFamilyCode($userId);
             if ($famCode === '' || !BaseController::sessionSharesFamily($famCode)) {
                 http_response_code(403);
                 echo json_encode(['status' => 'error', 'message' => 'Access denied to this family network.']);

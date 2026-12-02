@@ -71,25 +71,17 @@ class JudgeYommyTribunalService
 
         $pdo = Db::connect2();
 
-        // Verify parties belong to the family
-        $stmt = $pdo->prepare("SELECT id, firstName, lastName FROM personal WHERE id IN (?, ?) AND famCode = ?");
-        $stmt->execute([$partyAId, $partyBId, $famCode]);
-        $verifiedParties = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        if (count($verifiedParties) < 2) {
+        // Verify parties belong to the family (via personal.famCode or approved user_families)
+        $approvedMembers = \App\controller\BaseController::getApprovedMembersForFamilyCode($famCode);
+        $approvedIds = array_column($approvedMembers, 'id');
+        if (!in_array($partyAId, $approvedIds, true) || !in_array($partyBId, $approvedIds, true)) {
             return ['success' => false, 'error' => 'Both parties must be registered members of your family code.'];
         }
 
         // Clean and filter valid witnesses
         $cleanWitnessIds = [];
         if (!empty($witnessIds)) {
-            $placeholders = implode(',', array_fill(0, count($witnessIds), '?'));
-            $params = array_merge($witnessIds, [$famCode]);
-            $wStmt = $pdo->prepare(
-                sprintf("SELECT id FROM personal WHERE id IN (%s) AND famCode = ?", $placeholders)
-            );
-            $wStmt->execute($params);
-            $cleanWitnessIds = $wStmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+            $cleanWitnessIds = array_values(array_intersect(array_map('strval', $witnessIds), $approvedIds));
             // Remove parties themselves from witness list
             $cleanWitnessIds = array_values(array_diff($cleanWitnessIds, [$partyAId, $partyBId]));
         }
@@ -962,17 +954,10 @@ PROMPT;
             return null;
         }
 
-        // Fetch user profiles for participants
-        $pStmt = $pdo->prepare("
-            SELECT p.id, p.firstName, p.lastName, pp.img AS profilePics 
-            FROM personal p 
-            LEFT JOIN profilePics pp ON p.id = pp.id 
-            WHERE p.famCode = ?
-        ");
-        $pStmt->execute([$famCode]);
+        // Fetch user profiles for participants across personal.famCode and approved user_families
         $familyProfiles = [];
-        while ($prof = $pStmt->fetch(PDO::FETCH_ASSOC)) {
-            $familyProfiles[(string)$prof['id']] = $prof;
+        foreach (\App\controller\BaseController::getApprovedMembersForFamilyCode($famCode) as $prof) {
+            $familyProfiles[$prof['id']] = $prof;
         }
 
         // Fetch statements

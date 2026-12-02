@@ -443,8 +443,13 @@ final class ConstellationAlignmentService
         $surname = (string)$stmt->fetchColumn();
 
         if ($surname === '') {
-            $stmtP = $db->prepare('SELECT lastName FROM personal WHERE famCode = ? OR famCode = ? LIMIT 1');
-            $stmtP->execute([$familyCode, '#' . $familyCode]);
+            $stmtP = $db->prepare(
+                'SELECT lastName FROM personal
+                 WHERE famCode = ? OR famCode = ?
+                    OR EXISTS (SELECT 1 FROM user_families uf WHERE uf.user_id = personal.id AND LOWER(uf.status) = "approved" AND UPPER(TRIM(REPLACE(uf.family_code, "#", ""))) = ?)
+                 LIMIT 1'
+            );
+            $stmtP->execute([$familyCode, '#' . $familyCode, strtoupper(ltrim(trim($familyCode), '#'))]);
             $surname = (string)$stmtP->fetchColumn();
         }
 

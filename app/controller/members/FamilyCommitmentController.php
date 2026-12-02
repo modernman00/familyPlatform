@@ -38,7 +38,10 @@ final class FamilyCommitmentController extends BaseController
         }
 
         $famCodes = $this->currentFamCodes($userId);
-        $primaryFamCode = $famCodes[0] ?? '';
+        $primaryFamCode = BaseController::getActiveFamilyCode($userId);
+        if ($primaryFamCode === '' && $famCodes !== []) {
+            $primaryFamCode = $famCodes[0];
+        }
 
         $userData = SelectFn::selectOneRow('personal', 'id', $userId) ?: [];
         $data = $userData;
@@ -118,7 +121,10 @@ final class FamilyCommitmentController extends BaseController
         }
 
         $famCodes = $this->currentFamCodes($userId);
-        $primaryFamCode = $famCodes[0] ?? '';
+        $primaryFamCode = BaseController::getActiveFamilyCode($userId);
+        if ($primaryFamCode === '' && $famCodes !== []) {
+            $primaryFamCode = $famCodes[0];
+        }
 
         try {
             $created = $this->service->createCommitment($userId, $primaryFamCode, $payload);
@@ -331,30 +337,7 @@ final class FamilyCommitmentController extends BaseController
      */
     private function currentFamCodes(string $userId): array
     {
-        $codes = [];
-        if (isset($_SESSION['famCodes']) && is_array($_SESSION['famCodes'])) {
-            foreach ($_SESSION['famCodes'] as $c) {
-                $s = trim((string)$c);
-                if ($s !== '' && !in_array($s, $codes, true)) {
-                    $codes[] = $s;
-                }
-            }
-        }
-        $single = trim((string)($_SESSION['famCode'] ?? ''));
-        if ($single !== '' && !in_array($single, $codes, true)) {
-            $codes[] = $single;
-        }
-
-        if ($codes === []) {
-            $row = SelectFn::selectOneRow('personal', 'id', $userId);
-            $dbCode = is_array($row) ? trim((string)($row['famCode'] ?? '')) : '';
-            if ($dbCode !== '') {
-                $_SESSION['famCode'] = $dbCode;
-                $codes[] = $dbCode;
-            }
-        }
-
-        return $codes;
+        return BaseController::getUserFamilyCodes($userId);
     }
 
     /**
@@ -362,26 +345,15 @@ final class FamilyCommitmentController extends BaseController
      */
     private function fetchFamilyMembers(string $famCode, string $currentUserId): array
     {
-        if ($famCode === '') {
-            return [];
-        }
-        $pdo = Db::connect2();
-        $stmt = $pdo->prepare(
-            'SELECT p.id, p.firstName, p.lastName
-             FROM personal p
-             WHERE p.famCode = ? AND p.id <> ? AND p.deleted_at IS NULL
-             ORDER BY p.firstName ASC, p.lastName ASC'
-        );
-        $stmt->execute([$famCode, $currentUserId]);
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        $rows = BaseController::getApprovedMembersForFamilyCode($famCode, $currentUserId);
 
-        return array_values(array_map(static function (array $r): array {
-            $name = trim(((string)($r['firstName'] ?? '')) . ' ' . ((string)($r['lastName'] ?? '')));
+        return array_map(static function (array $r): array {
+            $name = trim($r['firstName'] . ' ' . $r['lastName']);
             return [
-                'id' => (string)$r['id'],
+                'id' => $r['id'],
                 'name' => $name !== '' ? $name : 'Family Member',
             ];
-        }, $rows));
+        }, $rows);
     }
 
     /**

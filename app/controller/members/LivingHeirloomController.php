@@ -32,13 +32,7 @@ final class LivingHeirloomController extends BaseController
             throw new ForbiddenException("Authentication required to access Living Heirloom.");
         }
 
-        $famCode = (string)($_SESSION['famCode'] ?? '');
-        if (empty($famCode)) {
-            $userRow = SelectFn::selectOneRow('personal', 'id', $this->userId);
-            $famCode = (string)($userRow['famCode'] ?? '');
-            $_SESSION['famCode'] = $famCode;
-        }
-        $this->famCode = $famCode;
+        $this->famCode = BaseController::getActiveFamilyCode($this->userId);
     }
 
     /**

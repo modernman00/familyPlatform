@@ -301,8 +301,13 @@ final class NativeShareController
             $cleanCode = preg_replace('/[^a-zA-Z0-9_\-]/', '', $rawCode) ?? '';
             if ($cleanCode !== '') {
                 $db = Db::connect2();
-                $stmt = $db->prepare("SELECT id, famCode FROM personal WHERE famCode = ? OR familyCode2 = ? LIMIT 1");
-                $stmt->execute([$cleanCode, $cleanCode]);
+                $stmt = $db->prepare(
+                    "SELECT id, famCode FROM personal
+                     WHERE famCode = ? OR familyCode2 = ?
+                        OR EXISTS (SELECT 1 FROM user_families uf WHERE uf.user_id = personal.id AND LOWER(uf.status) = 'approved' AND UPPER(TRIM(REPLACE(uf.family_code, '#', ''))) = ?)
+                     LIMIT 1"
+                );
+                $stmt->execute([$cleanCode, $cleanCode, strtoupper(ltrim($cleanCode, '#'))]);
                 $row = $stmt->fetch(\PDO::FETCH_ASSOC);
                 if ($row) {
                     $userId = (string) ($row['id'] ?? '');

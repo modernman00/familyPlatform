@@ -192,6 +192,8 @@ final class AllMembersController extends AllMembersData
             }
 
             $timelinePosts = [];
+            $timelineHasMore = false;
+            $timelineNextCursor = null;
             if ($viewerId !== '' && $id !== '') {
                 try {
                     $viewerFam = (string)($_SESSION['famCode'] ?? '');
@@ -203,9 +205,12 @@ final class AllMembersController extends AllMembersData
                         0,
                         '',
                         null,
-                        (string) $id
+                        (string) $id,
+                        true
                     );
                     $timelinePosts = $timelinePage['posts'];
+                    $timelineHasMore = $timelinePage['has_more'];
+                    $timelineNextCursor = $timelinePage['next_cursor'];
                 } catch (\Throwable $e) {
                     $timelinePosts = [];
                 }
@@ -213,7 +218,7 @@ final class AllMembersController extends AllMembersData
 
             \App\controller\BaseController::viewWithCsp(
                 'member/getProfile',
-                compact('data', 'pictures', 'relativesWithImgs', 'postCount', 'publicPhotos', 'cover', 'canEditCover', 'isOwnProfile', 'profileArcadeBadges', 'timelinePosts')
+                compact('data', 'pictures', 'relativesWithImgs', 'postCount', 'publicPhotos', 'cover', 'canEditCover', 'isOwnProfile', 'profileArcadeBadges', 'timelinePosts', 'timelineHasMore', 'timelineNextCursor')
                 + ['viewedMemberId' => (string) $id]
             );
         } catch (Exception $e) {
@@ -307,44 +312,97 @@ final class AllMembersController extends AllMembersData
                 $removed = true;
             }
 
-            // 2. Check if caller and target share a family code or user_families association
-            $caller = BaseController::findMemberById($sessionId);
+            // 2. Check if caller and target share an approved family code or user_families association
             $target = BaseController::findMemberById($targetId);
 
-            $callerFamCode = strtoupper(trim(str_replace('#', '', (string)($caller['famCode'] ?? ''))));
-            $targetFamCode = strtoupper(trim(str_replace('#', '', (string)($target['famCode'] ?? ''))));
+            $targetFamCode = BaseController::normaliseFamilyCode((string)($target['famCode'] ?? ''));
+            $callerFamCodes = BaseController::getUserFamilyCodes($sessionId);
 
-            // Also check user_families table for shared family codes
-            $famStmt = $db->prepare("SELECT family_code FROM user_families WHERE user_id = ?");
-            $famStmt->execute([$sessionId]);
-            $callerFamCodes = array_map(fn($r) => strtoupper(trim(str_replace('#', '', (string)$r['family_code']))), $famStmt->fetchAll(\PDO::FETCH_ASSOC) ?: []);
-            if ($callerFamCode !== '' && !in_array($callerFamCode, $callerFamCodes, true)) {
-                $callerFamCodes[] = $callerFamCode;
+            // Resolve shared approved family codes between caller and target
+            $sharedCodes = [];
+            if ($targetFamCode !== '' && in_array($targetFamCode, $callerFamCodes, true)) {
+                $sharedCodes[] = $targetFamCode;
             }
-
-            // Check if target is in any of caller's family codes
-            $isSameFamily = ($callerFamCode !== '' && $callerFamCode === $targetFamCode);
-            if (!$isSameFamily && !empty($callerFamCodes)) {
+            if ($callerFamCodes !== []) {
                 $placeholders = implode(',', array_fill(0, count($callerFamCodes), '?'));
-                $sql = sprintf("SELECT COUNT(*) FROM user_families WHERE user_id = ? AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)", $placeholders);
+                $sql = sprintf(
+                    "SELECT UPPER(TRIM(REPLACE(family_code, '#', ''))) AS code
+                     FROM user_families
+                     WHERE user_id = ?
+                       AND LOWER(status) = 'approved'
+                       AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)",
+                    $placeholders
+                );
                 $targetFamCheck = $db->prepare($sql);
                 $targetFamCheck->execute(array_merge([$targetId], $callerFamCodes));
-                if (((int)$targetFamCheck->fetchColumn()) > 0) {
-                    $isSameFamily = true;
+                foreach ($targetFamCheck->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $ufRow) {
+                    $c = (string)($ufRow['code'] ?? '');
+                    if ($c !== '' && !in_array($c, $sharedCodes, true)) {
+                        $sharedCodes[] = $c;
+                    }
                 }
             }
 
-            if ($isSameFamily) {
-                // Delete user_families records linking target to any of caller's family codes
-                if (!empty($callerFamCodes)) {
-                    $placeholders = implode(',', array_fill(0, count($callerFamCodes), '?'));
-                    $sql = sprintf("DELETE FROM user_families WHERE user_id = ? AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)", $placeholders);
-                    $delFamStmt = $db->prepare($sql);
-                    $delFamStmt->execute(array_merge([$targetId], $callerFamCodes));
+            if ($sharedCodes !== []) {
+                // Only family admins / founders of the shared family code(s) may evict another member
+                $sharedPlaceholders = implode(',', array_fill(0, count($sharedCodes), '?'));
+                $adminCodes = [];
+
+                $adminSql = sprintf(
+                    "SELECT UPPER(TRIM(REPLACE(family_code, '#', ''))) AS code
+                     FROM user_families
+                     WHERE user_id = ?
+                       AND LOWER(status) = 'approved'
+                       AND LOWER(role) = 'admin'
+                       AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)",
+                    $sharedPlaceholders
+                );
+                $adminStmt = $db->prepare($adminSql);
+                $adminStmt->execute(array_merge([$sessionId], $sharedCodes));
+                foreach ($adminStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $aRow) {
+                    $c = (string)($aRow['code'] ?? '');
+                    if ($c !== '' && !in_array($c, $adminCodes, true)) {
+                        $adminCodes[] = $c;
+                    }
                 }
 
-                // If target's primary personal.famCode matches caller's family code, isolate target to new solo family code
-                if ($targetFamCode !== '' && in_array($targetFamCode, $callerFamCodes, true)) {
+                try {
+                    $creatorSql = sprintf(
+                        "SELECT UPPER(TRIM(REPLACE(code, '#', ''))) AS code
+                         FROM family_codes
+                         WHERE created_by = ?
+                           AND UPPER(TRIM(REPLACE(code, '#', ''))) IN (%s)",
+                        $sharedPlaceholders
+                    );
+                    $creatorStmt = $db->prepare($creatorSql);
+                    $creatorStmt->execute(array_merge([$sessionId], $sharedCodes));
+                    foreach ($creatorStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $cRow) {
+                        $c = (string)($cRow['code'] ?? '');
+                        if ($c !== '' && !in_array($c, $adminCodes, true)) {
+                            $adminCodes[] = $c;
+                        }
+                    }
+                } catch (\Throwable) {
+                    // family_codes table optional in older schemas
+                }
+
+                if ($adminCodes === []) {
+                    if ($removed) {
+                        msgSuccess(200, "success");
+                        return true;
+                    }
+                    msgException(403, "Only a family admin can remove members from the family circle.");
+                    return false;
+                }
+
+                // Delete user_families records linking target to the admin's shared family code(s)
+                $adminPlaceholders = implode(',', array_fill(0, count($adminCodes), '?'));
+                $sql = sprintf("DELETE FROM user_families WHERE user_id = ? AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)", $adminPlaceholders);
+                $delFamStmt = $db->prepare($sql);
+                $delFamStmt->execute(array_merge([$targetId], $adminCodes));
+
+                // If target's primary personal.famCode matches an admin-owned shared code, isolate target to new solo family code
+                if ($targetFamCode !== '' && in_array($targetFamCode, $adminCodes, true)) {
                     try {
                         $approvalService = new \App\service\FamilyCodeApprovalService($db);
                         $targetSurname = (string)($target['lastName'] ?? 'Member');
@@ -354,37 +412,34 @@ final class AllMembersController extends AllMembersData
                     }
                 }
 
-                // Clean up target from family_nodes and linked unions/children for caller's family codes
-                if (!empty($callerFamCodes)) {
-                    try {
-                        $placeholders = implode(',', array_fill(0, count($callerFamCodes), '?'));
-                        // Find node IDs for target in caller's family codes
-                        $sql = sprintf("SELECT id FROM family_nodes WHERE user_id = ? AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)", $placeholders);
-                        $nodeStmt = $db->prepare($sql);
-                        $nodeStmt->execute(array_merge([$targetId], $callerFamCodes));
-                        $targetNodeIds = array_column($nodeStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [], 'id');
+                // Clean up target from family_nodes and linked unions/children for admin's shared family codes
+                try {
+                    // Find node IDs for target in admin's shared family codes
+                    $sql = sprintf("SELECT id FROM family_nodes WHERE user_id = ? AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)", $adminPlaceholders);
+                    $nodeStmt = $db->prepare($sql);
+                    $nodeStmt->execute(array_merge([$targetId], $adminCodes));
+                    $targetNodeIds = array_column($nodeStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [], 'id');
 
-                        foreach ($targetNodeIds as $tNodeId) {
-                            $tNodeIdInt = (int)$tNodeId;
-                            // Remove from child links
-                            $db->prepare("DELETE FROM family_node_children WHERE child_id = ?")->execute([$tNodeIdInt]);
-                            // Remove from unions where partner
-                            $uStmt = $db->prepare("SELECT id FROM family_unions WHERE partner_1_id = ? OR partner_2_id = ?");
-                            $uStmt->execute([$tNodeIdInt, $tNodeIdInt]);
-                            $uIds = array_column($uStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [], 'id');
-                            if (!empty($uIds)) {
-                                $uPlaceholders = implode(',', array_fill(0, count($uIds), '?'));
-                                $sqlChildren = sprintf("DELETE FROM family_node_children WHERE union_id IN (%s)", $uPlaceholders);
-                                $db->prepare($sqlChildren)->execute($uIds);
-                                $sqlUnions = sprintf("DELETE FROM family_unions WHERE id IN (%s)", $uPlaceholders);
-                                $db->prepare($sqlUnions)->execute($uIds);
-                            }
-                            // Delete node
-                            $db->prepare("DELETE FROM family_nodes WHERE id = ?")->execute([$tNodeIdInt]);
+                    foreach ($targetNodeIds as $tNodeId) {
+                        $tNodeIdInt = (int)$tNodeId;
+                        // Remove from child links
+                        $db->prepare("DELETE FROM family_node_children WHERE child_id = ?")->execute([$tNodeIdInt]);
+                        // Remove from unions where partner
+                        $uStmt = $db->prepare("SELECT id FROM family_unions WHERE partner_1_id = ? OR partner_2_id = ?");
+                        $uStmt->execute([$tNodeIdInt, $tNodeIdInt]);
+                        $uIds = array_column($uStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [], 'id');
+                        if (!empty($uIds)) {
+                            $uPlaceholders = implode(',', array_fill(0, count($uIds), '?'));
+                            $sqlChildren = sprintf("DELETE FROM family_node_children WHERE union_id IN (%s)", $uPlaceholders);
+                            $db->prepare($sqlChildren)->execute($uIds);
+                            $sqlUnions = sprintf("DELETE FROM family_unions WHERE id IN (%s)", $uPlaceholders);
+                            $db->prepare($sqlUnions)->execute($uIds);
                         }
-                    } catch (\Throwable $nodeEx) {
-                        error_log('[removeProfile] family_nodes cleanup warning: ' . $nodeEx->getMessage());
+                        // Delete node
+                        $db->prepare("DELETE FROM family_nodes WHERE id = ?")->execute([$tNodeIdInt]);
                     }
+                } catch (\Throwable $nodeEx) {
+                    error_log('[removeProfile] family_nodes cleanup warning: ' . $nodeEx->getMessage());
                 }
 
                 // Clean up any pending approval requests

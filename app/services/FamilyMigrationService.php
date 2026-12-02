@@ -701,23 +701,30 @@ final class FamilyMigrationService
                 $incomingNudges[] = $row;
             }
 
-            // 2. Incoming Requests: Requests from other users wanting to migrate INTO this family code
-            if ($cleanCode !== '') {
-                $stmtReqs = $this->pdo->prepare(
+            // 2. Incoming Requests: Requests from other users wanting to migrate INTO any of this user's approved family codes
+            $userCodes = \App\controller\BaseController::getUserFamilyCodes($userId);
+            if ($cleanCode !== '' && !in_array($cleanCode, $userCodes, true)) {
+                $userCodes[] = $cleanCode;
+            }
+            if ($userCodes !== []) {
+                $placeholders = implode(', ', array_fill(0, count($userCodes), '?'));
+                $reqSql = sprintf(
                     "SELECT fmr.*, 
                             p.firstName AS reqFirstName, p.lastName AS reqLastName, pp.img AS reqImg, c.mobile AS reqMobile, c.email AS reqEmail
                      FROM family_migration_requests fmr
                      LEFT JOIN personal p ON p.id = fmr.requester_id
                      LEFT JOIN profilePics pp ON pp.id = fmr.requester_id
                      LEFT JOIN contact c ON c.id = fmr.requester_id
-                     WHERE UPPER(TRIM(REPLACE(fmr.new_family_code, '#', ''))) = ?
+                     WHERE UPPER(TRIM(REPLACE(fmr.new_family_code, '#', ''))) IN (%s)
                        AND fmr.type = 'request'
                        AND fmr.status = 'pending'
                        AND fmr.requester_id != ?
                        AND (fmr.request_expires_at IS NULL OR fmr.request_expires_at > NOW())
-                     ORDER BY fmr.created_at DESC"
+                     ORDER BY fmr.created_at DESC",
+                    $placeholders
                 );
-                $stmtReqs->execute([$cleanCode, $userId]);
+                $stmtReqs = $this->pdo->prepare($reqSql);
+                $stmtReqs->execute(array_merge($userCodes, [$userId]));
                 $reqRows = $stmtReqs->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
                 foreach ($reqRows as $row) {

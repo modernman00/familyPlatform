@@ -32,13 +32,7 @@ final class FamilyAiHubController extends BaseController
             throw new ForbiddenException("Authentication required to access The Fun Place.");
         }
 
-        $famCode = (string)($_SESSION['famCode'] ?? '');
-        if (empty($famCode)) {
-            $userRow = SelectFn::selectOneRow('personal', 'id', $this->userId);
-            $famCode = (string)($userRow['famCode'] ?? '');
-            $_SESSION['famCode'] = $famCode;
-        }
-        $this->famCode = $famCode;
+        $this->famCode = BaseController::getActiveFamilyCode($this->userId);
     }
 
     /**
@@ -49,11 +43,8 @@ final class FamilyAiHubController extends BaseController
         $userData = SelectFn::selectOneRow('personal', 'id', $this->userId) ?: [];
         $data = $userData;
 
-        // Fetch family members in the same family code for dispute referee dropdown
-        $pdo = Db::connect2();
-        $stmt = $pdo->prepare("SELECT p.id, p.firstName, p.lastName, pp.img AS profilePics FROM personal p LEFT JOIN profilePics pp ON p.id = pp.id WHERE p.famCode = ? ORDER BY p.firstName ASC");
-        $stmt->execute([$this->famCode]);
-        $familyMembers = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        // Fetch approved family members in the active family code for dispute referee dropdown
+        $familyMembers = BaseController::getApprovedMembersForFamilyCode($this->famCode);
 
         // Fetch Judge Yommy family disputes
         $yommyService = new \App\services\JudgeYommyTribunalService();
@@ -642,14 +633,12 @@ final class FamilyAiHubController extends BaseController
             if ($this->famCode !== '') {
                 try {
                     $pdo = Db::connect2();
-                    $mStmt = $pdo->prepare('SELECT id, firstName, lastName, email FROM personal WHERE famCode = ? LIMIT 100');
-                    $mStmt->execute([$this->famCode]);
-                    while ($m = $mStmt->fetch(\PDO::FETCH_ASSOC)) {
-                        $fullName = trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? ''));
+                    foreach (array_slice(BaseController::getApprovedMembersForFamilyCode($this->famCode), 0, 100) as $m) {
+                        $fullName = trim($m['firstName'] . ' ' . $m['lastName']);
                         $corpus[] = [
-                            'id' => 'member_' . ($m['id'] ?? ''),
+                            'id' => 'member_' . $m['id'],
                             'title' => $fullName !== '' ? $fullName : 'Family Member',
-                            'body' => 'Verified family member in kinship constellation (' . ($this->famCode) . ')',
+                            'body' => 'Verified family member in kinship constellation (' . $this->famCode . ')',
                             'category' => 'Family Member',
                         ];
                     }

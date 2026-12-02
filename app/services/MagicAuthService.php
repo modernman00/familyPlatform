@@ -381,23 +381,23 @@ final class MagicAuthService
 
         // Hydrate family codes and member profile details for graph and organogram access
         $famInfo = AllMembersDataModel::getFamCode($userId);
-        $primaryFamCode = (string)($famInfo['famCode'] ?? '');
-        $_SESSION['famCode'] = $primaryFamCode;
-        $_SESSION['famCodes'] = $primaryFamCode !== '' ? [$primaryFamCode] : [];
+        $rawFamCodes = $famInfo['famCode'] ?? [];
+        if (!is_array($rawFamCodes)) {
+            $rawFamCodes = (is_string($rawFamCodes) && trim($rawFamCodes) !== '') ? [$rawFamCodes] : [];
+        }
+        $famCodes = array_values(array_filter(array_map('strval', $rawFamCodes), static fn (string $c): bool => trim($c) !== ''));
+        $_SESSION['famCodes'] = $famCodes;
+        $_SESSION['famCode'] = $famCodes[0] ?? '';
 
         try {
             $db = Db::connect2();
-            $pStmt = $db->prepare('SELECT firstName, lastName, famCode FROM personal WHERE id = ? LIMIT 1');
+            $pStmt = $db->prepare('SELECT firstName, lastName FROM personal WHERE id = ? LIMIT 1');
             $pStmt->execute([$userId]);
             $pRow = $pStmt->fetch(PDO::FETCH_ASSOC);
             if (is_array($pRow)) {
                 $_SESSION['fName'] = (string)($pRow['firstName'] ?? '');
                 $_SESSION['lName'] = (string)($pRow['lastName'] ?? '');
                 $_SESSION['fullName'] = trim($_SESSION['fName'] . ' ' . $_SESSION['lName']);
-                if ($_SESSION['famCode'] === '' && !empty($pRow['famCode'])) {
-                    $_SESSION['famCode'] = (string)$pRow['famCode'];
-                    $_SESSION['famCodes'] = [(string)$pRow['famCode']];
-                }
             }
         } catch (Throwable) {
             // Non-fatal fallback

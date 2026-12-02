@@ -30,6 +30,38 @@ final class Code
     }
 
 
+    /**
+     * Build the authoritative JWT payload for login cookie issuance.
+     * Ensures `account.token_version`, `email`, and `type` are preserved even if
+     * `Token::verifyToken()` already consumed `$_SESSION['auth']['pendingUser']`.
+     *
+     * @param array<string, mixed>|null $pendingUser
+     * @param array<string, mixed>|null $acctRow
+     * @return array<string, mixed>
+     */
+    public static function buildAuthoritativeLoginPayload(string $id, ?array $pendingUser, ?array $acctRow): array
+    {
+        $payload = is_array($pendingUser) ? $pendingUser : [];
+        unset($payload['password'], $payload['password_hash']);
+
+        $payload['id'] = $id;
+        $payload['role'] = (string) ($payload['role'] ?? 'users');
+
+        if (is_array($acctRow) && $acctRow !== []) {
+            if (!empty($acctRow['email'])) {
+                $payload['email'] = (string) $acctRow['email'];
+            }
+            if (!empty($acctRow['type'])) {
+                $payload['type'] = (string) $acctRow['type'];
+            }
+            $payload['token_version'] = (int) ($acctRow['token_version'] ?? 1);
+        } else {
+            $payload['token_version'] = (int) ($payload['token_version'] ?? 1);
+        }
+
+        return $payload;
+    }
+
     public function verify(): void
     {
         try {
@@ -48,29 +80,35 @@ final class Code
                 \Src\Limiter::$argLimiter ??= $noopLimiter;
                 \Src\Limiter::$ipLimiter ??= $noopLimiter;
             }
+
+            $preVerifyPendingUser = is_array($_SESSION['auth']['pendingUser'] ?? null)
+                ? $_SESSION['auth']['pendingUser']
+                : null;
+            $wasLoginFlow = ($preVerifyPendingUser !== null)
+                || (($_SESSION['auth']['flow'] ?? '') === 'login');
+
             if (PwdRecoveryCodeFunctionality::process()) {
                 if (isset($_SESSION['auth']['identifyCust'])) {
                     $id = (string) $_SESSION['auth']['identifyCust'];
 
                     // Only elevate to a logged-in session during login flow, NEVER during forgot_password flow
-                    $isLoginFlow = !empty($_SESSION['auth']['pendingUser']) || (($_SESSION['auth']['flow'] ?? '') === 'login');
+                    $isLoginFlow = $wasLoginFlow || !empty($_SESSION['auth']['pendingUser']) || (($_SESSION['auth']['flow'] ?? '') === 'login');
                     if ($isLoginFlow) {
-                        $_SESSION['id'] = $id;
-                        $_SESSION['loggedIn'] = true;
-
-                        $userPayload = $_SESSION['auth']['pendingUser'] ?? ['id' => $id, 'role' => 'users'];
-                        if (is_array($userPayload)) {
-                            unset($userPayload['password']);
-                        }
-                        \Src\JwtHandler::issueLoginCookie($userPayload);
-                        unset($_SESSION['auth']['pendingUser']);
-                        $_SESSION['auth']['flow'] = 'authenticated';
-
-                        // GDPR Art. 17 — 30-Day Grace Period Restoration
-                        $stmtStatus = \Src\Db::connect2()->prepare('SELECT status, email, deleted_at FROM account WHERE id = ? LIMIT 1');
+                        $stmtStatus = \Src\Db::connect2()->prepare(
+                            'SELECT id, email, type, status, deleted_at, COALESCE(token_version, 1) AS token_version FROM account WHERE id = ? LIMIT 1'
+                        );
                         $stmtStatus->execute([$id]);
                         $acctRow = $stmtStatus->fetch(\PDO::FETCH_ASSOC);
-                        if (($acctRow['status'] ?? '') === 'pending_deletion') {
+                        $acctRow = is_array($acctRow) ? $acctRow : null;
+
+                        $acctStatus = strtolower(trim((string) ($acctRow['status'] ?? '')));
+                        if (in_array($acctStatus, ['suspended', 'banned', 'rejected', 'disabled', 'erased'], true)) {
+                            unset($_SESSION['id'], $_SESSION['loggedIn'], $_SESSION['auth']);
+                            throw new \Src\Exceptions\UnauthorisedException('Your account is currently ' . $acctStatus . ' and cannot sign in.');
+                        }
+
+                        // GDPR Art. 17 — 30-Day Grace Period Restoration
+                        if ($acctStatus === 'pending_deletion') {
                             $deletedAt = !empty($acctRow['deleted_at']) ? strtotime((string) $acctRow['deleted_at']) : 0;
                             if ($deletedAt > 0 && (time() - $deletedAt) > (30 * 86400)) {
                                 (new \App\services\DataErasureService($id))->erase('system_grace_period_expired');
@@ -95,6 +133,24 @@ final class Code
                                 // Non-fatal
                             }
                         }
+
+                        $_SESSION['id'] = $id;
+                        $_SESSION['loggedIn'] = true;
+                        $_SESSION['auth']['flow'] = 'authenticated';
+                        if (is_array($acctRow)) {
+                            if (!empty($acctRow['email'])) {
+                                $_SESSION['auth']['email'] = (string) $acctRow['email'];
+                            }
+                            if (!empty($acctRow['type'])) {
+                                $_SESSION['auth']['type'] = (string) $acctRow['type'];
+                            }
+                        }
+
+                        $userPayload = self::buildAuthoritativeLoginPayload($id, $preVerifyPendingUser, $acctRow);
+                        if (!headers_sent()) {
+                            \Src\JwtHandler::issueLoginCookie($userPayload);
+                        }
+                        unset($_SESSION['auth']['pendingUser']);
 
                         $anomaly = LoginAnomalyService::check($id);
                         if ($anomaly !== null) {

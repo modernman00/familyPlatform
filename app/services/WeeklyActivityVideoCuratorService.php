@@ -617,11 +617,20 @@ final class WeeklyActivityVideoCuratorService
         $stmtMilestones = $db->prepare(
             'SELECT id, firstName, lastName, day, month, year
              FROM personal
-             WHERE (famCode = ? OR REPLACE(famCode, "#", "") = REPLACE(?, "#", ""))
+             WHERE (
+                 famCode = ?
+                 OR REPLACE(famCode, "#", "") = REPLACE(?, "#", "")
+                 OR EXISTS (
+                     SELECT 1 FROM user_families uf
+                     WHERE uf.user_id = personal.id
+                       AND LOWER(uf.status) = "approved"
+                       AND UPPER(TRIM(REPLACE(uf.family_code, "#", ""))) = UPPER(TRIM(REPLACE(?, "#", "")))
+                 )
+             )
                AND day IS NOT NULL AND day != "" AND month IS NOT NULL AND month != ""
              LIMIT 15'
         );
-        $stmtMilestones->execute([$famCode, $famCode]);
+        $stmtMilestones->execute([$famCode, $famCode, $famCode]);
         $members = $stmtMilestones->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
         $activeMilestones = [];

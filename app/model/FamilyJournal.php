@@ -237,17 +237,7 @@ final class FamilyJournal extends Select
      */
     public static function getFamilyMembers(string $familyCode): array
     {
-        /** @var array<int, array<string, mixed>> $rows */
-        $rows = parent::selectFn2(
-            query: "SELECT id, firstName, lastName FROM personal WHERE famCode = ? ORDER BY firstName, lastName",
-            bind: [$familyCode]
-        );
-        // personal can hold duplicate rows per member; dedupe in the application layer
-        $unique = [];
-        foreach ($rows as $row) {
-            $unique[(string)$row['id']] ??= $row;
-        }
-        return array_values($unique);
+        return \App\controller\BaseController::getApprovedMembersForFamilyCode($familyCode);
     }
 
     /**

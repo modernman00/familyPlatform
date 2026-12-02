@@ -17,12 +17,12 @@ use Throwable;
 final class HashtagController
 {
     /**
-     * Authenticates the current user and returns their verified family code.
+     * Authenticates the current user and returns all of their approved family codes.
      *
-     * @return string Verified family code
+     * @return list<string> Verified family codes
      * @throws ForbiddenException If unauthenticated
      */
-    private static function getAuthenticatedFamCode(): string
+    private static function getAuthenticatedFamCodes(): array
     {
         $id = !empty($_SESSION['id']) ? (string)$_SESSION['id'] : '';
         if ($id === '') {
@@ -37,33 +37,23 @@ final class HashtagController
             throw new ForbiddenException('User session is not verified.');
         }
 
-        $famCode = (string)($_SESSION['famCode'] ?? '');
-        if ($famCode === '') {
-            // Retrieve from database if not cached in session
-            $userRow = \Src\SelectFn::selectOneRow('personal', 'id', $id);
-            if (!empty($userRow['famCode'])) {
-                $famCode = (string)$userRow['famCode'];
-                $_SESSION['famCode'] = $famCode;
-            }
-        }
-
-        return $famCode;
+        return \App\controller\BaseController::getUserFamilyCodes($id);
     }
 
     /**
      * GET /api/hashtags/trending
-     * Returns popular and trending hashtags for the current family.
+     * Returns popular and trending hashtags across the user's approved family circles.
      */
     public static function trending(): void
     {
         try {
-            $famCode = self::getAuthenticatedFamCode();
+            $famCodes = self::getAuthenticatedFamCodes();
             if (function_exists('releaseSessionLock')) {
                 \releaseSessionLock();
             }
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 12;
 
-            $tags = HashtagService::getTrendingHashtags($famCode, $limit);
+            $tags = HashtagService::getTrendingHashtags($famCodes, $limit);
 
             msgSuccess(200, [
                 'status' => 'success',
@@ -83,11 +73,11 @@ final class HashtagController
     public static function suggest(): void
     {
         try {
-            $famCode = self::getAuthenticatedFamCode();
+            $famCodes = self::getAuthenticatedFamCodes();
             $query = isset($_GET['q']) ? (string)$_GET['q'] : '';
             $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 8;
 
-            $suggestions = HashtagService::suggestHashtags($famCode, $query, $limit);
+            $suggestions = HashtagService::suggestHashtags($famCodes, $query, $limit);
 
             msgSuccess(200, [
                 'status' => 'success',
@@ -107,7 +97,7 @@ final class HashtagController
     public static function stream(): void
     {
         try {
-            $famCode = self::getAuthenticatedFamCode();
+            $famCodes = self::getAuthenticatedFamCodes();
             if (function_exists('releaseSessionLock')) {
                 \releaseSessionLock();
             }
@@ -121,7 +111,7 @@ final class HashtagController
             $limit = isset($_GET['limit']) ? max(1, min((int)$_GET['limit'], 50)) : 30;
             $offset = ($page - 1) * $limit;
 
-            $stream = HashtagService::getTagStream($famCode, $tag, $limit, $offset);
+            $stream = HashtagService::getTagStream($famCodes, $tag, $limit, $offset);
 
             msgSuccess(200, [
                 'status' => 'success',

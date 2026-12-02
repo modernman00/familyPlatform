@@ -89,14 +89,37 @@ class TagController
     {
         try {
             $userId = self::getAuthenticatedUserId();
-            $famCode = $this->getCallerFamCode($userId);
+            $viewerCodes = \App\controller\BaseController::getUserFamilyCodes($userId);
+            if ($viewerCodes === []) {
+                $fallback = \App\controller\BaseController::normaliseFamilyCode($this->getCallerFamCode($userId));
+                if ($fallback !== '') {
+                    $viewerCodes = [$fallback];
+                }
+            }
 
             $term = isset($_GET['q']) ? trim((string)$_GET['q']) : '';
             $limit = isset($_GET['limit']) ? max(1, min((int)$_GET['limit'], 50)) : 20;
 
-            $params = [$userId, $userId, $userId, $famCode];
-            $searchSql = '';
+            $params = [$userId, $userId, $userId];
+            if ($viewerCodes !== []) {
+                $inList = implode(', ', array_fill(0, count($viewerCodes), '?'));
+                $familyWhere = sprintf(
+                    "((p.famCode IS NOT NULL AND p.famCode != '' AND UPPER(TRIM(REPLACE(p.famCode, '#', ''))) IN (%s))
+                      OR EXISTS (SELECT 1 FROM user_families uf WHERE uf.user_id = p.id AND LOWER(uf.status) = 'approved' AND UPPER(TRIM(REPLACE(uf.family_code, '#', ''))) IN (%s)))",
+                    $inList,
+                    $inList
+                );
+                foreach ($viewerCodes as $vc) {
+                    $params[] = $vc;
+                }
+                foreach ($viewerCodes as $vc) {
+                    $params[] = $vc;
+                }
+            } else {
+                $familyWhere = '0 = 1';
+            }
 
+            $searchSql = '';
             if ($term !== '') {
                 $like = '%' . $term . '%';
                 $searchSql = " AND (p.firstName LIKE ? OR p.lastName LIKE ? OR CONCAT(p.firstName, ' ', p.lastName) LIKE ?) ";
@@ -105,11 +128,23 @@ class TagController
                 $params[] = $like;
             }
 
-            $params[] = $famCode;
+            if ($viewerCodes !== []) {
+                $inList = implode(', ', array_fill(0, count($viewerCodes), '?'));
+                $orderExpr = sprintf(
+                    "(p.famCode IS NOT NULL AND p.famCode != '' AND UPPER(TRIM(REPLACE(p.famCode, '#', ''))) IN (%s)) DESC, ",
+                    $inList
+                );
+                foreach ($viewerCodes as $vc) {
+                    $params[] = $vc;
+                }
+            } else {
+                $orderExpr = '';
+            }
+
             $params[] = (int)$limit;
 
-            $sql = "
-                SELECT DISTINCT p.id, p.firstName, p.lastName, p.famCode, pp.img
+            $sql = sprintf(
+                "SELECT DISTINCT p.id, p.firstName, p.lastName, p.famCode, pp.img
                 FROM personal AS p
                 LEFT JOIN profilePics AS pp ON p.id = pp.id
                 LEFT JOIN requestMgt AS rm ON (
@@ -119,14 +154,14 @@ class TagController
                 )
                 WHERE p.id != ?
                   AND p.deleted_at IS NULL
-                  AND (
-                      (p.famCode = ? AND p.famCode != '')
-                      OR rm.status IS NOT NULL
-                  )
-                  {$searchSql}
-                ORDER BY (p.famCode = ?) DESC, p.firstName ASC, p.lastName ASC
-                LIMIT ?
-            ";
+                  AND (%s OR rm.status IS NOT NULL)
+                  %s
+                ORDER BY %s p.firstName ASC, p.lastName ASC
+                LIMIT ?",
+                $familyWhere,
+                $searchSql,
+                $orderExpr
+            );
 
             $stmt = $this->pdo->prepare($sql);
             $paramIndex = 1;
@@ -388,6 +423,41 @@ class TagController
                 VALUES (?, ?, ?, 'Post Tag', 'Post Tag', ?, ?, 'new', NOW())
             ");
 
+            $authorCodes = \App\controller\BaseController::getUserFamilyCodes($authorId);
+            $normFallback = \App\controller\BaseController::normaliseFamilyCode($famCode);
+            if ($authorCodes === [] && $normFallback !== '') {
+                $authorCodes = [$normFallback];
+            }
+
+            if ($authorCodes !== []) {
+                $inList = implode(', ', array_fill(0, count($authorCodes), '?'));
+                $familyVerifyClause = sprintf(
+                    "((p.famCode IS NOT NULL AND p.famCode != '' AND UPPER(TRIM(REPLACE(p.famCode, '#', ''))) IN (%s))
+                      OR EXISTS (SELECT 1 FROM user_families uf WHERE uf.user_id = p.id AND LOWER(uf.status) = 'approved' AND UPPER(TRIM(REPLACE(uf.family_code, '#', ''))) IN (%s))
+                      OR rm.status IS NOT NULL)",
+                    $inList,
+                    $inList
+                );
+            } else {
+                $familyVerifyClause = 'rm.status IS NOT NULL';
+            }
+
+            $verifySql = sprintf(
+                "SELECT p.id 
+                FROM personal p
+                LEFT JOIN requestMgt rm ON (
+                    (rm.requester_id = ? AND rm.approver_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted'))
+                    OR
+                    (rm.approver_id = ? AND rm.requester_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted'))
+                )
+                WHERE p.id = ? 
+                  AND p.deleted_at IS NULL
+                  AND %s
+                LIMIT 1",
+                $familyVerifyClause
+            );
+            $verifyStmt = $pdo->prepare($verifySql);
+
             $validTagged = [];
             foreach ($taggedUserIds as $targetId) {
                 $targetId = trim((string)$targetId);
@@ -401,21 +471,17 @@ class TagController
                     continue;
                 }
 
-                // Verify target belongs to family or approved connection
-                $verifyStmt = $pdo->prepare("
-                    SELECT p.id 
-                    FROM personal p
-                    LEFT JOIN requestMgt rm ON (
-                        (rm.requester_id = ? AND rm.approver_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted'))
-                        OR
-                        (rm.approver_id = ? AND rm.requester_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted'))
-                    )
-                    WHERE p.id = ? 
-                      AND p.deleted_at IS NULL
-                      AND (p.famCode = ? OR rm.status IS NOT NULL)
-                    LIMIT 1
-                ");
-                $verifyStmt->execute([$authorId, $authorId, $targetId, $famCode]);
+                // Verify target belongs to any of author's approved families or approved connection
+                $verifyParams = [$authorId, $authorId, $targetId];
+                if ($authorCodes !== []) {
+                    foreach ($authorCodes as $ac) {
+                        $verifyParams[] = $ac;
+                    }
+                    foreach ($authorCodes as $ac) {
+                        $verifyParams[] = $ac;
+                    }
+                }
+                $verifyStmt->execute($verifyParams);
                 if (!$verifyStmt->fetchColumn()) {
                     continue;
                 }

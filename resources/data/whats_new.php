@@ -22,10 +22,10 @@
  * }
  */
 return [
-    'version_key' => '2026_11_w29',
+    'version_key' => '2026_12_w1',
     'badge' => 'What’s New',
-    'title' => 'Our Family Week in Numbers Auto-Delivery, Then & Now Sharing & 11-Game Family Arcade Slider',
-    'summary' => 'Every week, Our Family Week in Numbers automatically publishes a 60fps animated recap of your family’s top storytellers, golden hour, and most-loved moments directly to your feed, Reels tray, and Sunday Digest — or tap ✨ Fun Facts in the Reels tray anytime to refresh this week’s numbers.',
+    'title' => 'Personal Profile Timeline Rich Previews & Me-Stickers, Weekly Fun Facts & 11-Game Arcade Slider',
+    'summary' => 'Personal Profile timelines now display rich 16:9 web link preview cards, animated Me-stickers, Living 3D Emojis, and Scenic Backdrops identically to the Family Home Feed — alongside automatic Our Family Week in Numbers reels and Then & Now sharing.',
     'primary_cta' => [
         'label' => 'Watch Family Reels',
         'url' => '/reels',
@@ -34,10 +34,16 @@ return [
     'playbook_url' => '/playbook',
     'items' => [
         [
+            'title' => 'Rich Personal Profile Timeline Cards',
+            'description' => 'Shared web links, animated Me-stickers, Living 3D Emojis, and Scenic Post Backdrops now render identically on Personal Profile timelines and the Family Home Feed.',
+            'icon' => 'bi-person-vcard-fill',
+            'color' => '#0284c7',
+        ],
+        [
             'title' => 'Our Family Week in Numbers (Weekly Fun Facts)',
             'description' => 'Automatically curated every Sunday–Saturday week into your Family Feed, Reels tray, and Sunday Digest, with 1-tap instant refresh via the ✨ Fun Facts button in the Reels tray.',
             'icon' => 'bi-bar-chart-line-fill',
-            'color' => '#0284c7',
+            'color' => '#7c3aed',
         ],
         [
             'title' => 'Then & Now Share to WhatsApp, Feed & Time-Warp Reel',
@@ -50,12 +56,6 @@ return [
             'description' => 'Slide horizontally through KinZip, KinGrid, KinWord, KinPulse, Wordie, Cheeseboard, Family Chess, Ayò Olópon, Minesweeper, KinMaths, and KinGeo right inside the Daily Family Arcade card.',
             'icon' => 'bi-trophy-fill',
             'color' => '#d97706',
-        ],
-        [
-            'title' => 'Right-Column Pinned Gift Registry Slider',
-            'description' => 'Active Pinned Family Gift Wishlists now live in the right column inside a compact horizontal sliding frame so you can swipe through wishlists and claim gifts anytime.',
-            'icon' => 'bi-gift-fill',
-            'color' => '#15803d',
         ],
     ],
 ];

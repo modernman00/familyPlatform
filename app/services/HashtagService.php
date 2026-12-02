@@ -162,33 +162,66 @@ final class HashtagService extends Db
     }
 
     /**
-     * Returns trending or popular hashtags for a family.
+     * Normalise a single family code or list of family codes into a unique non-empty list.
      *
-     * @param string $familyCode
+     * @param string|array<int|string, mixed> $familyCodes
+     * @return list<string>
+     */
+    private static function normaliseFamilyCodesList(string|array $familyCodes): array
+    {
+        $rawList = is_array($familyCodes) ? $familyCodes : [$familyCodes];
+        $clean = [];
+        foreach ($rawList as $code) {
+            if (!is_scalar($code)) {
+                continue;
+            }
+            $norm = strtoupper(ltrim(trim((string)$code), '#'));
+            if ($norm !== '' && !in_array($norm, $clean, true)) {
+                $clean[] = $norm;
+            }
+        }
+        return $clean;
+    }
+
+    /**
+     * Returns trending or popular hashtags across one or more approved family codes.
+     *
+     * @param string|array<int|string, mixed> $familyCode
      * @param int $limit
      * @return array<int, array{tag: string, count: int}>
      */
-    public static function getTrendingHashtags(string $familyCode, int $limit = 12): array
+    public static function getTrendingHashtags(string|array $familyCode, int $limit = 12): array
     {
-        $familyCode = trim($familyCode);
-        if ($familyCode === '') {
+        $codes = self::normaliseFamilyCodesList($familyCode);
+        if ($codes === []) {
             return [];
         }
 
         try {
             $pdo = self::connect2();
-            $stmt = $pdo->prepare(
-                "SELECT tag, usage_count AS count 
+            $inList = implode(', ', array_fill(0, count($codes), '?'));
+            $sql = sprintf(
+                "SELECT tag, SUM(usage_count) AS count 
                  FROM family_hashtags 
-                 WHERE family_code = ? AND usage_count > 0 
-                 ORDER BY usage_count DESC, updated_at DESC 
-                 LIMIT ?"
+                 WHERE UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s) AND usage_count > 0 
+                 GROUP BY tag
+                 ORDER BY count DESC, MAX(updated_at) DESC 
+                 LIMIT ?",
+                $inList
             );
-            $stmt->bindValue(1, $familyCode, PDO::PARAM_STR);
-            $stmt->bindValue(2, max(1, min($limit, 50)), PDO::PARAM_INT);
+            $stmt = $pdo->prepare($sql);
+            $idx = 1;
+            foreach ($codes as $code) {
+                $stmt->bindValue($idx++, $code, PDO::PARAM_STR);
+            }
+            $stmt->bindValue($idx, max(1, min($limit, 50)), PDO::PARAM_INT);
             $stmt->execute();
 
-            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            return array_map(static fn (array $r): array => [
+                'tag' => (string)$r['tag'],
+                'count' => (int)$r['count'],
+            ], $rows);
         } catch (Throwable $e) {
             error_log('[HashtagService::getTrendingHashtags] ' . $e->getMessage());
             return [];
@@ -198,40 +231,51 @@ final class HashtagService extends Db
     /**
      * Autocomplete suggestions for hashtags as the user types '#' in the composer.
      *
-     * @param string $familyCode
+     * @param string|array<int|string, mixed> $familyCode
      * @param string $query
      * @param int $limit
      * @return array<int, array{tag: string, count: int}>
      */
-    public static function suggestHashtags(string $familyCode, string $query, int $limit = 8): array
+    public static function suggestHashtags(string|array $familyCode, string $query, int $limit = 8): array
     {
-        $familyCode = trim($familyCode);
+        $codes = self::normaliseFamilyCodesList($familyCode);
         $cleanQuery = strtolower(ltrim(trim($query), '#'));
 
-        if ($familyCode === '') {
+        if ($codes === []) {
             return [];
         }
 
         try {
             $pdo = self::connect2();
             if ($cleanQuery === '') {
-                return self::getTrendingHashtags($familyCode, $limit);
+                return self::getTrendingHashtags($codes, $limit);
             }
 
-            $stmt = $pdo->prepare(
-                "SELECT tag, usage_count AS count 
+            $inList = implode(', ', array_fill(0, count($codes), '?'));
+            $sql = sprintf(
+                "SELECT tag, SUM(usage_count) AS count 
                  FROM family_hashtags 
-                 WHERE family_code = ? AND tag LIKE ? AND usage_count > 0 
-                 ORDER BY usage_count DESC, tag ASC 
-                 LIMIT ?"
+                 WHERE UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s) AND tag LIKE ? AND usage_count > 0 
+                 GROUP BY tag
+                 ORDER BY count DESC, tag ASC 
+                 LIMIT ?",
+                $inList
             );
+            $stmt = $pdo->prepare($sql);
             $likePattern = $cleanQuery . '%';
-            $stmt->bindValue(1, $familyCode, PDO::PARAM_STR);
-            $stmt->bindValue(2, $likePattern, PDO::PARAM_STR);
-            $stmt->bindValue(3, max(1, min($limit, 20)), PDO::PARAM_INT);
+            $idx = 1;
+            foreach ($codes as $code) {
+                $stmt->bindValue($idx++, $code, PDO::PARAM_STR);
+            }
+            $stmt->bindValue($idx++, $likePattern, PDO::PARAM_STR);
+            $stmt->bindValue($idx, max(1, min($limit, 20)), PDO::PARAM_INT);
             $stmt->execute();
 
-            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            return array_map(static fn (array $r): array => [
+                'tag' => (string)$r['tag'],
+                'count' => (int)$r['count'],
+            ], $rows);
         } catch (Throwable $e) {
             error_log('[HashtagService::suggestHashtags] ' . $e->getMessage());
             return [];
@@ -239,58 +283,73 @@ final class HashtagService extends Db
     }
 
     /**
-     * Fetches feed items (posts and reels) matching a specific hashtag within the family.
+     * Fetches feed items (posts and reels) matching a specific hashtag across approved family codes.
      *
-     * @param string $familyCode
+     * @param string|array<int|string, mixed> $familyCode
      * @param string $tag
      * @param int $limit
      * @param int $offset
      * @return array{tag: string, count: int, items: array<int, array<string, mixed>>}
      */
-    public static function getTagStream(string $familyCode, string $tag, int $limit = 30, int $offset = 0): array
+    public static function getTagStream(string|array $familyCode, string $tag, int $limit = 30, int $offset = 0): array
     {
-        $familyCode = trim($familyCode);
+        $codes = self::normaliseFamilyCodesList($familyCode);
         $cleanTag = strtolower(ltrim(trim($tag), '#'));
 
-        if ($familyCode === '' || $cleanTag === '') {
+        if ($codes === [] || $cleanTag === '') {
             return ['tag' => $cleanTag, 'count' => 0, 'items' => []];
         }
 
         try {
             $pdo = self::connect2();
 
-            // 1. Verify hashtag existence for this family
-            $countStmt = $pdo->prepare(
-                "SELECT id, usage_count FROM family_hashtags WHERE family_code = ? AND tag = ? LIMIT 1"
+            // 1. Verify hashtag existence across held family codes
+            $inList = implode(', ', array_fill(0, count($codes), '?'));
+            $countSql = sprintf(
+                "SELECT id, usage_count FROM family_hashtags WHERE UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s) AND tag = ?",
+                $inList
             );
-            $countStmt->execute([$familyCode, $cleanTag]);
-            $hashtagRow = $countStmt->fetch(PDO::FETCH_ASSOC);
+            $countStmt = $pdo->prepare($countSql);
+            $countStmt->execute(array_merge($codes, [$cleanTag]));
+            $hashtagRows = $countStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-            if (!$hashtagRow) {
+            if ($hashtagRows === []) {
                 return ['tag' => $cleanTag, 'count' => 0, 'items' => []];
             }
 
-            $hashtagId = (int)$hashtagRow['id'];
-            $usageCount = (int)$hashtagRow['usage_count'];
+            $hashtagIds = array_map(static fn (array $r): int => (int)$r['id'], $hashtagRows);
+            $usageCount = array_sum(array_map(static fn (array $r): int => (int)$r['usage_count'], $hashtagRows));
 
             // 2. Fetch linked items ordered by creation time
-            $sql = "SELECT hl.target_type, hl.target_id, hl.created_at AS tagged_at,
+            $hidInList = implode(', ', array_fill(0, count($hashtagIds), '?'));
+            $sql = sprintf(
+                "SELECT hl.target_type, hl.target_id, hl.created_at AS tagged_at,
                            p.post_no, p.id AS author_id, p.fullName, p.postMessage, p.postFamCode,
                            p.post_img0, p.post_img1, p.post_img2, p.post_img3, p.post_img4, p.post_img5,
                            p.post_likes, p.date_created,
                            pp.img AS profilePics
                     FROM family_hashtag_links hl
-                    INNER JOIN post p ON (hl.target_type = 'post' AND hl.target_id = CAST(p.post_no AS CHAR))
+                    INNER JOIN post p ON (hl.target_type = 'post' AND CAST(hl.target_id AS UNSIGNED) = p.post_no)
                     LEFT JOIN profilePics pp ON p.id = pp.id
-                    WHERE hl.hashtag_id = ? AND hl.family_code = ? AND p.post_status = 'published'
+                    WHERE hl.hashtag_id IN (%s)
+                      AND UPPER(TRIM(REPLACE(hl.family_code, '#', ''))) IN (%s)
+                      AND p.post_status = 'published'
                     ORDER BY hl.created_at DESC
-                    LIMIT ? OFFSET ?";
+                    LIMIT ? OFFSET ?",
+                $hidInList,
+                $inList
+            );
 
             $stmt = $pdo->prepare($sql);
-            $stmt->bindValue(1, $hashtagId, PDO::PARAM_INT);
-            $stmt->bindValue(2, $familyCode, PDO::PARAM_STR);
-            $stmt->bindValue(3, max(1, min($limit, 50)), PDO::PARAM_INT);
-            $stmt->bindValue(4, max(0, $offset), PDO::PARAM_INT);
+            $idx = 1;
+            foreach ($hashtagIds as $hid) {
+                $stmt->bindValue($idx++, $hid, PDO::PARAM_INT);
+            }
+            foreach ($codes as $code) {
+                $stmt->bindValue($idx++, $code, PDO::PARAM_STR);
+            }
+            $stmt->bindValue($idx++, max(1, min($limit, 50)), PDO::PARAM_INT);
+            $stmt->bindValue($idx, max(0, $offset), PDO::PARAM_INT);
             $stmt->execute();
 
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];

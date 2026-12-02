@@ -143,6 +143,7 @@
 
 @section('content')
 <div class="container py-4 my-2">
+    @include('partials.dual_family_switcher')
     <!-- Hero Header -->
     <div class="journal-hero text-center position-relative">
         <div class="d-inline-flex align-items-center gap-2 mb-2 flex-wrap justify-content-center">
