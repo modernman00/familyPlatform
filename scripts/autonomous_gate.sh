@@ -167,8 +167,33 @@ if [ -f "scripts/verify_engineering_must_haves.php" ]; then
     fi
 fi
 
-# 4. Targeted PHPUnit Tests (if passed via CLI arguments) & Preact Vitest Gate
-echo -e "${BOLD}${CYAN}[FINISHER 4/4] Targeted Feature/Regression Tests...${NC}"
+# 3b. Strict Diff Hygiene Check (debug leftovers & strict_types on new PHP source files)
+echo -e "${BOLD}${CYAN}[FINISHER 3b/4] Strict Diff Hygiene & Contract Check...${NC}"
+HYGIENE_ERRORS=0
+if [ "${#STAN_TARGETS[@]}" -gt 0 ]; then
+    for file in "${STAN_TARGETS[@]}"; do
+        # Enforce declare(strict_types=1) on newly created PHP source files
+        if git status --porcelain -- "$file" 2>/dev/null | grep -qE '^(\?\?|A )'; then
+            if ! grep -q "declare(strict_types=1);" "$file"; then
+                echo -e "${RED}  ❌ New PHP source file missing declare(strict_types=1);: $file${NC}"
+                HYGIENE_ERRORS=$((HYGIENE_ERRORS + 1))
+            fi
+        fi
+        # Block newly added debug statements (var_dump, dd, print_r) in git diff
+        if git diff -U0 -- "$file" 2>/dev/null | grep -E '^\+[^+]' | grep -qE '\b(var_dump|dd|print_r)\s*\('; then
+            echo -e "${RED}  ❌ Debug statement (var_dump/dd/print_r) added in: $file${NC}"
+            HYGIENE_ERRORS=$((HYGIENE_ERRORS + 1))
+        fi
+    done
+fi
+if [ "$HYGIENE_ERRORS" -gt 0 ]; then
+    FAILURES=$((FAILURES + 1))
+else
+    echo -e "${GREEN}  ✅ Strict diff hygiene passed (0 debug leftovers, strict_types enforced on new source files).${NC}"
+fi
+
+# 4. Auto-Mapped + Targeted PHPUnit Tests & Preact Vitest Gate
+echo -e "${BOLD}${CYAN}[FINISHER 4/4] Auto-Mapped & Targeted Feature/Regression Tests...${NC}"
 MODIFIED_PREACT=$(git status --porcelain 2>/dev/null | awk '{print $NF}' | grep -E '^resources/asset/js/apps/.*\.(js|jsx)$' || true)
 if [ -n "$MODIFIED_PREACT" ] && [ -f "vitest.config.mjs" ]; then
     echo -e "${CYAN}  ↳ Modified Preact island files detected; running Vitest unit suite...${NC}"
@@ -179,15 +204,45 @@ if [ -n "$MODIFIED_PREACT" ] && [ -f "vitest.config.mjs" ]; then
         FAILURES=$((FAILURES + 1))
     fi
 fi
-if [ "$#" -gt 0 ] && [ -x "vendor/bin/phpunit" ]; then
-    if vendor/bin/phpunit "$@"; then
-        echo -e "${GREEN}  ✅ Targeted PHPUnit tests passed.${NC}"
+
+# Auto-map modified PHP source/test files to PHPUnit test files
+AUTO_PHPUNIT_TARGETS=()
+add_unique_test() {
+    local candidate="$1"
+    [ -f "$candidate" ] || return 0
+    for existing in "${AUTO_PHPUNIT_TARGETS[@]+"${AUTO_PHPUNIT_TARGETS[@]}"}"; do
+        [ "$existing" = "$candidate" ] && return 0
+    done
+    AUTO_PHPUNIT_TARGETS+=("$candidate")
+}
+
+for arg in "$@"; do
+    add_unique_test "$arg"
+done
+
+if [ "${#MODIFIED_PHP[@]}" -gt 0 ] && [ -d "tests" ]; then
+    for file in "${MODIFIED_PHP[@]}"; do
+        if [[ "$file" =~ ^tests/.*Test\.php$ ]]; then
+            add_unique_test "$file"
+        elif [[ "$file" =~ ^(src|app|controllers|models|services|middleware)/ ]] && [[ ! "$file" =~ \.blade\.php$ ]]; then
+            base_name="$(basename "$file" .php)"
+            while IFS= read -r matched_test; do
+                add_unique_test "$matched_test"
+            done < <(find tests -type f \( -name "${base_name}Test.php" -o -name "*${base_name}*Test.php" \) 2>/dev/null || true)
+        fi
+    done
+fi
+
+if [ "${#AUTO_PHPUNIT_TARGETS[@]}" -gt 0 ] && [ -x "vendor/bin/phpunit" ]; then
+    echo -e "${CYAN}  ↳ Running ${#AUTO_PHPUNIT_TARGETS[@]} auto-mapped/targeted PHPUnit test file(s)...${NC}"
+    if vendor/bin/phpunit "${AUTO_PHPUNIT_TARGETS[@]}"; then
+        echo -e "${GREEN}  ✅ PHPUnit tests passed (${#AUTO_PHPUNIT_TARGETS[@]} file(s)).${NC}"
     else
-        echo -e "${RED}  ❌ Targeted PHPUnit tests failed!${NC}"
+        echo -e "${RED}  ❌ PHPUnit tests failed!${NC}"
         FAILURES=$((FAILURES + 1))
     fi
 else
-    echo -e "${GREEN}  ✅ No extra test paths passed (ready for browser DOM audit).${NC}"
+    echo -e "${GREEN}  ✅ No matching PHPUnit test files for current diff (ready for browser DOM audit).${NC}"
 fi
 
 echo -e "${BOLD}${BLUE}================================================================${NC}"

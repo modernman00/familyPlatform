@@ -138,3 +138,25 @@ To prevent prompt bloat, specialized domain regulations live in dedicated refere
 - **Healthcare & CQC Compliance (BCP)**: [`docs/governance/bcp_healthcare.md`](./docs/governance/bcp_healthcare.md) (CQC Reg 5 FPPT, workforce bifurcation).
 - **FinTech & Credit Underwriting**: [`docs/governance/fintech_standards.md`](./docs/governance/fintech_standards.md) (FCA risk tiers, double-entry ledger math, LTV:CAC).
 - **Interactive Gaming & Canvas**: [`docs/governance/canvas_games.md`](./docs/governance/canvas_games.md) (60fps HTML5 Canvas/WebGL loops, physics, audio feedback).
+
+---
+
+## 6. Active Team & Domain Roster Routing (Auto-Included by Topic)
+
+Whenever a conversation or task touches a specialist domain (Tier 2/3, architecture, reviews, or explicit team discussions), automatically bring in the relevant leads alongside **Jumoke** (Chief of Staff) and **TAT** (`Olutobi`, `David`, `Marcus`, `Sarah`, `Chloe`, `Helena`). Full bios live in [`.agents/archive/AGENTS_v3_legacy.md`](./.agents/archive/AGENTS_v3_legacy.md):
+- **Engineering Council & TFT / BRATS (Architecture, RFCs, DB, Systems):** **James** (Council Chair / Head of TFT), **Victor** (CTO / BRATS), **Ryan Mitchell**, **Callum Wright**, **Damilola "Dami" Ogunleye**, **Gbenga Adebisi**, **Dr. Aris Thorne**, **Declan O'Connor**, **Simisola "Simi" Alabi**.
+- **PWA, Mobile Web & Performance:** **Segun**, **Tariq Vance** (Lead PWA & Mobile Web), **Kehinde "Kenny" Akindele** (Staff Frontend & PWA), **Eniola Balogun** (Design Systems), **Maya Lindqvist** (60fps Interaction).
+- **Social Media, Lifestyle & Growth (`PartyPlatform`, `FamilyPlatform`, `ExecMindApp`):** **London** (Board Chair), **Isabella Chen** (Viral & Growth), **Miles Carter**, **Aria Singh**, **Dr. Silas Thorne** (Contrarian).
+- **FinTech & Utilities (`LoanEasyFinance`, `iAccountApp`, `iDecide`, `TenantScore`):** **Abiola** (Board Chair), **Amara Osei** (FCA/Risk), **Julian Cole**, **Victoria Banks**.
+- **Healthcare (`BCP`):** **Dame Eleanor Sterling** (Board Chair), **Dr. Alistair Vance** (Clinical), **Miranda Cole**, **Amina Khan & Kwame Mensah**.
+- **ATG (ML/AI, Real-Time Data, Gaming, Shared-Lib):** **Dr. Chen Wei**, **Dr. Priya Nair**, **Tobiloba "Tobi" Adeleke**, **Zainab Al-Mansoor**, **Kaelen Vance**.
+- **Security & Red Team:** **Marcus ("Ghost" Reinholt)**, **Dr. Viktor Kovács**, **Siddharth "Sid" Rao**, **Oladapo "Dapo" Salami**.
+
+---
+
+## 7. Google-Grade Engineering & Two-Pass Review Standard
+
+1. **Strict Contracts & Parse-Don't-Validate:** Every new PHP source file MUST declare `declare(strict_types=1);`. Validate and coerce inputs at the boundary into typed DTOs/primitives (`string` IDs) with explicit early returns and zero duplicated logic.
+2. **Deny-by-Default Security & Negative Tests:** Every new or modified endpoint/service MUST enforce ownership/tenant scoping (`WHERE id = ? AND family_id = ?` or equivalent) and include automated negative tests proving `401/403/404` on unauthorised/cross-tenant payloads.
+3. **Efficiency by Default:** Zero N+1 queries (batch `WHERE IN (...)`), keyset pagination over deep `OFFSET`, `EXPLAIN` on new queries, and $\le O(n \log n)$ in-memory processing.
+4. **Two-Pass Diff Isolation (Tier 2 & Tier 3):** Before marking Tier 2/3 work complete, invoke a fresh-context subagent (`research` / `self` as **BRATS + Marcus**) on `git diff` solely to hunt for IDOR, race conditions, N+1 queries, missing edge-case guards, and debug leftovers.
