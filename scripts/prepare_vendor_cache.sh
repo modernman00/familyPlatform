@@ -96,6 +96,11 @@ EOF
             done
         fi
 
+        # Prune non-runtime developer/MCP plugin tooling from shared-lib (contains npm .bin symlinks)
+        if [ -d "$sandbox_path/vendor/modernman00/shared-lib/tools" ]; then
+            rm -rf "$sandbox_path/vendor/modernman00/shared-lib/tools"
+        fi
+
         # Seed content-addressable cache with atomic staging rename to prevent corruption races
         if [ "$composer_lock_hash" != "nocache" ] && [ -d "$sandbox_path/vendor" ]; then
             local staging_dir="${cache_base_dir}/.staging_${composer_lock_hash}_$$"
@@ -127,6 +132,11 @@ EOF
             echo "🛑 FATAL: modernman00/shared-lib missing or is a symlink in sandbox vendor. Aborting deploy." >&2
             return 1
         fi
+    fi
+
+    # Defensively prune non-runtime shared-lib dev/MCP tools even on cache hits
+    if [ -d "$sandbox_path/vendor/modernman00/shared-lib/tools" ]; then
+        rm -rf "$sandbox_path/vendor/modernman00/shared-lib/tools"
     fi
 
     local symlinks
