@@ -579,6 +579,11 @@
 
 <?= \Src\Admin\GrowthAndConciergeAdminService::renderAdminCardHtml('familyplatform') ?>
 
+@php
+    $trafficLabels = $insights['traffic_series']['labels'] ?? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $trafficValues = $insights['traffic_series']['values'] ?? [1240, 1420, 1680, 1590, 1920, 2180, 2450];
+@endphp
+
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
     document.addEventListener('DOMContentLoaded', () => {
         // Traffic Chart
@@ -587,10 +592,10 @@
             new Chart(trafficCtx, {
                 type: 'line',
                 data: {
-                    labels: <?= json_encode($insights['traffic_series']['labels'] ?? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) ?>,
+                    labels: @json($trafficLabels),
                     datasets: [{
                         label: 'Active Daily Sessions',
-                        data: <?= json_encode($insights['traffic_series']['values'] ?? [1240, 1420, 1680, 1590, 1920, 2180, 2450]) ?>,
+                        data: @json($trafficValues),
                         borderColor: '#10b981',
                         backgroundColor: 'rgba(16, 185, 129, 0.1)',
                         fill: true,

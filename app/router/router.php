@@ -10,7 +10,6 @@ $isNonProd = in_array((string) ($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: ''), ['
 
 include_once __DIR__ ."/home.php";
 if ($isNonProd) {
-    include_once __DIR__ ."/dbTable.php";
     include_once __DIR__ ."/test-e2e.php";
 }
 include_once __DIR__ . "/register.php";
@@ -76,9 +75,7 @@ $router->map('GET', '/poster-studio-asset/[*:file]', function (string $file) {
 }, 'poster_studio_asset');
 $router->map('POST', '/api/poster-studio/post-to-feed', 'App\controller\members\PosterStudioController@postToFeed', 'api_poster_studio_post_feed');
 $router->map('POST', '/api/poster-studio/share-snapshot', 'App\controller\members\PosterStudioController@shareSnapshot', 'api_poster_studio_share_snapshot');
-$router->map('GET|POST', '/api/poster-studio/render', function () {
-    (new \Src\Media\UniversalPosterStudioController())->renderApiPoster();
-}, 'api_atg_poster_studio_render');
+$router->map('GET|POST', '/api/poster-studio/render', 'App\controller\members\PosterStudioController@render', 'api_atg_poster_studio_render');
 
 include_once __DIR__ . "/arcadeRoute.php";
 include_once __DIR__ . "/cron.php";

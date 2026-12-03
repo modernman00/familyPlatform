@@ -12,7 +12,7 @@
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
             --accent: #a31621;
-            --accent-hover: #a31621;
+            --accent-hover: #88121b;
             --danger: #ef4444;
             --success: #10b981;
             --border: #334155;
@@ -102,6 +102,7 @@
         }
         .otp-input {
             width: 100%;
+            min-height: 44px;
             padding: 14px;
             background: rgba(15,23,42,0.6);
             border: 1px solid var(--border);
@@ -124,6 +125,7 @@
         }
         .btn-primary {
             width: 100%;
+            min-height: 44px;
             padding: 13px;
             background: var(--accent);
             color: #fff;
@@ -140,6 +142,10 @@
         }
         .btn-primary:active {
             transform: scale(0.99);
+        }
+        .btn-primary:disabled {
+            opacity: 0.72;
+            cursor: not-allowed;
         }
         .alert {
             border-radius: 8px;
@@ -195,13 +201,13 @@
         <p class="subtitle">Scan this QR Code using Google Authenticator, 1Password, or Authy on your mobile device.</p>
 
         <?php if (!empty($formError)): ?>
-        <div class="alert alert-danger">
+        <div class="alert alert-danger" role="alert">
             <?= htmlspecialchars($formError, ENT_QUOTES, 'UTF-8') ?>
         </div>
         <?php endif; ?>
 
         <?php if (!empty($formSuccess)): ?>
-        <div class="alert alert-success">
+        <div class="alert alert-success" role="status" aria-live="polite">
             <?= htmlspecialchars($formSuccess, ENT_QUOTES, 'UTF-8') ?>
         </div>
         <?php endif; ?>
@@ -226,7 +232,7 @@
         </div>
 
         <form method="POST" action="{{ $adminPrefix }}/2fa/setup" autocomplete="off">
-            <input type="hidden" name="_token" value="{{ htmlspecialchars($_SESSION['token'] ?? '', ENT_QUOTES, 'UTF-8') }}">
+            <input type="hidden" name="_token" value="{{ $_SESSION['token'] ?? '' }}">
 
             <div class="form-group">
                 <label for="otp">Confirm 6-Digit Code</label>
@@ -245,8 +251,21 @@
                 >
             </div>
 
-            <button type="submit" class="btn-primary">Confirm &amp; Enable 2FA</button>
+            <button type="submit" class="btn-primary" data-loading-text="Enabling 2FA…">Confirm &amp; Enable 2FA</button>
         </form>
     </div>
+    <script nonce="{{ csp_nonce($nonce ?? null) }}">
+    (function () {
+        var form = document.querySelector('form');
+        if (!form) return;
+        form.addEventListener('submit', function () {
+            var btn = form.querySelector('button[type="submit"]');
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            if (btn.dataset.loadingText) btn.textContent = btn.dataset.loadingText;
+        });
+    })();
+    </script>
 </body>
 </html>

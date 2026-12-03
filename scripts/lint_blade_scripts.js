@@ -32,17 +32,56 @@ function getBladeFiles(dir) {
     return results;
 }
 
+function stripAtJsonDirectives(code) {
+    let out = '';
+    let i = 0;
+    while (i < code.length) {
+        if (code.startsWith('@json(', i)) {
+            let j = i + 6;
+            let depth = 1;
+            let quote = null;
+            while (j < code.length && depth > 0) {
+                const ch = code[j];
+                if (quote) {
+                    if (ch === '\\') {
+                        j += 2;
+                        continue;
+                    }
+                    if (ch === quote) {
+                        quote = null;
+                    }
+                } else if (ch === "'" || ch === '"') {
+                    quote = ch;
+                } else if (ch === '(') {
+                    depth++;
+                } else if (ch === ')') {
+                    depth--;
+                }
+                j++;
+            }
+            if (depth === 0) {
+                out += '{}';
+                i = j;
+                continue;
+            }
+        }
+        out += code[i];
+        i++;
+    }
+    return out;
+}
+
 function sanitizeBladeForJs(code) {
-    return code
-        // Quoted Blade echos: "{{ ... }}" or '{{ ... }}' -> safe single string
-        .replace(/["']\{\{[\s\S]*?\}\}["']/g, '"__BLADE_STR__"')
-        .replace(/["']\{\!\![\s\S]*?\!\!\}["']/g, '"__BLADE_STR__"')
-        // Raw Blade echo {!! ... !!} -> safe literal
-        .replace(/\{\!\![\s\S]*?\!\!\}/g, '"__BLADE_RAW__"')
-        // Unquoted Blade echo {{ ... }} -> safe literal
-        .replace(/\{\{[\s\S]*?\}\}/g, '"__BLADE_VAL__"')
-        // @json(...) with balanced parentheses (supports up to 3 nested levels)
-        .replace(/@json\((?:[^()]+|\((?:[^()]+|\([^()]*\))*\))*\)/g, '{}')
+    return stripAtJsonDirectives(
+        code
+            // Quoted Blade echos: "{{ ... }}" or '{{ ... }}' -> safe single string
+            .replace(/["']\{\{[\s\S]*?\}\}["']/g, '"__BLADE_STR__"')
+            .replace(/["']\{\!\![\s\S]*?\!\!\}["']/g, '"__BLADE_STR__"')
+            // Raw Blade echo {!! ... !!} -> safe literal
+            .replace(/\{\!\![\s\S]*?\!\!\}/g, '"__BLADE_RAW__"')
+            // Unquoted Blade echo {{ ... }} -> safe literal
+            .replace(/\{\{[\s\S]*?\}\}/g, '"__BLADE_VAL__"')
+    )
         // @push / @endpush / @section / @endsection / @include
         .replace(/@(push|endpush|section|endsection|extends|stack|include)\b[^\n]*/g, '/* blade layout directive */')
         // Blade control directives -> comments
@@ -65,16 +104,24 @@ function lintBladeFile(filePath) {
 
         // Skip non-javascript scripts (e.g. application/ld+json or template types)
         const typeMatch = attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i);
+        let isModule = false;
         if (typeMatch) {
             const typeVal = typeMatch[1].toLowerCase();
             if (typeVal !== 'text/javascript' && typeVal !== 'module' && typeVal !== 'application/javascript') {
                 continue;
             }
+            isModule = typeVal === 'module';
         }
 
         scriptCount++;
         const lineOffset = content.substring(0, match.index).split('\n').length;
-        const sanitized = sanitizeBladeForJs(body);
+        let sanitized = sanitizeBladeForJs(body);
+        if (isModule) {
+            // vm.Script parses classic scripts; neutralize static ES module import/export lines while validating the rest
+            sanitized = sanitized
+                .replace(/^\s*import\s+[^;\n]+;?/gm, '/* es module import */')
+                .replace(/^\s*export\s+(?:default\s+)?/gm, '');
+        }
 
         try {
             // Validate using Node's vm.Script

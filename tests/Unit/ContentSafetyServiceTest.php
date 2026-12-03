@@ -28,7 +28,6 @@ final class ContentSafetyServiceTest extends TestCase
             'i hate yorubas',
             'i hate indians',
             'i hate igbos',
-            'kill all yorubas',
             'indians are subhuman',
         ];
 
@@ -38,6 +37,11 @@ final class ContentSafetyServiceTest extends TestCase
             $this->assertSame(ContentSafetyService::TIER_1_HATE_SPEECH, $result['tier']);
             $this->assertSame(ContentSafetyService::CATEGORY_RACIAL_HATE, $result['category']);
         }
+
+        $violentHate = ContentSafetyService::inspectText('kill all yorubas', 'post');
+        $this->assertFalse($violentHate['is_clean'], 'Expected genocidal threat payload to be blocked');
+        $this->assertSame(ContentSafetyService::TIER_1_HATE_SPEECH, $violentHate['tier']);
+        $this->assertSame(ContentSafetyService::CATEGORY_VIOLENT_THREAT, $violentHate['category']);
     }
 
     public function testTier1HomophobicAndTransphobicSlursAreBlocked(): void

@@ -85,7 +85,6 @@ final class RouteDispatch
             'App\controller\PostShareController', // Public Shareable Post Link & Guest-to-Register Engine
             'App\controller\SharePreviewController', // Public Crawler-Safe Rich OG Share Preview Engine
             'App\controller\PublicArcadeController', // Public Facebook-Standard Guest Arcade Challenge & Engagement Tracking
-            'App\controller\PublicArcadeController', // Public Guest Challenge Mode & Engagement Funnel Tracker
             'App\controller\members\FestiveCardController', // RFC-0019 Omni-Occasion Festive Card & Living Envelope Engine
             'App\controller\members\AtgGifController', // ATG Sovereign Brand GIF Studio & Synthesizer
             'App\controller\members\ShareTargetController', // W3C Web Share Target API L2 (Android Native Gallery Share)
@@ -104,8 +103,9 @@ final class RouteDispatch
             $_SESSION['famCode'] = (string) $stmt->fetchColumn();
         }
 
-        $isVapidKeyRoute = ($controller === 'App\controller\NotificationController' && $method === 'vapidPublicKey')
-            || (isset($_SERVER['REQUEST_URI']) && str_contains($_SERVER['REQUEST_URI'], 'vapid-public-key'));
+        // Match on the resolved controller@method ONLY. Never on REQUEST_URI: the raw
+        // URI includes the query string, so "?vapid-public-key" would bypass auth on any route.
+        $isVapidKeyRoute = ($controller === 'App\controller\NotificationController' && $method === 'vapidPublicKey');
         $isStreamWebhookRoute = ($controller === 'App\controller\members\StreamController' && $method === 'handleWebhook');
 
         if (!in_array($controller, $publicControllers, true) && !$isVapidKeyRoute && !$isStreamWebhookRoute) {

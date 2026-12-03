@@ -11,16 +11,23 @@
         <p class="text-sm text-gray-400 mt-1">Audit, search, and manage registered user accounts, security roles, and platform statuses.</p>
     </div>
 
-    <!-- Search Form -->
-    <form method="GET" action="/admin/users" class="flex items-center gap-2">
-        <div class="relative">
-            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-xs text-gray-400"></i>
-            <input type="text" name="search" value="<?= htmlspecialchars($search ?? '') ?>" placeholder="Search by email..." class="bg-gray-900 border border-gray-700 text-xs text-white rounded-xl pl-9 pr-4 py-2 focus:outline-none focus:border-indigo-500 w-64">
-        </div>
-        <button type="submit" class="bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold px-4 py-2 rounded-xl border border-gray-700 transition-colors">
-            Search
+    <!-- Search & Admin Provisioning Actions -->
+    <div class="flex flex-wrap items-center gap-3">
+        <form method="GET" action="{{ $adminPrefix ?? '/admin' }}/users" class="flex items-center gap-2">
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-xs text-gray-400"></i>
+                <input type="text" name="search" value="<?= htmlspecialchars($search ?? '') ?>" placeholder="Search by email..." class="bg-gray-900 border border-gray-700 text-xs text-white rounded-xl pl-9 pr-4 py-2 min-h-[44px] focus:outline-none focus:border-indigo-500 w-64">
+            </div>
+            <button type="submit" class="bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold px-4 py-2 min-h-[44px] whitespace-nowrap shrink-0 rounded-xl border border-gray-700 transition-colors">
+                Search
+            </button>
+        </form>
+
+        <button type="button" id="openCreateSuperAdminBtn" class="inline-flex items-center gap-2 bg-gradient-to-r from-[#a31621] to-indigo-600 hover:opacity-95 text-white text-xs font-semibold px-4 py-2 min-h-[44px] whitespace-nowrap shrink-0 rounded-xl shadow-lg shadow-[#a31621]/25 transition-all">
+            <i class="fa-solid fa-user-shield text-xs"></i>
+            <span>Create Super Admin</span>
         </button>
-    </form>
+    </div>
 </div>
 
 <!-- Users Table -->
@@ -100,16 +107,126 @@
     </div>
 </div>
 
+<!-- Create Super Admin Modal -->
+<dialog id="createSuperAdminDialog" aria-labelledby="createSuperAdminTitle" class="bg-transparent p-0 backdrop:bg-black/70 backdrop:backdrop-blur-sm max-w-md w-full rounded-2xl m-auto">
+    <div class="glass-panel rounded-2xl border border-gray-700/80 p-6 text-gray-100 shadow-2xl">
+        <div class="flex items-center justify-between gap-3 border-b border-gray-800 pb-4 mb-5">
+            <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-[#a31621]/20 border border-[#a31621]/40 flex items-center justify-center text-[#f87171]">
+                    <i class="fa-solid fa-user-shield text-sm"></i>
+                </span>
+                <div>
+                    <h2 id="createSuperAdminTitle" class="text-base font-bold text-white">Create Super Admin</h2>
+                    <p class="text-[11px] text-gray-400">Provision a new privileged portal administrator</p>
+                </div>
+            </div>
+            <button type="button" id="closeCreateSuperAdminBtn" aria-label="Close modal" class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-gray-800 transition-colors text-lg">
+                &times;
+            </button>
+        </div>
+
+        <form id="createSuperAdminForm" method="POST" action="{{ $adminPrefix ?? '/admin' }}/create-admin" autocomplete="off" class="space-y-4">
+            @include('csrf')
+
+            <div>
+                <label for="admin_name" class="block text-xs font-semibold text-gray-300 mb-1.5">Full Name</label>
+                <input
+                    type="text"
+                    id="admin_name"
+                    name="name"
+                    required
+                    maxlength="120"
+                    placeholder="e.g. Alex Morgan"
+                    class="w-full min-h-[44px] bg-gray-900/90 border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#a31621]"
+                >
+            </div>
+
+            <div>
+                <label for="admin_email" class="block text-xs font-semibold text-gray-300 mb-1.5">Admin Email Address</label>
+                <input
+                    type="email"
+                    id="admin_email"
+                    name="email"
+                    required
+                    maxlength="50"
+                    placeholder="admin@myfamilyplatform.com"
+                    class="w-full min-h-[44px] bg-gray-900/90 border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#a31621]"
+                >
+                <p class="text-[11px] text-gray-400 mt-1">Use a dedicated admin-only email address.</p>
+            </div>
+
+            <div>
+                <label for="admin_password" class="block text-xs font-semibold text-gray-300 mb-1.5">Temporary Password</label>
+                <input
+                    type="password"
+                    id="admin_password"
+                    name="password"
+                    required
+                    minlength="8"
+                    placeholder="Minimum 8 characters"
+                    class="w-full min-h-[44px] bg-gray-900/90 border border-gray-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#a31621]"
+                >
+                <p class="text-[11px] text-gray-400 mt-1">Google Authenticator 2FA pairing will be enforced on first sign-in.</p>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" id="cancelCreateSuperAdminBtn" class="min-h-[44px] px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-semibold border border-gray-700 whitespace-nowrap shrink-0 transition-colors">
+                    Cancel
+                </button>
+                <button type="submit" id="submitCreateSuperAdminBtn" data-loading-text="Creating Super Admin…" class="min-h-[44px] px-5 py-2 rounded-xl bg-[#a31621] hover:bg-[#88121b] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-70 disabled:cursor-not-allowed">
+                    Create Super Admin
+                </button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
+(function () {
+    const dialog = document.getElementById('createSuperAdminDialog');
+    const openBtn = document.getElementById('openCreateSuperAdminBtn');
+    const closeBtn = document.getElementById('closeCreateSuperAdminBtn');
+    const cancelBtn = document.getElementById('cancelCreateSuperAdminBtn');
+    const form = document.getElementById('createSuperAdminForm');
+    const submitBtn = document.getElementById('submitCreateSuperAdminBtn');
+
+    if (dialog && openBtn && typeof dialog.showModal === 'function') {
+        openBtn.addEventListener('click', () => {
+            dialog.showModal();
+            document.getElementById('admin_name')?.focus();
+        });
+        closeBtn?.addEventListener('click', () => dialog.close());
+        cancelBtn?.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('click', (e) => {
+            if (e.target === dialog) {
+                dialog.close();
+            }
+        });
+    }
+
+    if (form && submitBtn) {
+        form.addEventListener('submit', () => {
+            if (submitBtn.disabled) return;
+            submitBtn.disabled = true;
+            submitBtn.setAttribute('aria-busy', 'true');
+            if (submitBtn.dataset.loadingText) {
+                submitBtn.textContent = submitBtn.dataset.loadingText;
+            }
+        });
+    }
+})();
+
 async function changeUserStatus(userId, newStatus) {
     if (!confirm(`Are you sure you want to change User #${userId} status to "${newStatus}"?`)) {
         return;
     }
 
     try {
-        const res = await fetch('/admin/api/users/status', {
+        const prefix = @json(rtrim((string)($adminPrefix ?? '/admin'), '/'));
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const res = await fetch(prefix + '/api/users/status', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
             body: JSON.stringify({ user_id: userId, status: newStatus })
         });
         const data = await res.json();

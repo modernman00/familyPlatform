@@ -3,9 +3,14 @@ declare(strict_types=1);
 
 /**
  * E2E Testing Routes
- * NOTE: This file is only included from router.php when APP_ENV is non-prod,
- * where $router is the AltoRouter instance created in router.php.
+ * NOTE: Fail-closed guard ensures test routes never register in staging/production
+ * even if this file is required directly.
  */
+$e2eRouteEnvRaw = $_ENV['APP_ENV'] ?? getenv('APP_ENV');
+$e2eRouteEnv = is_string($e2eRouteEnvRaw) ? strtolower(trim($e2eRouteEnvRaw)) : 'production';
+if (!in_array($e2eRouteEnv, ['local', 'testing', 'test', 'development'], true)) {
+    return;
+}
 
 $router->map('GET', '/api/test/get-valid-family-code', 'App\controller\test\E2ETestController@getValidFamilyCode', 'test-valid-family-code');
 $router->map('GET', '/api/test/get-valid-family-code-with-inviter', 'App\controller\test\E2ETestController@getValidFamilyCodeWithInviter', 'test-valid-family-code-inviter');

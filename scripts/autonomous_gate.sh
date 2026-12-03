@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ⚡ STAGE 7 & 9 FINISHER: AUTONOMOUS SELF-HEALING GATE (v5.0)
+# ⚡ STAGE 7 & 9 FINISHER: AUTONOMOUS SELF-HEALING GATE (v5.1)
 # ==============================================================================
 # Commissioned by: Wally (CEO) | Enforced by: Jumoke Olaogun & TAT
 #
 # Runs the fast, deterministic iterative verification loop for the 10-Stage
 # Autonomous Software Engine before waking the CEO:
 #   1. Global Cross-Chat CPU & Mutex Queue (/tmp/portfolio_gate_mutex.lock)
-#   2. Smart Incremental PHP Syntax Check (php -l on modified/untracked files)
+#   2. Smart Incremental PHP Syntax Check (php -l on modified/untracked/renamed files)
 #   3. Targeted PHPStan Level 8 Static Analysis on modified PHP files
-#   4. 10 Golden Engineering Must-Haves Scanner (verify_engineering_must_haves.php)
-#   5. Optional Targeted PHPUnit Test Suite (if passed as arguments)
+#   4. Engineering Must-Haves Scanner + Strict Diff Hygiene (staged & unstaged)
+#   5. Auto-Mapped & Targeted PHPUnit, Standalone verify_*.php Suites & Preact Vitest Gate
 #
 # Usage:
-#   bash scripts/autonomous_gate.sh [optional_phpunit_test_path ...]
+#   bash scripts/autonomous_gate.sh [optional_test_or_verify_path ...]
 # ==============================================================================
 
 set -uo pipefail
@@ -58,7 +58,7 @@ while true; do
         date +%s > "$LOCK_DIR/timestamp"
         LOCK_ACQUIRED=1
         if [ "$WAIT_ANNOUNCED" -eq 1 ]; then
-            echo -e "${GREEN}⚡ [GLOBAL QUEUE] Slot acquired after $(( $(date +%s) - WAIT_START ))s. Proceeding with autonomous gate...${NC}"
+            echo -e "${GREEN}⚡ [GLOBAL QUEUE] Slot acquired after $(( $(date +%s) - WAIT_START ))s. Proceeding...${NC}"
         fi
         break
     fi
@@ -75,9 +75,7 @@ while true; do
         rm -rf "$LOCK_DIR" 2>/dev/null || true
         continue
     elif [ "$LOCK_TS" -gt 0 ] && [ $(( NOW_TS - LOCK_TS )) -gt 1200 ]; then
-        if [ -n "$HOLDER_PID" ]; then
-            kill -TERM "$HOLDER_PID" 2>/dev/null || true
-        fi
+        [ -n "$HOLDER_PID" ] && kill -TERM "$HOLDER_PID" 2>/dev/null || true
         rm -rf "$LOCK_DIR" 2>/dev/null || true
         continue
     fi
@@ -90,24 +88,35 @@ while true; do
 done
 
 echo -e "${BOLD}${BLUE}================================================================${NC}"
-echo -e "${BOLD}${BLUE}  ⚡ 10-STAGE AUTONOMOUS ENGINE: ITERATIVE FINISHER GATE (v5.0) ${NC}"
+echo -e "${BOLD}${BLUE}  ⚡ 10-STAGE AUTONOMOUS ENGINE: ITERATIVE FINISHER GATE (v5.1) ${NC}"
 echo -e "${BOLD}${BLUE}  App : ${APP_NAME}                                             ${NC}"
 echo -e "${BOLD}${BLUE}================================================================${NC}"
 
 FAILURES=0
 
-# Collect modified/untracked PHP & HTML files
+# Safely collect modified/untracked/renamed PHP & HTML files (handles renames & spaces)
 MODIFIED_PHP=()
 MODIFIED_SCAN_FILES=()
+MODIFIED_INVARIANT_FILES=()
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    while IFS= read -r file; do
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        file="${line:3}"
+        [[ "$file" == *" -> "* ]] && file="${file##* -> }"
+        file="${file%\"}"
+        file="${file#\"}"
         if [ -n "$file" ] && [ -f "$file" ]; then
-            MODIFIED_SCAN_FILES+=("$file")
+            if [[ "$file" =~ \.(php|html|phtml)$ ]]; then
+                MODIFIED_SCAN_FILES+=("$file")
+                MODIFIED_INVARIANT_FILES+=("$file")
+            elif [[ "$file" =~ ^(public/)?(sw\.js|manifest\.json|mobile-shortcut-192x192\.png)$ ]]; then
+                MODIFIED_INVARIANT_FILES+=("$file")
+            fi
             if [[ "$file" =~ \.php$ ]]; then
                 MODIFIED_PHP+=("$file")
             fi
         fi
-    done < <(git status --porcelain 2>/dev/null | awk '{print $NF}' | grep -E '\.(php|html|phtml)$' || true)
+    done < <(git status --porcelain 2>/dev/null || true)
 fi
 
 # 1. Incremental PHP Syntax Check
@@ -125,10 +134,7 @@ if [ "${#MODIFIED_PHP[@]}" -gt 0 ]; then
 else
     echo -e "${GREEN}  ✅ No dirty PHP files detected (clean working tree).${NC}"
 fi
-
-if [ "$SYNTAX_ERRORS" -gt 0 ]; then
-    FAILURES=$((FAILURES + 1))
-fi
+[ "$SYNTAX_ERRORS" -gt 0 ] && FAILURES=$((FAILURES + 1))
 
 # 2. Targeted PHPStan Level 8 on modified src/app/tests files
 echo -e "${BOLD}${CYAN}[FINISHER 2/4] Targeted PHPStan Level 8 Analysis...${NC}"
@@ -166,21 +172,31 @@ if [ -f "scripts/verify_engineering_must_haves.php" ]; then
         echo -e "${GREEN}  ✅ No dirty PHP/HTML files to scan (incremental fast-path).${NC}"
     fi
 fi
+if [ -f "scripts/verify_security_invariants.php" ]; then
+    if [ "${#MODIFIED_INVARIANT_FILES[@]}" -gt 0 ]; then
+        if php scripts/verify_security_invariants.php --files "${MODIFIED_INVARIANT_FILES[@]}"; then
+            echo -e "${GREEN}  ✅ Security Invariants passed on ${#MODIFIED_INVARIANT_FILES[@]} modified file(s) (0 violations).${NC}"
+        else
+            echo -e "${RED}  ❌ Security Invariants failed!${NC}"
+            FAILURES=$((FAILURES + 1))
+        fi
+    fi
+fi
 
-# 3b. Strict Diff Hygiene Check (debug leftovers & strict_types on new PHP source files)
+# 3b. Strict Diff Hygiene Check (Staged + Unstaged debug leftovers & strict_types on new files)
 echo -e "${BOLD}${CYAN}[FINISHER 3b/4] Strict Diff Hygiene & Contract Check...${NC}"
 HYGIENE_ERRORS=0
 if [ "${#STAN_TARGETS[@]}" -gt 0 ]; then
     for file in "${STAN_TARGETS[@]}"; do
         # Enforce declare(strict_types=1) on newly created PHP source files
-        if git status --porcelain -- "$file" 2>/dev/null | grep -qE '^(\?\?|A )'; then
+        if git status --porcelain -- "$file" 2>/dev/null | grep -qE '^(\?\?|A |AM)'; then
             if ! grep -q "declare(strict_types=1);" "$file"; then
                 echo -e "${RED}  ❌ New PHP source file missing declare(strict_types=1);: $file${NC}"
                 HYGIENE_ERRORS=$((HYGIENE_ERRORS + 1))
             fi
         fi
-        # Block newly added debug statements (var_dump, dd, print_r) in git diff
-        if git diff -U0 -- "$file" 2>/dev/null | grep -E '^\+[^+]' | grep -qE '\b(var_dump|dd|print_r)\s*\('; then
+        # Block newly added debug statements (var_dump, dd, print_r) in staged or unstaged git diff
+        if { git diff -U0 -- "$file" 2>/dev/null; git diff --cached -U0 -- "$file" 2>/dev/null; } | grep -E '^\+[^+]' | grep -qE '\b(var_dump|dd|print_r)\s*\('; then
             echo -e "${RED}  ❌ Debug statement (var_dump/dd/print_r) added in: $file${NC}"
             HYGIENE_ERRORS=$((HYGIENE_ERRORS + 1))
         fi
@@ -192,7 +208,7 @@ else
     echo -e "${GREEN}  ✅ Strict diff hygiene passed (0 debug leftovers, strict_types enforced on new source files).${NC}"
 fi
 
-# 4. Auto-Mapped + Targeted PHPUnit Tests & Preact Vitest Gate
+# 4. Auto-Mapped + Targeted PHPUnit, Standalone Verification Suites & Preact Vitest Gate
 echo -e "${BOLD}${CYAN}[FINISHER 4/4] Auto-Mapped & Targeted Feature/Regression Tests...${NC}"
 MODIFIED_PREACT=$(git status --porcelain 2>/dev/null | awk '{print $NF}' | grep -E '^resources/asset/js/apps/.*\.(js|jsx)$' || true)
 if [ -n "$MODIFIED_PREACT" ] && [ -f "vitest.config.mjs" ]; then
@@ -205,9 +221,11 @@ if [ -n "$MODIFIED_PREACT" ] && [ -f "vitest.config.mjs" ]; then
     fi
 fi
 
-# Auto-map modified PHP source/test files to PHPUnit test files
+# Auto-map modified PHP source/test files to PHPUnit & standalone verification suites
 AUTO_PHPUNIT_TARGETS=()
-add_unique_test() {
+AUTO_VERIFY_SCRIPTS=()
+
+add_unique_phpunit() {
     local candidate="$1"
     [ -f "$candidate" ] || return 0
     for existing in "${AUTO_PHPUNIT_TARGETS[@]+"${AUTO_PHPUNIT_TARGETS[@]}"}"; do
@@ -216,19 +234,50 @@ add_unique_test() {
     AUTO_PHPUNIT_TARGETS+=("$candidate")
 }
 
+add_unique_verify() {
+    local candidate="$1"
+    [ -f "$candidate" ] || return 0
+    for existing in "${AUTO_VERIFY_SCRIPTS[@]+"${AUTO_VERIFY_SCRIPTS[@]}"}"; do
+        [ "$existing" = "$candidate" ] && return 0
+    done
+    AUTO_VERIFY_SCRIPTS+=("$candidate")
+}
+
 for arg in "$@"; do
-    add_unique_test "$arg"
+    if [[ "$arg" == *Test.php ]]; then
+        add_unique_phpunit "$arg"
+    else
+        add_unique_verify "$arg"
+    fi
 done
 
 if [ "${#MODIFIED_PHP[@]}" -gt 0 ] && [ -d "tests" ]; then
     for file in "${MODIFIED_PHP[@]}"; do
         if [[ "$file" =~ ^tests/.*Test\.php$ ]]; then
-            add_unique_test "$file"
+            add_unique_phpunit "$file"
+        elif [[ "$file" =~ ^tests/verify_.*\.php$ ]]; then
+            add_unique_verify "$file"
         elif [[ "$file" =~ ^(src|app|controllers|models|services|middleware)/ ]] && [[ ! "$file" =~ \.blade\.php$ ]]; then
             base_name="$(basename "$file" .php)"
+            snake_token="$(echo "$base_name" | sed -E 's/(Controller|Service|Model|Repository|Helper|Middleware)$//' | sed -E 's/([a-z0-9])([A-Z])/\1_\2/g' | tr '[:upper:]' '[:lower:]')"
             while IFS= read -r matched_test; do
-                add_unique_test "$matched_test"
+                add_unique_phpunit "$matched_test"
             done < <(find tests -type f \( -name "${base_name}Test.php" -o -name "*${base_name}*Test.php" \) 2>/dev/null || true)
+            if [ "${#snake_token}" -ge 4 ]; then
+                while IFS= read -r matched_verify; do
+                    add_unique_verify "$matched_verify"
+                done < <(find tests -maxdepth 2 -type f -name "verify_*${snake_token}*.php" 2>/dev/null || true)
+            fi
+        fi
+    done
+fi
+
+if [ "${#AUTO_VERIFY_SCRIPTS[@]}" -gt 0 ]; then
+    echo -e "${CYAN}  ↳ Running ${#AUTO_VERIFY_SCRIPTS[@]} auto-mapped verification script(s)...${NC}"
+    for vscript in "${AUTO_VERIFY_SCRIPTS[@]}"; do
+        if ! php "$vscript"; then
+            echo -e "${RED}  ❌ Verification script failed: $vscript${NC}"
+            FAILURES=$((FAILURES + 1))
         fi
     done
 fi
@@ -241,8 +290,10 @@ if [ "${#AUTO_PHPUNIT_TARGETS[@]}" -gt 0 ] && [ -x "vendor/bin/phpunit" ]; then
         echo -e "${RED}  ❌ PHPUnit tests failed!${NC}"
         FAILURES=$((FAILURES + 1))
     fi
-else
-    echo -e "${GREEN}  ✅ No matching PHPUnit test files for current diff (ready for browser DOM audit).${NC}"
+fi
+
+if [ "${#AUTO_VERIFY_SCRIPTS[@]}" -eq 0 ] && [ "${#AUTO_PHPUNIT_TARGETS[@]}" -eq 0 ]; then
+    echo -e "${GREEN}  ✅ No matching PHPUnit/verify test files for current diff (ready for browser DOM audit).${NC}"
 fi
 
 echo -e "${BOLD}${BLUE}================================================================${NC}"

@@ -29,6 +29,10 @@ final class PlaybookController
      */
     public function adminPlaybook(): void
     {
+        // PlaybookController is a public controller (member playbook); the admin
+        // console variant must enforce super admin itself, outside the try/catch.
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
+
         try {
             Utility::view('playbook', [
                 'mode' => 'admin',

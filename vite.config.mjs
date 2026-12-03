@@ -52,6 +52,7 @@ function familyPlatformBuildPlugin(isProd) {
                 '/js/profile-app.js',
                 '/js/arcade-app.js',
                 '/js/atg-living-photo-avatar.js',
+                '/js/living-portraits.js',
                 '/js/account-settings-app.js',
                 '/js/manifest.js',
                 '/js/vendor.js',
@@ -121,6 +122,7 @@ export default defineConfig(({ mode }) => {
         'profile-app': path.resolve(__dirname, 'resources/asset/js/apps/profile/index.jsx'),
         'arcade-app': path.resolve(__dirname, 'resources/asset/js/apps/arcade/index.jsx'),
         'atg-living-photo-avatar': path.resolve(__dirname, 'resources/asset/js/components/livingPhotoAvatar.js'),
+        'living-portraits': path.resolve(__dirname, 'resources/asset/js/components/familyTree/livingPortraitOverlay.js'),
     };
 
     const accountSettingsEntry = path.resolve(__dirname, 'resources/asset/js/apps/account-settings/index.jsx');

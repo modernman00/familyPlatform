@@ -464,6 +464,31 @@
                     </button>
                 </div>
 
+                <!-- Tap-to-Focus Active Branch Banner -->
+                <div id="focusBranchBanner" class="tree-focus-banner d-none" role="status" aria-live="polite">
+                    <i class="bi bi-bullseye text-warning" aria-hidden="true"></i>
+                    <span id="focusBranchBannerText">Focused branch</span>
+                    <button type="button" class="tree-focus-banner__clear" onclick="showWholeFamily()" aria-label="Show whole family">
+                        Show whole family
+                    </button>
+                </div>
+
+                <!-- Mobile & Quick Framing Pills (44px touch targets, UK English) -->
+                <div class="tree-mobile-pills" role="group" aria-label="Tree framing controls">
+                    <button type="button" id="btnFocusMyBranch" class="tree-mobile-pill-btn" onclick="focusMyBranch()" aria-pressed="false" title="Highlight my side of the family">
+                        <i class="bi bi-lightning-charge-fill text-warning" aria-hidden="true"></i>
+                        <span>My branch</span>
+                    </button>
+                    <button type="button" class="tree-mobile-pill-btn" onclick="centerOnMe()" title="Centre on me">
+                        <i class="bi bi-bullseye" aria-hidden="true"></i>
+                        <span>Centre on me</span>
+                    </button>
+                    <button type="button" class="tree-mobile-pill-btn" onclick="showWholeFamily()" title="Show whole family">
+                        <i class="bi bi-people-fill" aria-hidden="true"></i>
+                        <span>Show whole family</span>
+                    </button>
+                </div>
+
                 <!-- Selected Member Detail Card (Floating Luxury Left Card) -->
                 <div id="personDetailsCard">
                     <div class="card-header-flex">
@@ -482,6 +507,11 @@
                     <div id="cardStatusBadge" class="card-status-badge card-status-registered">
                         <i class="bi bi-patch-check-fill"></i> <span>Registered Member</span>
                     </div>
+                    <div id="cardEnhancedBadge" class="d-none mt-2">
+                        <span class="badge rounded-pill px-2.5 py-1" style="background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); font-size: 0.72rem; font-weight: 800;">
+                            ✨ Enhanced Living Portrait
+                        </span>
+                    </div>
 
                     <div class="card-meta">
                         <div><i class="bi bi-upc-scan me-1"></i> ID: <strong id="cardId">-</strong></div>
@@ -496,6 +526,15 @@
                         <div id="cardMobileRow"><i class="bi bi-telephone-fill me-1 text-success"></i> Mobile: <span id="cardMobile">Not provided</span></div>
                         <div><i class="bi bi-people-fill me-1"></i> Descendants: <strong id="cardDescendants">0</strong></div>
                         <div id="cardLifespanRow" style="display: none;"><i class="bi bi-hourglass-split me-1 text-warning"></i> Lifespan: <strong id="cardLifespan">-</strong></div>
+                    </div>
+
+                    <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                        <button type="button" id="cardFocusBranchBtn" onclick="focusSelectedBranch()" class="btn-action w-100" style="min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; font-weight: 700; border-radius: 12px; background: rgba(245, 158, 11, 0.16); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); white-space: nowrap; flex-shrink: 0;">
+                            <i class="bi bi-bullseye" aria-hidden="true"></i> Focus on this branch
+                        </button>
+                        <button type="button" id="cardLivingPortraitBtn" class="lp-studio-entry-btn w-100 d-none" onclick="window.__openLivingPortraitStudio && window.__openLivingPortraitStudio(window.selectedNodeId)" style="min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; font-weight: 700; border-radius: 12px; white-space: nowrap; flex-shrink: 0; display: flex;">
+                            <i class="bi bi-stars" aria-hidden="true"></i> Living Portrait Studio
+                        </button>
                     </div>
 
                     <!-- Conditional Registered: View Profile -->
@@ -886,7 +925,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content" style="border-radius:20px;">
                 <form id="fillParentForm" autocomplete="off">
-                    @csrf
+                    @include('csrf')
                     <input type="hidden" name="node_id" id="fillParentNodeId">
                     <div class="modal-header border-0 pb-0">
                         <h5 class="modal-title fw-bold" id="fillParentTitle">Add details</h5>
@@ -956,15 +995,18 @@
                 <div class="modal-body" id="modalBody">
                     <!-- Populated dynamically via JS -->
                 </div>
-                <div class="modal-footer p-3 border-top bg-light d-flex gap-2">
+                <div class="modal-footer p-3 border-top bg-light d-flex flex-wrap gap-2">
                     @if(empty($isReadOnly))
-                    <button class="btn btn-sm btn-primary flex-grow-1 fw-bold d-inline-flex align-items-center justify-content-center" id="openAddRelativeModalBtn" onclick="openInviteRelativeFromNode()" style="min-height: 38px;">
+                    <button class="btn btn-sm btn-primary flex-grow-1 fw-bold d-inline-flex align-items-center justify-content-center" id="openAddRelativeModalBtn" onclick="openInviteRelativeFromNode()" style="min-height: 44px; white-space: nowrap;">
                         <i class="bi bi-send-fill me-1"></i> Invite Family Member
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center" onclick="closeNodeModalAndOpenStudio()" style="min-height: 38px;" title="To add or edit tree structure directly, open Tree Studio">
+                    <button type="button" class="btn btn-sm btn-outline-success fw-bold d-none align-items-center justify-content-center" id="modalLivingPortraitBtn" onclick="const pm = document.getElementById('personModal'); if (pm) pm.style.display = 'none'; window.__openLivingPortraitStudio && window.__openLivingPortraitStudio(window.selectedNodeId);" style="min-height: 44px; white-space: nowrap;">
+                        <i class="bi bi-stars me-1"></i> Living Portrait
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center" onclick="closeNodeModalAndOpenStudio()" style="min-height: 44px; white-space: nowrap;" title="To add or edit tree structure directly, open Tree Studio">
                         <i class="bi bi-diagram-3-fill me-1"></i> Tree Studio
                     </button>
-                    <button class="btn btn-sm btn-outline-danger fw-bold" id="modalRemoveNodeBtn" style="display: none;" onclick="removeCurrentModalNode()">
+                    <button class="btn btn-sm btn-outline-danger fw-bold" id="modalRemoveNodeBtn" style="display: none; min-height: 44px;" onclick="removeCurrentModalNode()">
                         <i class="bi bi-trash3-fill"></i> Remove
                     </button>
                     @endif
@@ -1137,7 +1179,7 @@
             <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
                 <div class="modal-content border-0 shadow-lg" style="border-radius: 24px; overflow: hidden; background: #ffffff;">
                     <form id="connectUnplacedForm" onsubmit="event.preventDefault(); executeConnectUnplacedMember();">
-                        @csrf
+                        @include('csrf')
                         <input type="hidden" id="connectUnplacedNodeId" name="node_id" value="">
                         <div class="modal-header border-0 pb-0 pt-4 px-4">
                             <div class="d-flex align-items-center gap-2">
@@ -1280,7 +1322,7 @@
                             <!-- Tab 2: Audio File Upload -->
                             <div class="tab-pane fade" id="panelVoiceUpload" role="tabpanel">
                                 <form id="voiceUploadForm" onsubmit="handleVoiceFileUpload(event)" class="py-2">
-                                    @csrf
+                                    @include('csrf')
                                     <div class="mb-3">
                                         <label for="voiceAudioFile" class="form-label text-white-50 small mb-1">Select Audio File (MP3, WAV, OGG, M4A, WEBM - max 10MB)</label>
                                         <input type="file" class="form-control" id="voiceAudioFile" name="audio" accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm" required style="background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); color: white;">
@@ -1316,7 +1358,7 @@
                     </div>
                     <div class="modal-body p-4" style="overflow-y: auto;">
                         <form id="dnaMakeupForm" onsubmit="saveDnaMakeupForm(event)">
-                            @csrf
+                            @include('csrf')
                             <input type="hidden" id="dnaModalNodeId" name="node_id" value="">
 
                             <div class="p-3 rounded-3 mb-3" style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); font-size: 0.8rem; color: #d1fae5; line-height: 1.45;">
@@ -1395,7 +1437,7 @@
 
 @include('member.includes.treeAccessModals')
 @include('component.swalAlert')
-<script src="/public/js/vendor/kinshiptree.js?v=12.1"></script>
+<script src="/public/js/vendor/kinshiptree.js?v=13.4"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
     window.__ROOT_USER_ID__ = '{{ $data['id'] ?? '' }}';
     window.__LOGGED_IN_USER_ID__ = '{{ $_SESSION['id'] ?? '' }}';
@@ -1413,6 +1455,7 @@
     window.__FAMILY_CODE__ = '{{ $familyCode ?? (($activeLineageScope ?? 'primary') === 'maternal' && !empty($maternalFamCode) ? $maternalFamCode : ($primaryFamCode ?? ($data['famCode'] ?? ''))) }}';
     window.__WIFE_FAMILY_CODE__ = '{{ $wifeFamCode ?? '' }}';
     window.__IS_READ_ONLY__ = {{ !empty($isReadOnly) ? 'true' : 'false' }};
+    window.__FEATURE_LIVING_PORTRAITS__ = {{ !empty($livingPortraitsEnabled) ? 'true' : 'false' }};
     
     const graphData = {!! $graphJson ?? '{}' !!};
 
@@ -1697,6 +1740,13 @@
                     is_biological_kin: Boolean(node.is_biological_kin),
                     consanguinity_degree: (node.consanguinity_degree !== undefined) ? node.consanguinity_degree : null,
                     dna_makeup: node.dna_makeup || null,
+                    aiConsentStatus: node.aiConsentStatus || 'none',
+                    hasOriginal: Boolean(node.hasOriginal),
+                    expressionPreset: node.expressionPreset || 'original',
+                    smileIntensity: typeof node.smileIntensity === 'number' ? node.smileIntensity : 0,
+                    hasLandmarks: Boolean(node.hasLandmarks),
+                    rigAnchors: node.rigAnchors || null,
+                    canManagePortraitConsent: Boolean(node.canManagePortraitConsent),
                     raw: node
                 });
             });
@@ -1823,8 +1873,8 @@
              * ~60% of the node. Sized for mobile (190x290) vs desktop (250x340).
              * ------------------------------------------------------------ */
             const isMobileScreen = window.innerWidth < 768;
-            const NODE_W = isMobileScreen ? 176 : 250;
-            const NODE_H = isMobileScreen ? 248 : 340;
+            const NODE_W = isMobileScreen ? 196 : 264;
+            const NODE_H = isMobileScreen ? 272 : 368;
             const CX = NODE_W / 2;
 
             const initialRootId = String(graphData.root_node_id || getGraphNodeId(window.__ROOT_USER_ID__, '') || (familyTreeNodes[0] ? familyTreeNodes[0].id : ''));
@@ -1874,6 +1924,30 @@
                 }
             });
 
+            // Tap-to-focus banner + My branch pill sync
+            family.on('focus_change', function (sender, args) {
+                const banner = document.getElementById('focusBranchBanner');
+                const bannerText = document.getElementById('focusBranchBannerText');
+                const myBranchBtn = document.getElementById('btnFocusMyBranch');
+                const rootNodeId = getGraphNodeId(window.__ROOT_USER_ID__, '');
+                const activeId = (args && args.nodeId) ? String(args.nodeId) : '';
+
+                if (myBranchBtn) {
+                    const isMyBranch = Boolean(activeId && rootNodeId && activeId === String(rootNodeId));
+                    myBranchBtn.classList.toggle('is-active', isMyBranch);
+                    myBranchBtn.setAttribute('aria-pressed', isMyBranch ? 'true' : 'false');
+                }
+
+                if (!banner || !bannerText) return;
+                if (activeId && args.node) {
+                    const displayName = String(args.node.name || args.node.nameL1 || 'this relative').trim();
+                    bannerText.textContent = 'Focused on ' + displayName + '’s branch';
+                    banner.classList.remove('d-none');
+                } else {
+                    banner.classList.add('d-none');
+                }
+            });
+
             // Intercept clicks to trigger the floating Luxury Detail Card & custom Modal flow
             family.on('click', function (sender, args) {
                 const nodeData = familyTreeNodes.find(n => String(n.id) === String(args.node.id));
@@ -1901,6 +1975,15 @@
                         const modalRemoveBtn = document.getElementById('modalRemoveNodeBtn');
                         if (modalRemoveBtn) {
                             modalRemoveBtn.style.display = (isRoot || isReadOnlyTree) ? 'none' : 'inline-block';
+                        }
+                        const modalLpBtn = document.getElementById('modalLivingPortraitBtn');
+                        if (modalLpBtn) {
+                            const hasRealPhoto = typeof KinshipTree !== 'undefined' && typeof KinshipTree.isPlaceholderAvatar === 'function'
+                                ? !KinshipTree.isPlaceholderAvatar(nodeData.img)
+                                : Boolean(nodeData.img && !/avatar[MF]\.png/i.test(nodeData.img));
+                            const canManage = Boolean(window.__FEATURE_LIVING_PORTRAITS__ && (nodeData.canManagePortraitConsent || (rawNode && rawNode.canManagePortraitConsent)) && hasRealPhoto);
+                            modalLpBtn.classList.toggle('d-none', !canManage);
+                            modalLpBtn.classList.toggle('d-inline-flex', canManage);
                         }
                         
                         window.showPersonDetails({
@@ -2217,10 +2300,10 @@
                 if (globeContainer) globeContainer.classList.add('d-none');
                 if (canvasContainer) {
                     canvasContainer.classList.remove('d-none');
-                    if (window.family && typeof window.family.traceLineage === 'function') {
-                        const firstChild = familyTreeNodes.find(n => n.fid || n.mid);
-                        if (firstChild) {
-                            window.traceKinshipToSelected(firstChild.id, firstChild.name);
+                    if (window.family && typeof window.family.focusBranch === 'function') {
+                        const rootNodeId = getGraphNodeId(window.__ROOT_USER_ID__, '') || (window.family.options && window.family.options.rootId);
+                        if (rootNodeId) {
+                            window.family.focusBranch(rootNodeId);
                         }
                     }
                 }
@@ -2235,6 +2318,9 @@
             } else {
                 if (studioContainer) studioContainer.classList.add('d-none');
                 if (typeof window.clearLineageTrace === 'function') window.clearLineageTrace();
+                if (window.family && typeof window.family.clearFocusMode === 'function' && window.family.focusedNodeId) {
+                    window.family.clearFocusMode(false);
+                }
                 if (pedigreeContainer) pedigreeContainer.classList.add('d-none');
                 if (fanChartContainer) fanChartContainer.classList.add('d-none');
                 if (globeContainer) globeContainer.classList.add('d-none');
@@ -2529,6 +2615,22 @@
 
         if (nameEl) nameEl.textContent = node.name || 'Family Relative';
         if (roleEl) roleEl.textContent = (node.title || 'Family Member').toUpperCase();
+        const cardEnhancedBadge = document.getElementById('cardEnhancedBadge');
+        if (cardEnhancedBadge) {
+            const consentVal = node.aiConsentStatus || (node.raw && node.raw.aiConsentStatus) || 'none';
+            const presetVal = node.expressionPreset || (node.raw && node.raw.expressionPreset) || 'original';
+            const isEnhanced = Boolean(window.__FEATURE_LIVING_PORTRAITS__ && consentVal === 'granted' && presetVal !== 'original');
+            cardEnhancedBadge.classList.toggle('d-none', !isEnhanced);
+        }
+        const cardLpBtn = document.getElementById('cardLivingPortraitBtn');
+        if (cardLpBtn) {
+            const hasRealPhoto = typeof KinshipTree !== 'undefined' && typeof KinshipTree.isPlaceholderAvatar === 'function'
+                ? !KinshipTree.isPlaceholderAvatar(node.img)
+                : Boolean(node.img && !/avatar[MF]\.png/i.test(node.img));
+            const canManage = Boolean(window.__FEATURE_LIVING_PORTRAITS__ && (node.canManagePortraitConsent || (node.raw && node.raw.canManagePortraitConsent)) && hasRealPhoto);
+            cardLpBtn.classList.toggle('d-none', !canManage);
+            cardLpBtn.style.display = canManage ? 'flex' : 'none';
+        }
         if (idEl) idEl.textContent = node.id + (node.legacyId ? ' (' + node.legacyId + ')' : '');
         const hasKnownGender = ['male', 'female'].includes(String(node.gender || '').toLowerCase());
         if (genderEl) genderEl.textContent = hasKnownGender ? node.gender.toUpperCase() : 'NOT SET';
@@ -3238,9 +3340,47 @@
         if (!window.family) return;
         const rootNodeId = getGraphNodeId(window.__ROOT_USER_ID__, '');
         if (rootNodeId) {
-            window.family.center(rootNodeId, 0.9);
+            if (window.innerWidth <= 640 && typeof window.family.fitFocusedLineage === 'function') {
+                window.family.fitFocusedLineage(rootNodeId, true);
+            } else {
+                window.family.center(rootNodeId, 0.9);
+            }
         } else {
             window.family.fit('family');
+        }
+    };
+
+    window.focusMyBranch = function() {
+        if (!window.family || typeof window.family.focusBranch !== 'function') return;
+        const rootNodeId = getGraphNodeId(window.__ROOT_USER_ID__, '') || (window.family.options && window.family.options.rootId);
+        if (!rootNodeId) return;
+        if (window.family.focusedNodeId && String(window.family.focusedNodeId) === String(rootNodeId)) {
+            window.showWholeFamily();
+            return;
+        }
+        window.family.focusBranch(rootNodeId);
+    };
+
+    window.focusSelectedBranch = function() {
+        if (!window.family) return;
+        const targetId = selectedNodeId || currentBaseNodeId || getGraphNodeId(window.__ROOT_USER_ID__, '');
+        if (targetId && typeof window.family.focusBranch === 'function') {
+            window.family.focusBranch(targetId);
+        }
+    };
+
+    window.showWholeFamily = function() {
+        if (!window.family) return;
+        if (typeof window.family.clearFocusMode === 'function') {
+            window.family.clearFocusMode(true);
+        } else {
+            window.family.fit('family');
+        }
+        const btnLineage = document.getElementById('btnModeLineage');
+        const btnCanvas = document.getElementById('btnModeCanvas');
+        if (btnLineage && btnLineage.classList.contains('active')) {
+            btnLineage.classList.remove('active');
+            if (btnCanvas) btnCanvas.classList.add('active');
         }
     };
 
@@ -6275,8 +6415,17 @@
 @include('member.modals.familyFlyerModal')
 @include('member.modals.timeCapsuleModal')
 @include('member.modals.inviteFamilyModal')
+@if(!empty($livingPortraitsEnabled))
+    @includeIf('member.modals.thenNowComparisonModal')
+    @includeIf('member.modals.livingPortraitStudioModal')
+@endif
 @endif
 @endsection
+@if(!empty($livingPortraitsEnabled) && empty($useReactTree))
+@push('scripts')
+<script type="module" src="/public/js/living-portraits.js?v={{ assetVersion('js/living-portraits.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
+@endpush
+@endif
 @if(!empty($useReactTree))
 @push('scripts')
 <script type="module" src="/public/js/organogram-app.js?v={{ assetVersion('js/organogram-app.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>

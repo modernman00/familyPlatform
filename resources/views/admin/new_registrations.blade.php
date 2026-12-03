@@ -48,12 +48,20 @@
                             <td><i class="fa fa-map-marker w3-text-red"></i> {{ $reg['country'] ?? 'Unknown' }}</td>
                             <td><span class="w3-tag w3-orange w3-round">Pending Review</span></td>
                             <td>
-                                <a href="{{ $adminPrefix }}/reviewApps/approval?id={{ $reg['id'] }}" class="w3-button w3-green w3-small w3-round" onclick="return confirm('Approve this member registration?');">
-                                    <i class="fa fa-check"></i> Approve
-                                </a>
-                                <a href="{{ $adminPrefix }}/reviewApps/decline?id={{ $reg['id'] }}" class="w3-button w3-red w3-small w3-round" onclick="return confirm('Decline this application?');">
-                                    <i class="fa fa-times"></i> Decline
-                                </a>
+                                <form method="POST" action="{{ $adminPrefix }}/reviewApps/approval" style="display:inline;" onsubmit="return confirm('Approve this member registration?');">
+                                    @include('csrf')
+                                    <input type="hidden" name="id" value="{{ $reg['id'] }}">
+                                    <button type="submit" data-spin="true" class="w3-button w3-green w3-small w3-round min-h-[44px]">
+                                        <i class="fa fa-check"></i> Approve
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ $adminPrefix }}/reviewApps/decline" style="display:inline;margin-left:8px;" onsubmit="return confirm('Decline this application?');">
+                                    @include('csrf')
+                                    <input type="hidden" name="id" value="{{ $reg['id'] }}">
+                                    <button type="submit" data-spin="true" class="w3-button w3-red w3-small w3-round min-h-[44px]">
+                                        <i class="fa fa-times"></i> Decline
+                                    </button>
+                                </form>
                             </td>
                         </tr>
                     @endforeach

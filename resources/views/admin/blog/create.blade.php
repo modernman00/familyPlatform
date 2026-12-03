@@ -399,11 +399,13 @@ document.addEventListener('DOMContentLoaded', function() {
         btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Saving...';
 
         const formData = new FormData(blogForm);
+        const csrfToken = formData.get('token') || formData.get('_token') || document.querySelector('meta[name="csrf-token"]')?.content || '';
 
         fetch('/admin/blog/store', {
             method: 'POST',
             headers: {
-                'X-Requested-With': 'XMLHttpRequest'
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': String(csrfToken)
             },
             body: formData
         })

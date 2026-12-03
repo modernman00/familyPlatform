@@ -26,17 +26,17 @@ if ((str_starts_with($requestUri, '/admin') || str_starts_with($requestUri, $adm
 $router->map('GET', '/admin/reviewApps', 'App\controller\admin\ReviewApps@get', 'NEW APPLICATION');
 $router->map('GET', $adminSecretPath . '/reviewApps', 'App\controller\admin\ReviewApps@get', 'NEW APPLICATION SECRET');
 
-$router->map('GET', '/admin/reviewApps/approval', 'App\controller\admin\ReviewApps@approve', 'NEW APPLICATION APPROVED');
-$router->map('GET', $adminSecretPath . '/reviewApps/approval', 'App\controller\admin\ReviewApps@approve', 'NEW APPLICATION APPROVED SECRET');
+$router->map('POST', '/admin/reviewApps/approval', 'App\controller\admin\ReviewApps@approve', 'NEW APPLICATION APPROVED');
+$router->map('POST', $adminSecretPath . '/reviewApps/approval', 'App\controller\admin\ReviewApps@approve', 'NEW APPLICATION APPROVED SECRET');
 
-$router->map('GET', '/admin/reviewApps/delete', 'App\controller\admin\ReviewApps@delete', 'NEW APPLICATION DELETED');
-$router->map('GET', $adminSecretPath . '/reviewApps/delete', 'App\controller\admin\ReviewApps@delete', 'NEW APPLICATION DELETED SECRET');
+$router->map('POST', '/admin/reviewApps/delete', 'App\controller\admin\ReviewApps@delete', 'NEW APPLICATION DELETED');
+$router->map('POST', $adminSecretPath . '/reviewApps/delete', 'App\controller\admin\ReviewApps@delete', 'NEW APPLICATION DELETED SECRET');
 
-$router->map('GET', '/admin/reviewApps/decline', 'App\controller\admin\ReviewApps@decline', 'NEW APPLICATION DECLINED');
-$router->map('GET', $adminSecretPath . '/reviewApps/decline', 'App\controller\admin\ReviewApps@decline', 'NEW APPLICATION DECLINED SECRET');
+$router->map('POST', '/admin/reviewApps/decline', 'App\controller\admin\ReviewApps@decline', 'NEW APPLICATION DECLINED');
+$router->map('POST', $adminSecretPath . '/reviewApps/decline', 'App\controller\admin\ReviewApps@decline', 'NEW APPLICATION DECLINED SECRET');
 
-$router->map('GET', '/admin/reviewApps/cancel', 'App\controller\admin\ReviewApps@cancel', 'NEW APPLICATION CANCEL');
-$router->map('GET', $adminSecretPath . '/reviewApps/cancel', 'App\controller\admin\ReviewApps@cancel', 'NEW APPLICATION CANCEL SECRET');
+$router->map('POST', '/admin/reviewApps/cancel', 'App\controller\admin\ReviewApps@cancel', 'NEW APPLICATION CANCEL');
+$router->map('POST', $adminSecretPath . '/reviewApps/cancel', 'App\controller\admin\ReviewApps@cancel', 'NEW APPLICATION CANCEL SECRET');
 
 // MEMBER MANAGEMENT & PLATFORM DIRECTORY
 $router->map('GET', '/admin/new-registrations', 'App\controller\admin\AdminMembersController@newRegistrations', 'admin_new_registrations');

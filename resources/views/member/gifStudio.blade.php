@@ -405,7 +405,7 @@
                     </p>
 
                     <form @submit.prevent="synthesiseDynastyGif">
-                        @csrf
+                        @include('csrf')
                         <label class="gs-form-label" for="dynastyName">Family Name or Dynasty Title</label>
                         <input id="dynastyName" type="text" class="gs-form-input" maxlength="40" x-model="form.familyName" placeholder="e.g. The Olaogun Family" required>
 
@@ -508,13 +508,16 @@ function atgGifStudio(config) {
             this.isSynthesising = true;
 
             try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 const response = await fetch('/api/atg/gif/synthesize', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({
+                        token: csrfToken,
                         family_name: this.form.familyName,
                         caption: this.form.caption,
                         theme: this.form.theme

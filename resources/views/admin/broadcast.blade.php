@@ -222,9 +222,11 @@ async function updateAudienceCount() {
     badge.textContent = 'Calculating reach...';
 
     try {
-        const res = await fetch('/admin/api/broadcast/audience', {
+        const prefix = @json(rtrim((string)($adminPrefix ?? '/admin'), '/'));
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const res = await fetch(prefix + '/api/broadcast/audience', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
             body: JSON.stringify({ target_app: targetApp, channel: channel, audience_tier: audienceTier })
         });
         const data = await res.json();
@@ -282,9 +284,11 @@ async function confirmAndDispatchBroadcast() {
     sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
     try {
-        const res = await fetch('/admin/api/broadcast/send', {
+        const prefix = @json(rtrim((string)($adminPrefix ?? '/admin'), '/'));
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const res = await fetch(prefix + '/api/broadcast/send', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
             body: JSON.stringify({
                 title: title,
                 message: message,

@@ -9,6 +9,12 @@ use Src\Utility;
 
 final class AdminTelemetryController extends BaseController
 {
+    public function __construct()
+    {
+        parent::__construct();
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
+    }
+
     public function index(): void
     {
         try {

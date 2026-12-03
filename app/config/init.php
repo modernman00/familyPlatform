@@ -292,9 +292,13 @@ if (php_sapi_name() !== 'cli') {
                     $value .= "; frame-ancestors 'self'";
                 }
 
-                // 4. Emoji/Poster/Flyer Studio on-device MediaPipe wasm permissions
+                // 4. Emoji/Poster/Flyer Studio + gated Living Portraits on-device MediaPipe wasm permissions
                 $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-                if (in_array(rtrim($path, '/'), ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)) {
+                $cleanPath = rtrim($path, '/');
+                $livingPortraitsEnabled = filter_var($_ENV['FEATURE_LIVING_PORTRAITS'] ?? getenv('FEATURE_LIVING_PORTRAITS') ?: false, FILTER_VALIDATE_BOOLEAN);
+                $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)
+                    || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
+                if ($needsMediaPipeCsp) {
                     if (strpos($value, 'wasm-unsafe-eval') === false) {
                         $value = preg_replace('/script-src(?!-)([^;]*)/', "script-src$1 'wasm-unsafe-eval'", $value, 1) ?? $value;
                     }
@@ -320,7 +324,11 @@ if (php_sapi_name() !== 'cli') {
             $connectSrc = "connect-src 'self' https://www.google.com https://www.gstatic.com https://*.google-analytics.com https://*.analytics.google.com https://cdn.jsdelivr.net https://*.pusher.com wss://*.pusher.com https://*.pusherapp.com wss://*.pusherapp.com https://ka-f.fontawesome.com https://*.r2.cloudflarestorage.com https://api.postcodes.io https://photon.komoot.io stun: stuns:";
 
             $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-            if (in_array(rtrim($path, '/'), ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)) {
+            $cleanPath = rtrim($path, '/');
+            $livingPortraitsEnabled = filter_var($_ENV['FEATURE_LIVING_PORTRAITS'] ?? getenv('FEATURE_LIVING_PORTRAITS') ?: false, FILTER_VALIDATE_BOOLEAN);
+            $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)
+                || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
+            if ($needsMediaPipeCsp) {
                 $scriptSrc .= " 'wasm-unsafe-eval'";
                 $connectSrc .= " https://storage.googleapis.com";
             }

@@ -12,26 +12,58 @@ use App\services\EncryptionService;
 final class FamilyJournal extends Select
 {
     /**
-     * Retrieve journals for a specific family group
+     * Retrieve journals for a specific family group.
+     * Supports keyset cursor pagination ($beforeCreatedAt / $beforeId) over deep OFFSET.
      *
      * @param string $familyCode
      * @param int $limit
      * @param int $offset
+     * @param string|null $beforeCreatedAt
+     * @param int|null $beforeId
      * @return array<int, array<string, mixed>>
      */
-    public static function getFamilyJournals(string $familyCode, int $limit = 20, int $offset = 0): array
-    {
-        $baseQuery = "SELECT fj.*, p.firstName, p.lastName, pp.img AS author_avatar
+    public static function getFamilyJournals(
+        string $familyCode,
+        int $limit = 20,
+        int $offset = 0,
+        ?string $beforeCreatedAt = null,
+        ?int $beforeId = null
+    ): array {
+        $safeLimit = max(1, min(100, $limit));
+        $safeOffset = max(0, $offset);
+
+        $sql = "SELECT fj.*, p.firstName, p.lastName, pp.img AS author_avatar
                   FROM family_journals fj
                   LEFT JOIN personal p ON fj.author_id = p.id
                   LEFT JOIN profilePics pp ON fj.author_id = pp.id
-                  WHERE fj.family_code = ? AND fj.status = 'published'
-                  ORDER BY fj.created_at DESC
-                  LIMIT %d OFFSET %d";
-        $query = sprintf($baseQuery, (int)$limit, (int)$offset);
+                  WHERE fj.family_code = ? AND fj.status = 'published'";
+
+        $useKeyset = $beforeCreatedAt !== null && $beforeCreatedAt !== '' && $beforeId !== null && $beforeId > 0;
+        if ($useKeyset) {
+            $sql .= " AND (fj.created_at < ? OR (fj.created_at = ? AND fj.id < ?))";
+        }
+
+        $sql .= " ORDER BY fj.created_at DESC, fj.id DESC LIMIT ?";
+        if (!$useKeyset && $safeOffset > 0) {
+            $sql .= " OFFSET ?";
+        }
+
+        $stmt = self::connect2()->prepare($sql);
+        $idx = 1;
+        $stmt->bindValue($idx++, $familyCode, \PDO::PARAM_STR);
+        if ($useKeyset) {
+            $stmt->bindValue($idx++, $beforeCreatedAt, \PDO::PARAM_STR);
+            $stmt->bindValue($idx++, $beforeCreatedAt, \PDO::PARAM_STR);
+            $stmt->bindValue($idx++, $beforeId, \PDO::PARAM_INT);
+        }
+        $stmt->bindValue($idx++, $safeLimit, \PDO::PARAM_INT);
+        if (!$useKeyset && $safeOffset > 0) {
+            $stmt->bindValue($idx++, $safeOffset, \PDO::PARAM_INT);
+        }
+        $stmt->execute();
 
         /** @var array<int, array<string, mixed>> $result */
-        $result = parent::selectFn2(query: $query, bind: [$familyCode]);
+        $result = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
         $viewerId = trim((string)($_SESSION['id'] ?? ''));
         if ($viewerId !== '' && !empty($result)) {
             $blockedAuthors = array_flip(\App\services\MemberRestrictionService::getRestrictorIdsForViewer(self::connect2(), $viewerId, 'journals'));

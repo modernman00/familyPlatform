@@ -92,8 +92,9 @@ final class FamilyRecommendationServiceTest extends TestCase
         $this->assertStringStartsWith('https://familyplatform.test/join?ref=', $payload['share_url']);
         $this->assertStringStartsWith('https://api.whatsapp.com/send?text=', $payload['whatsapp_url']);
         
-        // Assert the Walled Family Sanctuary USP messaging is explicitly present
-        $this->assertStringContainsString('only connected kins and approved family can see through the wall', $payload['message']);
-        $this->assertStringContainsString('Sarah', $payload['message']);
+        // Assert the Private Living Sanctuary USP messaging and share URL are explicitly present
+        $this->assertStringContainsString('private living sanctuary', $payload['message']);
+        $this->assertStringContainsString('interactive family tree', $payload['message']);
+        $this->assertStringContainsString($payload['share_url'], $payload['message']);
     }
 }

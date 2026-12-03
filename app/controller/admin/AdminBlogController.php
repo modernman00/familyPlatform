@@ -15,13 +15,7 @@ final class AdminBlogController extends BaseController
     public function __construct()
     {
         parent::__construct();
-        $verifyJWT = \Src\functionality\SignIn::verify();
-        if (empty($verifyJWT['id'])) {
-            throw new \Src\Exceptions\UnauthorisedException("Unauthorized access to administrative dashboard.");
-        }
-        
-        // Optionally, check if user is admin role
-        // if ($_SESSION['type'] !== 'admin') { ... }
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
     }
 
     public function create(): void
@@ -109,24 +103,40 @@ final class AdminBlogController extends BaseController
                         $fullImageUrl = $coverImage ? rtrim($appUrl, '/') . $coverImage : null;
                         
                         $queueFile = BASE_PATH . '/storage/social_queue.json';
-                        $queueData = [];
-                        
-                        if (file_exists($queueFile)) {
-                            $queueData = json_decode(file_get_contents($queueFile) ?: '[]', true) ?? [];
-                        }
-                        
-                        $queueData[] = [
-                            'message' => $message,
-                            'image_url' => $fullImageUrl,
-                            'platforms' => $platforms,
-                            'queued_at' => time()
-                        ];
-                        
                         if (!is_dir(dirname($queueFile))) {
-                            mkdir(dirname($queueFile), 0777, true);
+                            mkdir(dirname($queueFile), 0755, true);
                         }
-                        
-                        file_put_contents($queueFile, json_encode($queueData));
+
+                        $lockPath = sys_get_temp_dir() . '/familyplatform-social-cron.lock';
+                        $lockHandle = fopen($lockPath, 'c');
+                        if ($lockHandle !== false && flock($lockHandle, LOCK_EX)) {
+                            try {
+                                $queueData = [];
+                                if (file_exists($queueFile)) {
+                                    $queueData = json_decode(file_get_contents($queueFile) ?: '[]', true) ?? [];
+                                    if (!is_array($queueData)) {
+                                        $queueData = [];
+                                    }
+                                }
+
+                                $queueData[] = [
+                                    'message' => $message,
+                                    'image_url' => $fullImageUrl,
+                                    'platforms' => $platforms,
+                                    'queued_at' => time()
+                                ];
+
+                                file_put_contents($queueFile, json_encode($queueData));
+                            } finally {
+                                flock($lockHandle, LOCK_UN);
+                                fclose($lockHandle);
+                            }
+                        } else {
+                            if (is_resource($lockHandle)) {
+                                fclose($lockHandle);
+                            }
+                            throw new \RuntimeException('Could not acquire social queue lock.');
+                        }
                     }
                 }
 

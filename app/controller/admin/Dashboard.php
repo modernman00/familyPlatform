@@ -11,10 +11,7 @@ final class Dashboard extends BaseController
     public function __construct()
     {
         parent::__construct();
-        $verifyJWT = \Src\functionality\SignIn::verify();
-        if (empty($verifyJWT['id'])) {
-            throw new \Src\Exceptions\UnauthorisedException("Unauthorized access to administrative dashboard.");
-        }
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
     }
 
     public function index(): void

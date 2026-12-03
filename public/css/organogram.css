@@ -1527,6 +1527,7 @@ body[data-page-id="organogram"] .tree-container {
     height: 80vh;
     min-height: 640px;
     overflow: hidden;
+    overscroll-behavior: none;
     border-radius: 24px;
     background: radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.4) 0%, rgba(15, 23, 42, 0.85) 100%);
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1542,6 +1543,8 @@ body[data-page-id="organogram"] .tree-container {
     bottom: 0;
     width: 100% !important;
     height: 100% !important;
+    overscroll-behavior: none;
+    touch-action: none;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -2583,4 +2586,219 @@ body[data-page-id="organogram"] .tree-mode-switcher-container.tree-toolbar {
     .tree-scope, .tree-toolbar .layout-segmented-control { width: 100%; max-width: 100%; border-radius: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .tree-toolbar .layout-segment-btn { padding: 0 10px; font-size: 0.78rem; min-height: 44px; }
     .instructions-toggle { top: 16px; left: 12px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+}
+
+/* iPad Side Drawer & Responsive Framing Pills (Phase 1 & 2) */
+@media (min-width: 641px) and (max-width: 1180px) {
+    #personDetailsCard {
+        width: 360px !important;
+        max-width: calc(100vw - 32px) !important;
+        top: 16px;
+        left: 16px;
+        max-height: calc(100% - 32px);
+    }
+}
+
+.tree-mobile-pills {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 28;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    max-width: calc(100% - 88px);
+    flex-wrap: wrap;
+}
+
+.tree-mobile-pill-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(16px);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    touch-action: manipulation;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.tree-mobile-pill-btn:hover {
+    background: rgba(30, 41, 59, 0.96);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #ffffff;
+}
+
+.tree-mobile-pill-btn:active {
+    transform: scale(0.97);
+}
+
+.tree-mobile-pill-btn.is-active {
+    background: rgba(245, 158, 11, 0.24);
+    border-color: rgba(251, 191, 36, 0.78);
+    color: #fde68a;
+}
+
+.tree-focus-banner {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 33;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 4px 8px 4px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    color: #f8fafc;
+    font-size: 0.82rem;
+    font-weight: 700;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(18px);
+    max-width: calc(100% - 32px);
+}
+
+.tree-focus-banner span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tree-focus-banner__clear {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    background: rgba(245, 158, 11, 0.2);
+    color: #fde68a;
+    font-size: 0.78rem;
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+@media (max-width: 1024px) {
+    .tree-focus-banner {
+        top: 68px;
+    }
+}
+
+@media (max-width: 640px) {
+    .tree-mobile-pills {
+        top: 68px;
+        left: 12px;
+        right: 12px;
+        justify-content: flex-start;
+        max-width: calc(100% - 24px);
+        gap: 8px;
+    }
+    .tree-mobile-pill-btn {
+        padding: 0 12px;
+        font-size: 0.78rem;
+    }
+    .tree-focus-banner {
+        top: auto;
+        bottom: 84px;
+        left: 12px;
+        transform: none;
+        max-width: calc(100% - 74px);
+    }
+}
+
+/* =========================================================================
+   PHASE 3: LIVING PORTRAITS OVERLAY & STUDIO CONTROLS
+   ========================================================================= */
+#livingPortraitStudioModal .modal-dialog,
+#thenNowComparisonModal .modal-dialog {
+    max-width: 780px;
+}
+
+#livingPortraitStudioModal .modal-content,
+#thenNowComparisonModal .modal-content {
+    max-width: 100% !important;
+    width: 100% !important;
+}
+
+#lpConsentToggleBtn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: 100% !important;
+    white-space: nowrap;
+}
+
+.lp-studio-entry-btn {
+    background: rgba(6, 78, 59, 0.92) !important;
+    color: #6ee7b7 !important;
+    border: 1px solid #10b981 !important;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.lp-studio-entry-btn:hover {
+    background: rgba(4, 120, 87, 0.96) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.28);
+    transform: translateY(-1px);
+}
+
+.kinship-living-portrait-canvas {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 50%;
+    z-index: 6;
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65);
+    transition: opacity 0.18s ease-out;
+}
+
+.kinship-enhanced-badge {
+    pointer-events: none;
+    transition: opacity 0.18s ease-out;
+}
+
+svg.kinship-zoom-very-far .kinship-enhanced-badge,
+svg[data-zoom-tier="far"] .kinship-enhanced-badge {
+    opacity: 0;
+}
+
+.lp-skeleton-box {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.06) 75%);
+    background-size: 200% 100%;
+    animation: lpSkeletonShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes lpSkeletonShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.lp-smile-range {
+    min-height: 44px;
+    cursor: pointer;
+    accent-color: #f59e0b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lp-skeleton-box {
+        animation: none;
+    }
+    .kinship-living-portrait-canvas {
+        display: none !important;
+    }
 }

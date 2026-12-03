@@ -68,11 +68,6 @@ $router->map('POST', '/resendCode', 'App\controller\login\Code@resendCode', 'res
 
 // $router->map('POST', '/login/forgot', 'App\controller\login\Forgot@verify', 'forgot_VERIFY');
 
-
-
-// profile page member
-$router->map('GET', '/admin/dashboard', 'App\controller\admin\Dashboard@index', 'opening page admin');
-
 // change password
 $router->map('GET', '/login/changePW', 'App\controller\login\PassChange@show', 'ChangePW_PASSWORD');
 $router->map('POST', '/login/changePW', 'App\controller\login\PassChange@verify', 'ChangePW_VERIFY');

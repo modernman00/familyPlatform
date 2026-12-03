@@ -131,7 +131,7 @@ final class PosterStudioController
             $dst = imagecreatetruecolor($w, $h);
             imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));
             imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
-            imagedestroy($src);
+            unset($src);
 
             $dir = dirname(__DIR__, 3) . '/resources/images/post';
             if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
@@ -141,7 +141,7 @@ final class PosterStudioController
             $name = 'poster_' . bin2hex(random_bytes(10)) . '.jpg';
             imageinterlace($dst, true);
             $ok = imagejpeg($dst, $dir . '/' . $name, 90);
-            imagedestroy($dst);
+            unset($dst);
             if (!$ok) {
                 $this->fail(500, 'We could not save the poster.');
                 return;
@@ -224,11 +224,11 @@ final class PosterStudioController
             $dst = imagecreatetruecolor($newW, $newH);
             imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));
             imagecopyresampled($dst, $src, 0, 0, 0, 0, $newW, $newH, $w, $h);
-            imagedestroy($src);
+            unset($src);
 
             $dir = dirname(__DIR__, 3) . '/public/uploads/poster_shares';
             if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
-                imagedestroy($dst);
+                unset($dst);
                 $this->fail(500, 'Share image storage is unavailable right now.');
                 return;
             }
@@ -242,7 +242,7 @@ final class PosterStudioController
                 $quality -= 8;
                 imagejpeg($dst, $jpgPath, $quality);
             }
-            imagedestroy($dst);
+            unset($dst);
 
             $title = mb_substr(trim(strip_tags((string)($_POST['title'] ?? ''))), 0, 140);
             $when = mb_substr(trim(strip_tags((string)($_POST['when'] ?? ''))), 0, 100);
@@ -271,8 +271,39 @@ final class PosterStudioController
         }
     }
 
+    /**
+     * Authenticated & rate-limited poster synthesis API endpoint.
+     * Route: GET|POST /api/poster-studio/render
+     */
+    public function render(): void
+    {
+        $userId = (string)($_SESSION['id'] ?? '');
+        if ($userId === '') {
+            $this->fail(401, 'Authentication required.');
+            return;
+        }
+
+        try {
+            \Src\Limiter::limit('poster_render:' . $userId, 'post');
+        } catch (\Throwable $e) {
+            error_log('[PosterStudio::render rate_limit] ' . $e->getMessage());
+            $this->fail(429, 'Too many poster render requests. Please wait a moment and try again.');
+            return;
+        }
+
+        try {
+            (new UniversalPosterStudioController())->renderApiPoster();
+        } catch (\Throwable $e) {
+            error_log('[PosterStudio::render] ' . $e->getMessage());
+            $this->fail(500, 'Poster rendering failed. Please try again.');
+        }
+    }
+
     private function fail(int $code, string $message): void
     {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
         http_response_code($code);
         echo json_encode(['status' => 'error', 'message' => $message], JSON_UNESCAPED_UNICODE);
     }

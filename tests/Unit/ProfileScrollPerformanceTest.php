@@ -60,13 +60,14 @@ final class ProfileScrollPerformanceTest extends TestCase
     public function testProfilePageCssEliminatesBackgroundAttachmentFixedAndOptimisesMobileLayers(): void
     {
         $css = (string)file_get_contents($this->root . '/public/css/profilepage.css');
+        $standardsCss = (string)file_get_contents($this->root . '/public/css/standards-v21.css');
         $this->assertStringNotContainsString(
             'background-attachment: fixed',
             $css,
             'background-attachment: fixed disables GPU tile-scrolling and forces full-viewport repaints on every frame'
         );
         $this->assertStringContainsString('content-visibility: auto', $css);
-        $this->assertStringContainsString('overscroll-behavior-y: contain', $css);
+        $this->assertStringContainsString('overscroll-behavior-y: contain', $css . "\n" . $standardsCss);
         $this->assertStringContainsString('touch-action: pan-y', $css);
     }
 

@@ -1599,7 +1599,7 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
                         </p>
 
                         <form id="family-outings-form" onsubmit="handleScoutFamilyOutings(event)">
-                            @csrf
+                            @include('csrf')
                             <div class="mb-3.5">
                                 <label class="form-label fw-semibold small text-dark d-flex align-items-center justify-content-between" for="outings-city" style="font-size: 0.82rem;">
                                     <span><i class="bi bi-geo-alt-fill text-danger me-1"></i> Town, City or Outward Postcode</span>
@@ -1719,7 +1719,7 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
                             </p>
 
                             <form id="inline-roundtable-peacemaker-form" onsubmit="handleInlineArbitrate(event)">
-                                @csrf
+                                @include('csrf')
                                 <div class="row g-2 mb-2.5">
                                     <div class="col-6">
                                         <label class="form-label small fw-semibold mb-1" for="rt-party-a-name">First Member (Party A)</label>
@@ -1902,9 +1902,10 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Deliberating Accord...';
 
         try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
             const res = await fetch('/api/roundtable/arbitrate-instant', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
                 body: JSON.stringify({
                     party_a_name: document.getElementById('rt-party-a-name').value,
                     party_a_claim: document.getElementById('rt-party-a-claim').value,
@@ -2004,8 +2005,9 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
 
             const fd = new FormData();
             fd.append('photo', optimizedBlob, originalFile.name || 'fridge.jpg');
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
 
-            const res = await fetch('/api/ai/inspect-fridge', { method: 'POST', body: fd });
+            const res = await fetch('/api/ai/inspect-fridge', { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': csrfToken } });
             const data = await res.json();
             btn.disabled = false;
             btn.innerHTML = '<i class="bi bi-search me-1"></i> Detect Ingredients &amp; Cook';
@@ -2118,7 +2120,8 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
                     fd.append('audio', blob, 'voice.webm');
 
                     try {
-                        const res = await fetch('/api/ai/transcribe-voice', { method: 'POST', body: fd });
+                        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
+                        const res = await fetch('/api/ai/transcribe-voice', { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': csrfToken } });
                         const data = await res.json();
                         if (btn) btn.disabled = false;
 
@@ -2243,9 +2246,10 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
         }
 
         try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
             const res = await fetch('/api/ai/generate-trivia', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
                 body: JSON.stringify({
                     family_name: famName,
                     category: category,
@@ -2677,9 +2681,10 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
 
         try {
             const cityInput = document.getElementById('outings-city').value;
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
             const res = await fetch('/api/ai/weekend-outings', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
                 body: JSON.stringify({
                     city: cityInput,
                     region: cityInput,
@@ -2804,9 +2809,10 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
 
         try {
             const options = lastScoutedOutings.map(o => o.title || 'Outing');
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
             const res = await fetch('/api/ai/post-outings-poll', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
                 body: JSON.stringify({
                     location: lastScoutedCity || 'Our Area',
                     options: options
@@ -2987,7 +2993,7 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
             </div>
             <div class="modal-body pt-3">
                 <form id="formCreateTwoTruths" onsubmit="event.preventDefault(); submitNewTwoTruthsGame(document.getElementById('btn-submit-two-truths'));">
-                    @csrf
+                    @include('csrf')
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-dark">Challenge Title</label>
                         <input type="text" id="tt-new-title" class="form-control rounded-3" placeholder="e.g. Uncle Tunde's 1980s London Adventures" value="Heritage Challenge: Can you spot the lie?" required>

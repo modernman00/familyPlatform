@@ -22,40 +22,40 @@
  * }
  */
 return [
-    'version_key' => '2026_12_w1',
+    'version_key' => '2026_12_w3',
     'badge' => 'What’s New',
-    'title' => 'Personal Profile Timeline Rich Previews & Me-Stickers, Weekly Fun Facts & 11-Game Arcade Slider',
-    'summary' => 'Personal Profile timelines now display rich 16:9 web link preview cards, animated Me-stickers, Living 3D Emojis, and Scenic Backdrops identically to the Family Home Feed — alongside automatic Our Family Week in Numbers reels and Then & Now sharing.',
+    'title' => 'Living Family Tree: Living Portraits, Consent Controls & Before/After Studio',
+    'summary' => 'Bring family photographs gently to life with consent-first Living Portraits — pairing eased calm-neutral and warm-smile expressions, lazy 478-point facial landmark calibration, and instant before-and-after comparison.',
     'primary_cta' => [
-        'label' => 'Watch Family Reels',
-        'url' => '/reels',
-        'icon' => 'bi-camera-reels-fill',
+        'label' => 'Explore Family Tree',
+        'url' => '/organogram',
+        'icon' => 'bi-diagram-3-fill',
     ],
     'playbook_url' => '/playbook',
     'items' => [
         [
-            'title' => 'Rich Personal Profile Timeline Cards',
-            'description' => 'Shared web links, animated Me-stickers, Living 3D Emojis, and Scenic Post Backdrops now render identically on Personal Profile timelines and the Family Home Feed.',
-            'icon' => 'bi-person-vcard-fill',
+            'title' => 'Strict Consent & Non-Destructive Originals',
+            'description' => 'Only you can enable or revoke Living Portraits on your own photograph (and only family owners or managers for deceased ancestors), keeping every original image untouched.',
+            'icon' => 'bi-shield-lock-fill',
+            'color' => '#10b981',
+        ],
+        [
+            'title' => 'Calm Smile, Neutral Presets & Gentle Blinks',
+            'description' => 'Authorised portraits subtly respond to hover, Apple Pencil hover, or tap with smooth 350–500ms expressions and a natural blink, automatically respecting reduced motion.',
+            'icon' => 'bi-stars',
+            'color' => '#d97706',
+        ],
+        [
+            'title' => 'Studio Slider & 478-Point Landmarks',
+            'description' => 'Tune the Neutral-to-Smile balance inside the Living Portrait Studio with lazy on-device facial landmark calibration cached cleanly for instant tree playback.',
+            'icon' => 'bi-sliders',
             'color' => '#0284c7',
         ],
         [
-            'title' => 'Our Family Week in Numbers (Weekly Fun Facts)',
-            'description' => 'Automatically curated every Sunday–Saturday week into your Family Feed, Reels tray, and Sunday Digest, with 1-tap instant refresh via the ✨ Fun Facts button in the Reels tray.',
-            'icon' => 'bi-bar-chart-line-fill',
+            'title' => 'Side-by-Side Original Comparison',
+            'description' => 'Look for the subtle Enhanced badge and compare your original archival photograph against the living preset anytime inside the comparison viewer.',
+            'icon' => 'bi-layout-split',
             'color' => '#7c3aed',
-        ],
-        [
-            'title' => 'Then & Now Share to WhatsApp, Feed & Time-Warp Reel',
-            'description' => 'Tap WhatsApp, Repost to Feed, or Time-Warp Reel on any Then & Now comparison card or modal to share a rich preview card, repost the interactive comparison to the feed, or launch a 60fps Time-Warp Reel.',
-            'icon' => 'bi-hourglass-split',
-            'color' => '#a31621',
-        ],
-        [
-            'title' => 'All 11 Games in Daily Family Arcade Slider',
-            'description' => 'Slide horizontally through KinZip, KinGrid, KinWord, KinPulse, Wordie, Cheeseboard, Family Chess, Ayò Olópon, Minesweeper, KinMaths, and KinGeo right inside the Daily Family Arcade card.',
-            'icon' => 'bi-trophy-fill',
-            'color' => '#d97706',
         ],
     ],
 ];

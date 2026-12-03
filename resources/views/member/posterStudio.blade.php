@@ -1330,8 +1330,10 @@ function posterStudio() {
                     fd.append('title', title);
                     fd.append('when', when);
                     fd.append('venue', this.d.venue || '');
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
+                    fd.append('token', csrfToken);
                     fd.append('poster', b, 'poster.jpg');
-                    const snapRes = await fetch('/api/poster-studio/share-snapshot', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
+                    const snapRes = await fetch('/api/poster-studio/share-snapshot', { method: 'POST', body: fd, headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken } });
                     const snapJson = await snapRes.json().catch(() => ({}));
                     if (snapRes.ok && snapJson.status === 'success' && snapJson.shareUrl) {
                         shareLink = snapJson.shareUrl;
@@ -1355,10 +1357,11 @@ function posterStudio() {
             this.busy = true;
             try {
                 const fd = new FormData();
-                fd.append('token', document.querySelector('input[name="token"]')?.value || '');
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="token"]')?.value || '';
+                fd.append('token', csrfToken);
                 fd.append('caption', this.shareText().replace(/\*/g, ''));
                 fd.append('poster', await this.blob('image/jpeg'), 'poster.jpg');
-                const r = await fetch('/api/poster-studio/post-to-feed', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
+                const r = await fetch('/api/poster-studio/post-to-feed', { method: 'POST', body: fd, headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken } });
                 const j = await r.json().catch(() => ({}));
                 if (r.ok && j.status === 'success') { this.posted = true; FPCards.toast('Posted to your family feed'); }
                 else { FPCards.toast(j.message || 'Could not post to the feed'); }

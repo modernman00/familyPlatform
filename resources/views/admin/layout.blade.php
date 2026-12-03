@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars((string)($_SESSION['token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
     <title><?= htmlspecialchars($title ?? 'FamilyPlatform Master Admin Control Centre') ?> | UMAC</title>
     <link rel="icon" type="image/png" href="/favicon.png">
     @include('partials.pwa-head')
@@ -237,6 +238,24 @@
 
     <!-- Main Dynamic Content Container -->
     <main class="flex-1 px-4 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+        <?php
+            $layoutFormError = is_string($_SESSION['formError'] ?? null) ? $_SESSION['formError'] : '';
+            $layoutFormSuccess = is_string($_SESSION['formSuccess'] ?? null) ? $_SESSION['formSuccess'] : '';
+            unset($_SESSION['formError'], $_SESSION['formSuccess']);
+        ?>
+        <?php if ($layoutFormError !== ''): ?>
+        <div role="alert" class="bg-rose-950/70 border border-rose-500/40 text-rose-200 rounded-xl px-4 py-3 mb-6 text-sm flex items-center gap-3">
+            <i class="fa-solid fa-circle-exclamation text-rose-400 shrink-0"></i>
+            <span><?= htmlspecialchars($layoutFormError, ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+        <?php endif; ?>
+        <?php if ($layoutFormSuccess !== ''): ?>
+        <div role="status" aria-live="polite" class="bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 rounded-xl px-4 py-3 mb-6 text-sm flex items-center gap-3">
+            <i class="fa-solid fa-circle-check text-emerald-400 shrink-0"></i>
+            <span><?= htmlspecialchars($layoutFormSuccess, ENT_QUOTES, 'UTF-8') ?></span>
+        </div>
+        <?php endif; ?>
+
         <!-- Toast Notification Banner -->
         <div id="adminToast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
             <div id="adminToastBox" class="glass-panel px-4 py-3 rounded-xl border border-emerald-500/40 text-sm shadow-2xl flex items-center gap-3">
@@ -296,7 +315,11 @@
         async function purgeCacheNow() {
             try {
                 const prefix = '<?= htmlspecialchars($adminPrefix) ?>';
-                const res = await fetch(prefix + '/api/system/purge-cache', { method: 'POST' });
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                const res = await fetch(prefix + '/api/system/purge-cache', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
                 const data = await res.json();
                 if (data.status === 'success') {
                     showAdminToast(data.message || 'Cache purged successfully!');

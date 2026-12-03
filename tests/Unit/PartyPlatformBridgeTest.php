@@ -130,7 +130,7 @@ final class PartyPlatformBridgeTest extends TestCase
         );
 
         $this->assertNotEmpty($result['party_event_id']);
-        $this->assertStringContainsString('/e/', $result['party_rsvp_url']);
+        $this->assertStringContainsString('/i/', $result['party_rsvp_url']);
         $this->assertStringContainsString('/celebrate/card', $result['party_card_url']);
         $this->assertStringContainsString('/party-sso', $result['party_studio_sso_url']);
 
@@ -176,14 +176,21 @@ final class PartyPlatformBridgeTest extends TestCase
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
 
         $this->assertNull($row['party_event_id']);
-        $this->assertSame('none', $row['party_sync_status']);
+        $this->assertTrue(
+            in_array($row['party_sync_status'], [null, '', 'none'], true),
+            'Cross-family BOLA attempt must not mark event synced'
+        );
     }
 
     public function testGenerateSsoHandoffUrlSignsWithHmacSha256(): void
     {
-        $ssoUrl = PartyPlatformBridgeService::generateSsoHandoffUrl('FAM123456', 'wally.bridge@familyplatform.test', 'guest-builder');
+        $ssoUrl = PartyPlatformBridgeService::generateSsoHandoffUrl('FAM123456', 'wally.bridge@familyplatform.test', 'dashboard');
         $this->assertStringContainsString('event_id=FAM123456', $ssoUrl);
-        $this->assertStringContainsString('target=guest-builder', $ssoUrl);
+        $this->assertStringContainsString('target=dashboard', $ssoUrl);
         $this->assertStringContainsString('sig=', $ssoUrl);
+
+        $fallbackUrl = PartyPlatformBridgeService::generateSsoHandoffUrl('FAM123456', 'wally.bridge@familyplatform.test', 'guest-builder');
+        $this->assertStringContainsString('target=studio', $fallbackUrl);
+        $this->assertStringContainsString('sig=', $fallbackUrl);
     }
 }

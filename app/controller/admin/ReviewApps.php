@@ -16,13 +16,7 @@ final class ReviewApps extends ReviewAppsData
 
     public function __construct()
     {
-        $verifyJWT = \Src\functionality\SignIn::verify();
-        if (empty($verifyJWT['id'])) {
-            throw new \Src\Exceptions\UnauthorisedException("Unauthorized access to administrative area.");
-        }
-        
-        // Optional: Add explicit role check here if your JWT payload supports it
-        // if ($verifyJWT['role'] !== 'admin') { throw new UnauthorisedException("Forbidden"); }
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
     }
 
     // get the new application page 
@@ -32,22 +26,25 @@ final class ReviewApps extends ReviewAppsData
         BaseController::viewWithCsp('admin/reviewApps', ['result' => $result, 'no' => 1]);
     }
 
-    // once the $GET IS clicked, use this to get the customers data and set customers id as well
+    // once the POST action is submitted, use this to get the customer's data and set customer's id
     private function getCustomerData() : array
     {
-        $id = checkInput($_GET['id']);
+        $rawId = $_POST['id'] ?? '';
+        $id = is_string($rawId) ? checkInput($rawId) : '';
         $this->id = is_string($id) ? $id : '';
+        if ($this->id === '') {
+            throw new \Src\Exceptions\ValidationException('Application ID is required.');
+        }
+
         $data = $this->getWithId($this->id);
         $data2 = null;
         if (is_array($data)) {
             foreach ($data as $data2);
         }
 
-        // // Set the customer Id
-        // $custNo = $data2['last_name'];
-        // $custNo .= $this->rand;
-        // $this->custId = $custNo;
-        // $_SESSION['terms'] = $data2['terms'];
+        if (!is_array($data2) || empty($data2['id'])) {
+            throw new \Src\Exceptions\NotFoundException('Application not found.');
+        }
 
         return $data2;
     }
@@ -64,6 +61,7 @@ final class ReviewApps extends ReviewAppsData
     public function approve(): void
     {
         try {
+            \Src\CheckToken::tokenCheck();
             $data = $this->getCustomerData();
             if (!\App\classes\Pusher::outboundBlocked()) {
                 SendEmailFunctionality::email("msg/admin/approve",  "Membership Approval for {$data['firstName']}", $data, 'member');
@@ -80,9 +78,10 @@ final class ReviewApps extends ReviewAppsData
     public function cancel(): void
     {
         try {
+            \Src\CheckToken::tokenCheck();
             $data = $this->getCustomerData();
             if (!\App\classes\Pusher::outboundBlocked()) {
-                SendEmailFunctionality::email("msg/admin/cancel", "Loan application cancellation", $data, 'member');
+                SendEmailFunctionality::email("msg/admin/cancel", "FamilyPlatform membership application cancellation", $data, 'member');
             }
             $this->updateAccountStatus('cancel');
 
@@ -98,8 +97,7 @@ final class ReviewApps extends ReviewAppsData
     public function delete(): void
     {
         try {
-
-               
+            \Src\CheckToken::tokenCheck();
 
             $data = $this->getCustomerData();
       
@@ -120,6 +118,7 @@ final class ReviewApps extends ReviewAppsData
     public function decline(): void
     {
         try {
+            \Src\CheckToken::tokenCheck();
             $data = $this->getCustomerData();
             if (!\App\classes\Pusher::outboundBlocked()) {
                 SendEmailFunctionality::email("msg/admin/decline",  "Decision", $data, 'member');

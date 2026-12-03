@@ -120,6 +120,19 @@ final class AtgGifController extends BaseController
      */
     public function viewCustom(): void
     {
+        $clientIp = trim((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+        try {
+            \Src\Limiter::limit('atg_gif_custom:' . $clientIp, 'default');
+        } catch (Throwable $e) {
+            http_response_code(429);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Too many custom GIF requests. Please try again shortly.';
+            if (!defined('PHPUNIT_COMPOSER_INSTALL')) {
+                exit;
+            }
+            return;
+        }
+
         $rawName = isset($_GET['name']) ? (string)$_GET['name'] : (isset($_GET['n']) ? (string)$_GET['n'] : 'Our Family Circle');
         $rawCaption = isset($_GET['caption']) ? (string)$_GET['caption'] : (isset($_GET['c']) ? (string)$_GET['c'] : 'Generations of Love');
         $theme = isset($_GET['theme']) ? (string)$_GET['theme'] : (isset($_GET['t']) ? (string)$_GET['t'] : 'crimson_gold');
@@ -163,7 +176,7 @@ final class AtgGifController extends BaseController
         if (empty($this->userId)) {
             http_response_code(401);
             echo json_encode(['status' => 'error', 'message' => 'Authentication required.'], JSON_THROW_ON_ERROR);
-            exit;
+            return;
         }
 
         $input = [];
@@ -176,6 +189,22 @@ final class AtgGifController extends BaseController
         }
         if (empty($input)) {
             $input = $_POST;
+        }
+
+        try {
+            BaseController::validateCsrf($input);
+        } catch (\Src\Exceptions\UnauthorisedException $e) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Your session token is invalid or expired. Please refresh the page.'], JSON_THROW_ON_ERROR);
+            return;
+        }
+
+        try {
+            \Src\Limiter::limit('atg_gif_synthesize:' . $this->userId, 'post');
+        } catch (Throwable $e) {
+            http_response_code(429);
+            echo json_encode(['status' => 'error', 'message' => 'Too many GIF synthesis requests. Please wait a minute.'], JSON_THROW_ON_ERROR);
+            return;
         }
 
         $familyName = trim((string)($input['family_name'] ?? ''));
@@ -207,12 +236,12 @@ final class AtgGifController extends BaseController
                 'theme'       => $theme,
                 'message'     => 'Dynasty GIF synthesized successfully.',
             ], JSON_THROW_ON_ERROR);
-            exit;
+            return;
         } catch (Throwable $e) {
             error_log('[AtgGifController::synthesize] ' . $e->getMessage());
             http_response_code(500);
             echo json_encode(['status' => 'error', 'message' => 'GIF synthesis failed.'], JSON_THROW_ON_ERROR);
-            exit;
+            return;
         }
     }
 

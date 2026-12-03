@@ -18,17 +18,10 @@ use Src\Utility;
  */
 final class TotpSetupController extends BaseController
 {
-    /** @var array<string, mixed> */
-    private array $jwt;
-
     public function __construct()
     {
         parent::__construct();
-        $jwt = \Src\functionality\SignIn::verify();
-        if (empty($jwt['id']) || $jwt['role'] !== 'admin') {
-            throw new \Src\Exceptions\UnauthorisedException('Unauthorized access to administrative 2-FA setup.');
-        }
-        $this->jwt = $jwt;
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
     }
 
     /**
@@ -44,7 +37,8 @@ final class TotpSetupController extends BaseController
             }
 
             $secret  = $_SESSION['totp_pending_secret'];
-            $account = (string) ($this->jwt['email'] ?? $this->jwt['id'] ?? 'admin');
+            $adminId = \App\middleware\SuperAdminGuard::adminId();
+            $account = (string) ($_SESSION['auth']['email'] ?? ($adminId !== '' ? $adminId : 'admin'));
             $provisioningUri = TotpService::getProvisioningUri($account, $secret, 'FamilyPlatform Admin');
             $qrUri   = TotpService::getQrCodeDataUri($provisioningUri);
 
@@ -81,8 +75,8 @@ final class TotpSetupController extends BaseController
                 return;
             }
 
-            $adminId = (int) ($this->jwt['id'] ?? 0);
-            if ($adminId <= 0) {
+            $adminId = \App\middleware\SuperAdminGuard::adminId();
+            if ($adminId === '') {
                 Utility::msgException(401, 'Cannot determine admin identity.');
                 return;
             }
@@ -93,7 +87,7 @@ final class TotpSetupController extends BaseController
                 column: 'totp_secret',
                 columnAnswer: $secret,
                 identifier: 'id',
-                identifierAnswer: (string) $adminId
+                identifierAnswer: $adminId
             );
 
             $upEnabled = new Update('account');
@@ -101,7 +95,7 @@ final class TotpSetupController extends BaseController
                 column: 'totp_enabled',
                 columnAnswer: '1',
                 identifier: 'id',
-                identifierAnswer: (string) $adminId
+                identifierAnswer: $adminId
             );
 
             // Clear the pending secret from session
@@ -122,8 +116,8 @@ final class TotpSetupController extends BaseController
         try {
             \Src\CheckToken::tokenCheck();
 
-            $adminId = (int) ($this->jwt['id'] ?? 0);
-            if ($adminId <= 0) {
+            $adminId = \App\middleware\SuperAdminGuard::adminId();
+            if ($adminId === '') {
                 Utility::msgException(401, 'Cannot determine admin identity.');
                 return;
             }
@@ -133,7 +127,7 @@ final class TotpSetupController extends BaseController
                 column: 'totp_secret',
                 columnAnswer: '',
                 identifier: 'id',
-                identifierAnswer: (string) $adminId
+                identifierAnswer: $adminId
             );
 
             $upEnabled = new Update('account');
@@ -141,7 +135,7 @@ final class TotpSetupController extends BaseController
                 column: 'totp_enabled',
                 columnAnswer: '0',
                 identifier: 'id',
-                identifierAnswer: (string) $adminId
+                identifierAnswer: $adminId
             );
 
             unset($_SESSION['totp_pending_secret']);

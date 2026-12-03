@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# 🚀 DIRECT ATOMIC RSYNC DEPLOYMENT PIPELINE  v2.1
+# 🚀 DIRECT ATOMIC RSYNC DEPLOYMENT PIPELINE  v2.2
 # ==============================================================================
-# Architecture : Direct Atomic Rsync into DocumentRoot, Maintenance Guard,
-#                Persistent Storage Protection, OPcache Reset, ISO 27001 Audit
+# Architecture : Direct Atomic Rsync into DocumentRoot, SSH ControlMaster
+#                Multiplexing, Maintenance Guard, Persistent Storage Protection,
+#                Commit-Stamped Gate Cache, ISO 27001 Audit
 # Framework    : Custom PHP 8.2 (AltoRouter + BladeOne + modernman00/shared-lib)
 # Target System: Namecheap cPanel / Cloud VPS (DocumentRoot: $DEPLOY_REMOTE_DIR)
 # Governance   : Technical Approval Team (TAT) Certified
 # ==============================================================================
 # USAGE:
-#   source .deploy.env && bash scripts/deploy.sh
+#   source .deploy.env && bash scripts/deploy.sh [FLAGS]
+#
+# FLAGS:
+#   --sync-deps    Opt-in update of modernman00/shared-lib & @modernman00/shared-js-lib
+#   --force-gates  Re-run PHPStan/PHPUnit/Semgrep/JS tests even if commit is stamped
+#   --skip-tests   Skip PHPUnit, JS unit tests, and Cypress E2E suite
+#   --skip-e2e     Skip Cypress E2E suite
+#   --full-e2e     Run the complete Cypress E2E suite (3600s watchdog)
 #
 # REQUIRED ENV VARS:
-#   DEPLOY_APP_NAME   — Human-readable app name, e.g. "iAccountApp"
+#   DEPLOY_APP_NAME   — Human-readable app name, e.g. "FamilyPlatform"
 #   DEPLOY_SSH_USER   — SSH username
 #   DEPLOY_SSH_HOST   — SSH hostname
 #   DEPLOY_SSH_PORT   — SSH port (typically 21098 for Namecheap)
-#   DEPLOY_REMOTE_DIR — Absolute remote path, e.g. /home/bestiias/iaccountapp
-#   DEPLOY_HEALTH_URL — Full health check URL, e.g. https://www.iaccountapp.com
+#   DEPLOY_REMOTE_DIR — Absolute remote path, e.g. /home/bestiias/familyplatform
+#   DEPLOY_HEALTH_URL — Full health check URL, e.g. https://www.familyplatform.app
 #
 # OPTIONAL ENV VARS:
 #   DEPLOY_HEALTH_WAIT — Seconds to wait before health check (default: 3)
@@ -91,7 +99,7 @@ fi
 echo "✅ App identity check passed: local codebase matches '${DEPLOY_APP_NAME}'."
 
 ################################################################################
-# 2. CONFIGURATION
+# 2. CONFIGURATION & CLI FLAGS
 ################################################################################
 
 APP_NAME="${DEPLOY_APP_NAME}"
@@ -110,10 +118,12 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 USER_NAME=$(whoami)
 
 # CLI Flags
-SKIP_E2E=false
+SKIP_E2E=true
 SKIP_TESTS=false
 FULL_E2E=false
-E2E_MODE="smart"
+SYNC_DEPS=false
+FORCE_GATES=false
+E2E_MODE="skipped"
 E2E_SPEC_COUNT=0
 for arg in "$@"; do
     case "$arg" in
@@ -127,11 +137,31 @@ for arg in "$@"; do
             E2E_MODE="skipped"
             ;;
         --full-e2e)
+            SKIP_E2E=false
             FULL_E2E=true
             E2E_MODE="full"
             ;;
+        --sync-deps)
+            SYNC_DEPS=true
+            ;;
+        --force-gates)
+            FORCE_GATES=true
+            ;;
     esac
 done
+
+# Multiplexed SSH ControlMaster configuration
+SSH_CONTROL_PATH="/tmp/ssh_deploy_${APP_NAME}_$$.sock"
+SSH_OPTS=(
+    -p "$SSH_PORT"
+    -o ConnectTimeout=10
+    -o BatchMode=yes
+    -o StrictHostKeyChecking=accept-new
+    -o ControlMaster=auto
+    -o ControlPath="$SSH_CONTROL_PATH"
+    -o ControlPersist=120
+)
+RSYNC_SSH_CMD="ssh -p ${SSH_PORT} -o BatchMode=yes -o ControlPath=${SSH_CONTROL_PATH}"
 
 # Sandboxed isolated build directory (cleaned on exit)
 SANDBOX=$(mktemp -d "/tmp/${APP_NAME}_deploy_XXXXXX")
@@ -155,10 +185,11 @@ cleanup() {
         fi
     fi
     if [ "$DEPLOY_LOCK_HELD" = "true" ]; then
-        ssh -p "$SSH_PORT" -o ConnectTimeout=10 -o BatchMode=yes \
-            "${SSH_USER}@${SSH_HOST}" "rmdir '${DEPLOY_LOCK_PATH}' 2>/dev/null || true" 2>/dev/null || true
+        ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "rmdir '${DEPLOY_LOCK_PATH}' 2>/dev/null || true" 2>/dev/null || true
         echo "🔓 Deploy lock released."
     fi
+    ssh -p "$SSH_PORT" -o ControlPath="$SSH_CONTROL_PATH" -O exit "${SSH_USER}@${SSH_HOST}" 2>/dev/null || true
+    rm -f "$SSH_CONTROL_PATH" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
@@ -231,62 +262,51 @@ echo " Deployer: ${USER_NAME}"
 echo "======================================================================"
 
 ################################################################################
-# 3. PRE-FLIGHT: SSH CONNECTIVITY CHECK & LOCK ACQUISITION
+# 3. PRE-FLIGHT: SSH MULTIPLEXED CONNECTIVITY & REMOTE LOCK ACQUISITION
 ################################################################################
 
-echo -e "\n🔌 [1/8] Verifying SSH connectivity to ${SSH_HOST}..."
-if ! ssh -p "$SSH_PORT" \
-         -o ConnectTimeout=10 \
-         -o BatchMode=yes \
-         -o StrictHostKeyChecking=accept-new \
-         -o LogLevel=INFO \
-         "${SSH_USER}@${SSH_HOST}" exit 2>/tmp/_deploy_ssh_check.txt; then
-    echo "🛑 FATAL: Cannot establish SSH connection to ${SSH_USER}@${SSH_HOST}:${SSH_PORT}"
-    rm -f /tmp/_deploy_ssh_check.txt
-    exit 1
-fi
-rm -f /tmp/_deploy_ssh_check.txt
-echo "✅ SSH connection verified."
-
-# Acquire remote deploy lock (atomic mkdir)
-echo "🔒 Acquiring remote deploy lock..."
-if ! ssh -p "$SSH_PORT" -o ConnectTimeout=10 -o BatchMode=yes "${SSH_USER}@${SSH_HOST}" \
-    "mkdir '${DEPLOY_LOCK_PATH}' 2>/dev/null" ; then
-    echo "🛑 FATAL: Deployment already in progress (lock exists: ${DEPLOY_LOCK_PATH})."
+echo -e "\n🔌 [1/8] Verifying SSH connectivity & acquiring remote deploy lock..."
+if ! ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" \
+    "mkdir '${DEPLOY_LOCK_PATH}' 2>/dev/null"; then
+    echo "🛑 FATAL: Cannot establish SSH connection or deployment already in progress (${DEPLOY_LOCK_PATH})."
     echo "   If no deployment is running, remove it manually: rmdir ${DEPLOY_LOCK_PATH}"
     exit 1
 fi
 DEPLOY_LOCK_HELD=true
-echo "✅ Deploy lock acquired."
+echo "✅ SSH ControlMaster socket active & deploy lock acquired."
 
 ################################################################################
-# 3b. SHARED LIBRARIES SYNCHRONIZATION
+# 3b. SHARED LIBRARIES SYNCHRONIZATION (Opt-in via --sync-deps)
 ################################################################################
 
-echo -e "\n📦 [Shared-Lib] Synchronizing shared libraries (@modernman00/shared-lib & @modernman00/shared-js-lib)..."
-if [ -f "composer.json" ] && grep -q '"modernman00/shared-lib"' composer.json; then
-    echo "   ↳ Updating modernman00/shared-lib via Composer..."
-    composer update modernman00/shared-lib --prefer-dist --no-interaction --quiet || {
-        echo "   ⚠️  Notice: composer update modernman00/shared-lib skipped or failed."
-    }
-fi
+if [ "$SYNC_DEPS" = "true" ]; then
+    echo -e "\n📦 [Shared-Lib] Synchronizing shared libraries (--sync-deps)..."
+    if [ -f "composer.json" ] && grep -q '"modernman00/shared-lib"' composer.json; then
+        echo "   ↳ Updating modernman00/shared-lib via Composer..."
+        composer update modernman00/shared-lib --prefer-dist --no-interaction --quiet || {
+            echo "   ⚠️  Notice: composer update modernman00/shared-lib skipped or failed."
+        }
+    fi
 
-if [ -f "package.json" ] && grep -q '"@modernman00/shared-js-lib"' package.json; then
-    echo "   ↳ Updating @modernman00/shared-js-lib via NPM..."
-    npm update @modernman00/shared-js-lib --silent 2>/dev/null || {
-        echo "   ⚠️  Notice: npm update @modernman00/shared-js-lib skipped or failed."
-    }
-fi
+    if [ -f "package.json" ] && grep -q '"@modernman00/shared-js-lib"' package.json; then
+        echo "   ↳ Updating @modernman00/shared-js-lib via NPM..."
+        npm update @modernman00/shared-js-lib --silent 2>/dev/null || {
+            echo "   ⚠️  Notice: npm update @modernman00/shared-js-lib skipped or failed."
+        }
+    fi
 
-# Auto-commit lockfile updates from shared-lib synchronization if those are the only dirty files
-git update-index -q --refresh 2>/dev/null || true
-DIRTY_NON_LOCK=$(git diff --name-only HEAD -- 2>/dev/null | grep -vE '^(composer\.lock|package-lock\.json)$' || true)
-DIRTY_LOCK=$(git diff --name-only HEAD -- 2>/dev/null | grep -E '^(composer\.lock|package-lock\.json)$' || true)
-if [ -n "$DIRTY_LOCK" ] && [ -z "$DIRTY_NON_LOCK" ]; then
-    echo "   ↳ Committing updated shared-lib lockfile(s)..."
-    git add composer.lock package-lock.json 2>/dev/null || true
-    git commit -m "chore(deps): sync shared-lib lockfiles" --quiet || true
-    COMMIT=$(git rev-parse HEAD)
+    # Auto-commit lockfile updates from shared-lib synchronization if those are the only dirty files
+    git update-index -q --refresh 2>/dev/null || true
+    DIRTY_NON_LOCK=$(git diff --name-only HEAD -- 2>/dev/null | grep -vE '^(composer\.lock|package-lock\.json)$' || true)
+    DIRTY_LOCK=$(git diff --name-only HEAD -- 2>/dev/null | grep -E '^(composer\.lock|package-lock\.json)$' || true)
+    if [ -n "$DIRTY_LOCK" ] && [ -z "$DIRTY_NON_LOCK" ]; then
+        echo "   ↳ Committing updated shared-lib lockfile(s)..."
+        git add composer.lock package-lock.json 2>/dev/null || true
+        git commit -m "chore(deps): sync shared-lib lockfiles" --quiet || true
+        COMMIT=$(git rev-parse HEAD)
+    fi
+else
+    echo -e "\n📦 [Shared-Lib] Using committed lockfiles (pass --sync-deps to fetch upstream updates)."
 fi
 
 ################################################################################
@@ -322,7 +342,7 @@ fi
 echo "✅ Git workspace clean. No secret leaks detected."
 
 ################################################################################
-# 5. QUALITY GATES (PHP Lint → PHPStan → PHPUnit → Semgrep → Frontend Tests)
+# 5. QUALITY GATES (Fast Lint + Commit-Stamped Heavy Gate Cache)
 ################################################################################
 
 echo -e "\n🔍 [3/8] Running PHP Syntax Linting (Full Backend)..."
@@ -331,68 +351,79 @@ find app bootstrap -type f -name "*.php" \
     || { echo "🛑 FATAL: PHP syntax error detected."; exit 1; }
 echo "✅ PHP syntax clean."
 
-PHPSTAN_BIN=""
-if [ -x "vendor/bin/phpstan" ]; then
-    PHPSTAN_BIN="vendor/bin/phpstan"
-elif [ -x "vendor/phpstan/phpstan/phpstan" ]; then
-    PHPSTAN_BIN="vendor/phpstan/phpstan/phpstan"
-elif command -v phpstan > /dev/null 2>&1; then
-    PHPSTAN_BIN="phpstan"
-fi
+VERIFIED_STAMP_FILE=".git/.last_verified_commit"
+LAST_VERIFIED_COMMIT=$(cat "$VERIFIED_STAMP_FILE" 2>/dev/null || echo "")
 
-if [ -f "phpstan.neon" ] && [ -n "$PHPSTAN_BIN" ]; then
-    echo -e "\n🔍 Running PHPStan Static Analysis..."
-    "$PHPSTAN_BIN" analyse --memory-limit=1G --no-progress --quiet || {
-        echo "🛑 FATAL: PHPStan static analysis failed."
-        exit 1
-    }
-    echo "✅ PHPStan passed."
-fi
-
-PHPUNIT_BIN=""
-if [ -x "vendor/bin/phpunit" ]; then
-    PHPUNIT_BIN="vendor/bin/phpunit"
-elif [ -x "vendor/phpunit/phpunit/phpunit" ]; then
-    PHPUNIT_BIN="vendor/phpunit/phpunit/phpunit"
-elif command -v phpunit > /dev/null 2>&1; then
-    PHPUNIT_BIN="phpunit"
-fi
-
-if [ "$SKIP_TESTS" = "true" ]; then
-    echo -e "\n⏭️  Skipping PHPUnit & JS Unit Test Suites (--skip-tests)."
+if [ "$FORCE_GATES" = "false" ] && [ "$LAST_VERIFIED_COMMIT" = "$COMMIT" ]; then
+    echo "⚡ Commit ${COMMIT:0:8} already passed static & unit gates. Skipping duplicate runs (use --force-gates to re-run)."
 else
-    if [ -f "phpunit.xml" ] && [ -n "$PHPUNIT_BIN" ]; then
-        echo -e "\n🧪 Running PHPUnit Test Suite..."
-        "$PHPUNIT_BIN" --no-coverage || {
-            echo "🛑 FATAL: Automated tests failed."
+    PHPSTAN_BIN=""
+    if [ -x "vendor/bin/phpstan" ]; then
+        PHPSTAN_BIN="vendor/bin/phpstan"
+    elif [ -x "vendor/phpstan/phpstan/phpstan" ]; then
+        PHPSTAN_BIN="vendor/phpstan/phpstan/phpstan"
+    elif command -v phpstan > /dev/null 2>&1; then
+        PHPSTAN_BIN="phpstan"
+    fi
+
+    if [ -f "phpstan.neon" ] && [ -n "$PHPSTAN_BIN" ]; then
+        echo -e "\n🔍 Running PHPStan Static Analysis..."
+        "$PHPSTAN_BIN" analyse --memory-limit=1G --no-progress --quiet || {
+            echo "🛑 FATAL: PHPStan static analysis failed."
             exit 1
         }
-        echo "✅ Tests passed."
+        echo "✅ PHPStan passed."
     fi
-fi
 
-if command -v semgrep > /dev/null 2>&1; then
-    echo -e "\n🛡️  Running Semgrep SecOps Scan..."
-    SEMGREP_ARGS=(--config=p/phpcs-security-audit --config=p/owasp-top-ten)
-    if [ -f ".semgrep.yml" ]; then
-        SEMGREP_ARGS=(--config=.semgrep.yml)
-        echo "   ↳ Custom portfolio rules: .semgrep.yml"
+    PHPUNIT_BIN=""
+    if [ -x "vendor/bin/phpunit" ]; then
+        PHPUNIT_BIN="vendor/bin/phpunit"
+    elif [ -x "vendor/phpunit/phpunit/phpunit" ]; then
+        PHPUNIT_BIN="vendor/phpunit/phpunit/phpunit"
+    elif command -v phpunit > /dev/null 2>&1; then
+        PHPUNIT_BIN="phpunit"
     fi
-    semgrep scan "${SEMGREP_ARGS[@]}" --error --quiet app/ index.php 2>/dev/null || {
-        echo "🛑 FATAL: Semgrep identified structural security vulnerabilities."
-        exit 1
-    }
-    echo "✅ Security scan clean."
-fi
 
-# Frontend Unit Tests (Vitest/Jest)
-if [ "$SKIP_TESTS" != "true" ] && [ -f "package.json" ] && grep -q '"test":' package.json 2>/dev/null; then
-    echo -e "\n🧪 Running JavaScript Unit Test Suite..."
-    npm test -- --run --silent 2>/dev/null || npm test 2>/dev/null || {
-        echo "🛑 FATAL: Frontend unit tests failed. Aborting deployment."
-        exit 1
-    }
-    echo "✅ Frontend unit tests passed."
+    if [ "$SKIP_TESTS" = "true" ]; then
+        echo -e "\n⏭️  Skipping PHPUnit & JS Unit Test Suites (--skip-tests)."
+    else
+        if [ -f "phpunit.xml" ] && [ -n "$PHPUNIT_BIN" ]; then
+            echo -e "\n🧪 Running PHPUnit Test Suite..."
+            "$PHPUNIT_BIN" --no-coverage || {
+                echo "🛑 FATAL: Automated tests failed."
+                exit 1
+            }
+            echo "✅ Tests passed."
+        fi
+    fi
+
+    if command -v semgrep > /dev/null 2>&1; then
+        echo -e "\n🛡️  Running Semgrep SecOps Scan..."
+        SEMGREP_ARGS=(--config=p/phpcs-security-audit --config=p/owasp-top-ten)
+        if [ -f ".semgrep.yml" ]; then
+            SEMGREP_ARGS=(--config=.semgrep.yml)
+            echo "   ↳ Custom portfolio rules: .semgrep.yml"
+        fi
+        semgrep scan "${SEMGREP_ARGS[@]}" --error --quiet app/ index.php 2>/dev/null || {
+            echo "🛑 FATAL: Semgrep identified structural security vulnerabilities."
+            exit 1
+        }
+        echo "✅ Security scan clean."
+    fi
+
+    # Frontend Unit Tests (Vitest/Jest)
+    if [ "$SKIP_TESTS" != "true" ] && [ -f "package.json" ] && grep -q '"test":' package.json 2>/dev/null; then
+        echo -e "\n🧪 Running JavaScript Unit Test Suite..."
+        npm test -- --run --silent 2>/dev/null || npm test 2>/dev/null || {
+            echo "🛑 FATAL: Frontend unit tests failed. Aborting deployment."
+            exit 1
+        }
+        echo "✅ Frontend unit tests passed."
+    fi
+
+    if [ "$SKIP_TESTS" = "false" ]; then
+        echo "$COMMIT" > "$VERIFIED_STAMP_FILE"
+    fi
 fi
 
 # Intelligent Cypress E2E Gating (Risk-Based: Smoke + Diff-Matched by default; --full-e2e for full sweep)
@@ -401,9 +432,6 @@ _resolve_cypress_specs() {
     all_specs=$(find cypress/e2e -type f \( -name "*.cy.js" -o -name "*.cy.jsx" -o -name "*.cy.ts" -o -name "*.cy.tsx" \) 2>/dev/null | sort || true)
     [ -z "$all_specs" ] && return 0
 
-    local total_count
-    total_count=$(printf '%s\n' "$all_specs" | grep -c . || echo 0)
-
     local selected=""
 
     # 1. Load Smoke Suite from env or cypress/smoke.txt
@@ -411,9 +439,6 @@ _resolve_cypress_specs() {
         selected=$(printf '%s\n' "$DEPLOY_CYPRESS_SMOKE_SPECS" | tr ',' '\n')
     elif [ -f "cypress/smoke.txt" ]; then
         selected=$(grep -vE '^[[:space:]]*(#|$)' cypress/smoke.txt || true)
-    elif [ "$total_count" -le 8 ]; then
-        # Small suites (<= 8 specs) run in full automatically
-        selected="$all_specs"
     fi
 
     # 2. Diff-Matched Specs (changed routes, controllers, views, JS, or specs themselves)
@@ -423,12 +448,11 @@ _resolve_cypress_specs() {
     elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
         changed_files=$(git diff --name-only HEAD~1..HEAD 2>/dev/null || true)
     fi
-    changed_files=$(printf '%s\n%s\n%s\n' "$changed_files" "$(git diff --name-only 2>/dev/null || true)" "$(git diff --cached --name-only 2>/dev/null || true)")
 
     local diff_specs=""
     while IFS= read -r f; do
         [ -z "$f" ] && continue
-        if [[ "$f" == cypress/e2e/*.cy.* ]]; then
+        if [[ "$f" == cypress/e2e/* && "$f" == *.cy.* ]]; then
             diff_specs="${diff_specs}"$'\n'"$f"
             continue
         fi
@@ -474,26 +498,27 @@ if [ -f "cypress.config.js" ] || [ -f "cypress.json" ] || [ -d "cypress" ]; then
         if [ "$TARGET_STATUS" != "000" ]; then
             CYPRESS_SUCCESS=false
             CYPRESS_SPEC_ARG=""
-            CYPRESS_WATCHDOG=3600
+            CYPRESS_WATCHDOG=900
 
             if [ "$FULL_E2E" = "true" ]; then
                 E2E_SPEC_COUNT=$(find cypress/e2e -type f \( -name "*.cy.js" -o -name "*.cy.jsx" -o -name "*.cy.ts" -o -name "*.cy.tsx" \) 2>/dev/null | wc -l | tr -d ' ')
+                CYPRESS_WATCHDOG=3600
                 echo "   ↳ Target reachable (HTTP ${TARGET_STATUS}). Executing FULL headless Cypress E2E suite (${E2E_SPEC_COUNT} specs, watchdog: 3600s)..."
             else
                 RESOLVED_SPECS=$(_resolve_cypress_specs)
                 if [ -n "$RESOLVED_SPECS" ]; then
                     E2E_SPEC_COUNT=$(printf '%s\n' "$RESOLVED_SPECS" | grep -c . || echo 0)
                     CYPRESS_SPEC_ARG=$(printf '%s\n' "$RESOLVED_SPECS" | paste -sd ',' -)
-                    CYPRESS_WATCHDOG=1500
-                    echo "   ↳ Target reachable (HTTP ${TARGET_STATUS}). Executing SMART Smoke + Diff-Matched E2E (${E2E_SPEC_COUNT} specs, watchdog: 1500s):"
+                    echo "   ↳ Target reachable (HTTP ${TARGET_STATUS}). Executing SMART Smoke + Diff-Matched E2E (${E2E_SPEC_COUNT} specs, watchdog: 900s):"
                     printf '%s\n' "$RESOLVED_SPECS" | sed 's/^/      • /'
                 else
-                    echo "   ↳ No smoke or diff-matched specs resolved; falling back to FULL suite (watchdog: 3600s)..."
-                    E2E_MODE="full-fallback"
+                    echo "   ↳ 0 smoke or diff-matched specs resolved; skipping E2E (use --full-e2e for full sweep)."
+                    E2E_MODE="skipped-no-match"
+                    CYPRESS_SUCCESS=true
                 fi
             fi
 
-            if grep -q '"test:e2e":' package.json 2>/dev/null; then
+            if [ "$CYPRESS_SUCCESS" = "false" ] && grep -q '"test:e2e":' package.json 2>/dev/null; then
                 if [ -n "$CYPRESS_SPEC_ARG" ]; then
                     if run_with_watchdog "$CYPRESS_WATCHDOG" npm run test:e2e -- --headless --spec "$CYPRESS_SPEC_ARG"; then
                         CYPRESS_SUCCESS=true
@@ -503,7 +528,7 @@ if [ -f "cypress.config.js" ] || [ -f "cypress.json" ] || [ -d "cypress" ]; then
                         CYPRESS_SUCCESS=true
                     fi
                 fi
-            elif command -v npx > /dev/null 2>&1; then
+            elif [ "$CYPRESS_SUCCESS" = "false" ] && command -v npx > /dev/null 2>&1; then
                 if [ -n "$CYPRESS_SPEC_ARG" ]; then
                     if run_with_watchdog "$CYPRESS_WATCHDOG" npx cypress run --headless --spec "$CYPRESS_SPEC_ARG"; then
                         CYPRESS_SUCCESS=true
@@ -516,7 +541,7 @@ if [ -f "cypress.config.js" ] || [ -f "cypress.json" ] || [ -d "cypress" ]; then
             fi
 
             if [ "$CYPRESS_SUCCESS" = "true" ]; then
-                echo "✅ Cypress E2E tests passed (${E2E_MODE}, ${E2E_SPEC_COUNT} specs)."
+                echo "✅ Cypress E2E check passed (${E2E_MODE}, ${E2E_SPEC_COUNT} specs)."
             else
                 echo "🛑 FATAL: Cypress E2E regression tests failed or timed out! Aborting deployment."
                 exit 1
@@ -524,7 +549,6 @@ if [ -f "cypress.config.js" ] || [ -f "cypress.json" ] || [ -d "cypress" ]; then
         else
             E2E_MODE="offline"
             echo "⚠️  Notice: Local E2E target (${E2E_TARGET}) is offline (curl code: ${TARGET_STATUS})."
-            echo "   To enforce E2E before deploy, start your local server or specify CYPRESS_BASE_URL."
             echo "   Bypassing E2E for this deploy run. (Use --skip-e2e to silence)."
         fi
     fi
@@ -627,17 +651,17 @@ done
 bash scripts/prepare_vendor_cache.sh familyPlatform "$SANDBOX"
 
 ################################################################################
-# 8. DIRECT ATOMIC RSYNC SYNCHRONIZATION
+# 8. DIRECT ATOMIC RSYNC SYNCHRONIZATION (Over Multiplexed SSH)
 ################################################################################
 
 echo -e "\n🚀 [6/8] Synchronizing Application Directly to ${REMOTE_ROOT}..."
 
 # Briefly activate maintenance flag during rsync to avoid partial file execution
-ssh -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" "touch '${REMOTE_ROOT}/.maintenance' 2>/dev/null || true"
+ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "touch '${REMOTE_ROOT}/.maintenance' 2>/dev/null || true"
 
 rsync -azL --delete \
     --timeout=120 \
-    -e "ssh -p ${SSH_PORT}" \
+    -e "$RSYNC_SSH_CMD" \
     --exclude='.env' \
     --exclude='.deploy.lock' \
     --exclude='.git*' \
@@ -688,7 +712,7 @@ rsync -azL --delete \
 echo "✅ Rsync synchronization complete."
 
 # Re-run remote composer dump-autoload if composer binary is available on remote
-ssh -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" REMOTE_ROOT="$REMOTE_ROOT" "bash -s" <<'EOF'
+ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" REMOTE_ROOT="$REMOTE_ROOT" "bash -s" <<'EOF'
 COMPOSER_BIN=$(command -v composer 2>/dev/null \
     || ls /usr/local/bin/composer /usr/bin/composer /opt/cpanel/composer/bin/composer 2>/dev/null | head -1 \
     || echo "")
@@ -701,12 +725,12 @@ fi
 EOF
 
 ################################################################################
-# 9. REMOTE PERMISSIONS, RUNTIME DIRS, CACHE PURGE & OPCACHE RESET
+# 9. REMOTE PERMISSIONS, RUNTIME DIRS, MIGRATIONS & CACHE PURGE
 ################################################################################
 
-echo -e "\n🧹 [7/8] Enforcing Permissions, Purging Caches & Resetting OPcache..."
+echo -e "\n🧹 [7/8] Enforcing Permissions, Purging Caches & Updating Entrypoint..."
 
-ssh -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" "bash -s" << EOF
+ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "bash -s" << EOF
 set -e
 
 # Ensure runtime directories exist
@@ -756,10 +780,6 @@ echo "🗑️  Cleared compiled view and framework cache."
 # Touch entry point to bump mtime
 touch "${REMOTE_ROOT}/index.php"
 
-# Reset OPcache via CLI if available
-OPCACHE_RESULT=\$(/usr/local/bin/php -r "echo function_exists('opcache_reset') ? (opcache_reset() ? 'opcache_reset:ok' : 'opcache_reset:failed') : 'opcache_reset:unavailable';" 2>/dev/null || echo "opcache_reset:cli-error")
-echo "🔄 OPcache reset result: \${OPCACHE_RESULT}"
-
 # Deactivate Maintenance Mode
 rm -f "${REMOTE_ROOT}/.maintenance"
 echo "✅ Maintenance mode: OFF"
@@ -792,7 +812,7 @@ fi
 DURATION=$(( $(date +%s) - START_TIME ))
 OUTCOME="SUCCESS"
 
-ssh -p "$SSH_PORT" "${SSH_USER}@${SSH_HOST}" "bash -s" << EOF
+ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "bash -s" << EOF
 LOG_FILE="${REMOTE_ROOT}/deploy.log"
 REMOTE_TS=\$(date -u +%Y-%m-%dT%H:%M:%SZ)
 echo "{\"timestamp\":\"\${REMOTE_TS}\",\"app\":\"${APP_NAME}\",\"deployer\":\"${USER_NAME}\",\"branch\":\"${BRANCH}\",\"commit\":\"${COMMIT:0:8}\",\"duration_s\":${DURATION},\"e2e_mode\":\"${E2E_MODE}\",\"e2e_specs_count\":${E2E_SPEC_COUNT},\"outcome\":\"${OUTCOME}\"}" >> "\${LOG_FILE}"

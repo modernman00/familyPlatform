@@ -375,7 +375,7 @@
                 <button type="button" class="fs-capcut-tab" data-step="words" :class="{ 'is-active': mobileStep === 'words' }" @click="mobileStep = 'words'">✍️ Words</button>
             </div>
             <form id="fsStudioForm" class="fs-panel" @submit.prevent="submit()" novalidate>
-                @csrf
+                @include('csrf')
 
                 {{-- 1. Occasion --}}
                 <section class="fs-step" x-show="mobileStep === 'occasion'" aria-labelledby="fsStepOccasion">

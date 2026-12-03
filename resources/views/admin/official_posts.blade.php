@@ -141,7 +141,7 @@
 
             <!-- Composer Form -->
             <form id="officialPostForm" action="{{ $adminPrefix }}/official-posts/publish" method="POST" enctype="multipart/form-data" class="space-y-4">
-                @csrf
+                @include('csrf')
                 <input type="hidden" name="token" value="{{ $_SESSION['token'] ?? '' }}">
 
                 <!-- Post Message Content -->
@@ -354,7 +354,7 @@
             </button>
         </div>
         <form action="{{ $adminPrefix }}/official-posts/update" method="POST" class="space-y-4">
-            @csrf
+            @include('csrf')
             <input type="hidden" name="token" value="{{ $_SESSION['token'] ?? '' }}">
             <input type="hidden" name="post_no" id="editPostNo">
             <div>
@@ -385,7 +385,7 @@
             </div>
         </div>
         <form action="{{ $adminPrefix }}/official-posts/delete" method="POST" class="space-y-4">
-            @csrf
+            @include('csrf')
             <input type="hidden" name="token" value="{{ $_SESSION['token'] ?? '' }}">
             <input type="hidden" name="post_no" id="deletePostNo">
             <div class="flex justify-end gap-2 pt-2">

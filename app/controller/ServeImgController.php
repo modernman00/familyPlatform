@@ -2,6 +2,143 @@
 namespace App\controller;
 
 final class ServeImgController {
+    private const ALLOWED_IMAGE_MIMES = [
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+        'image/avif',
+    ];
+
+    public static function isAllowedImageMime(string $mimeType): bool
+    {
+        return in_array(strtolower(trim($mimeType)), self::ALLOWED_IMAGE_MIMES, true);
+    }
+
+    private function assertSafeImageMime(string $mimeType): string
+    {
+        $normalised = strtolower(trim($mimeType));
+        if (!self::isAllowedImageMime($normalised)) {
+            http_response_code(415);
+            header('Content-Type: text/plain; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+            echo 'Unsupported media type.';
+            if (!defined('PHPUNIT_COMPOSER_INSTALL')) {
+                exit;
+            }
+            throw new \RuntimeException('Unsupported media type: ' . $normalised);
+        }
+
+        return $normalised;
+    }
+
+    public static function resolveSafeExternalStreamIp(string $url): ?string
+    {
+        $parsed = parse_url($url);
+        if (!is_array($parsed)) {
+            return null;
+        }
+
+        $scheme = strtolower((string)($parsed['scheme'] ?? ''));
+        $host = strtolower(trim((string)($parsed['host'] ?? ''), '.'));
+        if ($scheme !== 'https' || $host === '') {
+            return null;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return null;
+        }
+
+        $isGoogleHost = preg_match('#^(?:[a-zA-Z0-9_-]+\.)?(?:googleusercontent\.com|googlevideo\.com)$#i', $host) === 1;
+        $isInstagramHost = \App\services\LinkPreviewService::isInstagramCdnUrl($url);
+        if (!$isGoogleHost && !$isInstagramHost) {
+            return null;
+        }
+
+        $resolvedIps = gethostbynamel($host);
+        if (!is_array($resolvedIps) || count($resolvedIps) === 0) {
+            return null;
+        }
+
+        foreach ($resolvedIps as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return null;
+            }
+        }
+
+        return $resolvedIps[0];
+    }
+
+    public static function isSafeExternalStreamUrl(string $url): bool
+    {
+        return self::resolveSafeExternalStreamIp($url) !== null;
+    }
+
+    /**
+     * @return array{url: non-empty-string, resolve: non-empty-string}|null
+     */
+    private function resolveSafeRedirectUrl(string $url): ?array
+    {
+        $current = $url;
+        for ($hop = 0; $hop < 5; $hop++) {
+            if ($current === '') {
+                return null;
+            }
+
+            $pinnedIp = self::resolveSafeExternalStreamIp($current);
+            if ($pinnedIp === null) {
+                return null;
+            }
+
+            $parsed = parse_url($current);
+            $host = is_array($parsed) ? strtolower(trim((string)($parsed['host'] ?? ''), '.')) : '';
+            $port = is_array($parsed) && isset($parsed['port']) ? (int)$parsed['port'] : 443;
+            if ($host === '') {
+                return null;
+            }
+            $resolveEntry = "{$host}:{$port}:{$pinnedIp}";
+
+            $probe = curl_init();
+            if ($probe === false) {
+                return null;
+            }
+
+            $location = null;
+            curl_setopt_array($probe, [
+                CURLOPT_URL                 => $current,
+                CURLOPT_NOBODY              => true,
+                CURLOPT_FOLLOWLOCATION      => false,
+                CURLOPT_PROTOCOLS_STR       => 'https',
+                CURLOPT_REDIR_PROTOCOLS_STR => 'https',
+                CURLOPT_RESOLVE             => [$resolveEntry],
+                CURLOPT_TIMEOUT             => 2,
+                CURLOPT_CONNECTTIMEOUT      => 2,
+                CURLOPT_IPRESOLVE           => CURL_IPRESOLVE_V4,
+                CURLOPT_HTTPHEADER          => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'],
+                CURLOPT_HEADERFUNCTION      => static function ($ch, string $headerLine) use (&$location): int {
+                    if (stripos($headerLine, 'Location:') === 0) {
+                        $location = trim(substr($headerLine, 9));
+                    }
+                    return strlen($headerLine);
+                },
+            ]);
+            curl_exec($probe);
+            $code = (int)curl_getinfo($probe, CURLINFO_HTTP_CODE);
+            unset($probe);
+
+            if ($code >= 200 && $code < 300) {
+                return ['url' => $current, 'resolve' => $resolveEntry];
+            }
+            if ($code >= 300 && $code < 400 && is_string($location) && $location !== '') {
+                $current = $location;
+                continue;
+            }
+            return null;
+        }
+
+        return null;
+    }
+
     /**
      * @return never
      */
@@ -73,11 +210,14 @@ final class ServeImgController {
             if (is_string($detected)) {
                 $mimeType = $detected;
             }
-            finfo_close($finfo);
+            unset($finfo);
         }
+
+        $mimeType = $this->assertSafeImageMime($mimeType);
 
         // Set the appropriate headers
         header('Content-Type: ' . $mimeType);
+        header('X-Content-Type-Options: nosniff');
         header('Content-Length: ' . (string)filesize($filePath));
         header('Cache-Control: public, max-age=86400');
 
@@ -156,11 +296,14 @@ final class ServeImgController {
             if (is_string($detected)) {
                 $mimeType = $detected;
             }
-            finfo_close($finfo);
+            unset($finfo);
         }
+
+        $mimeType = $this->assertSafeImageMime($mimeType);
 
         // Set the appropriate headers
         header('Content-Type: ' . $mimeType);
+        header('X-Content-Type-Options: nosniff');
         header('Content-Length: ' . (string)filesize($filePath));
         header('Cache-Control: public, max-age=86400');
 
@@ -216,7 +359,7 @@ final class ServeImgController {
             if (is_string($detected) && str_starts_with($detected, 'video/')) {
                 $mimeType = $detected;
             }
-            finfo_close($finfo);
+            unset($finfo);
         }
 
         $fileSize = (int)filesize($filePath);
@@ -340,13 +483,16 @@ final class ServeImgController {
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         if ($finfo !== false) {
             $detected = finfo_file($finfo, $filePath);
-            if (is_string($detected) && str_starts_with($detected, 'image/')) {
+            if (is_string($detected)) {
                 $mimeType = $detected;
             }
-            finfo_close($finfo);
+            unset($finfo);
         }
 
+        $mimeType = $this->assertSafeImageMime($mimeType);
+
         header('Content-Type: ' . $mimeType);
+        header('X-Content-Type-Options: nosniff');
         header('Content-Length: ' . (string)filesize($filePath));
         header('Cache-Control: public, max-age=86400');
 
@@ -401,7 +547,7 @@ final class ServeImgController {
             if (is_string($detected) && str_starts_with($detected, 'video/')) {
                 $mimeType = $detected;
             }
-            finfo_close($finfo);
+            unset($finfo);
         }
 
         $fileSize = (int)filesize($filePath);
@@ -576,23 +722,10 @@ final class ServeImgController {
         }
 
         // 2. Strict SSRF Hardening (Dr. Viktor Kovács & Marcus Gate)
-        $parsed = parse_url($targetUrl);
-        $scheme = strtolower($parsed['scheme'] ?? '');
-        $host = strtolower($parsed['host'] ?? '');
-
-        if ($scheme !== 'https' || empty($host)) {
-            http_response_code(400);
-            header('Content-Type: text/plain');
-            echo 'Invalid stream protocol.';
-            exit;
-        }
-
-        $isGoogleHost = preg_match('#^(?:[a-zA-Z0-9_-]+\.)?(?:googleusercontent\.com|googlevideo\.com)$#i', $host) === 1;
-        $isInstagramHost = \App\services\LinkPreviewService::isInstagramCdnUrl($targetUrl);
-        if (!$isGoogleHost && !$isInstagramHost) {
+        if (!self::isSafeExternalStreamUrl($targetUrl)) {
             http_response_code(403);
             header('Content-Type: text/plain');
-            echo 'Access denied: untrusted remote media host.';
+            echo 'Access denied: untrusted or unsafe remote media host.';
             exit;
         }
 
@@ -610,8 +743,8 @@ final class ServeImgController {
             $this->StreamPostVideo($cacheFileName);
         }
 
-        // 3c. Google CDN Resolution Cascade (=dv 4K -> =m37 1080p -> =m22 720p)
-        $effectiveTargetUrl = $targetUrl;
+        // 3c. Google CDN Resolution Cascade (=dv 4K -> =m37 1080p -> =m22 720p) with per-hop SSRF & DNS pinning
+        $resolvedStream = null;
         if (preg_match('/=(?:dv|m37)$/i', $targetUrl) === 1) {
             $candidates = str_ends_with(strtolower($targetUrl), '=dv')
                 ? [$targetUrl, preg_replace('/=dv$/i', '=m37', $targetUrl), preg_replace('/=dv$/i', '=m22', $targetUrl)]
@@ -621,29 +754,23 @@ final class ServeImgController {
                 if (empty($candidateUrl)) {
                     continue;
                 }
-                $probe = curl_init();
-                if ($probe === false) {
-                    continue;
-                }
-                curl_setopt_array($probe, [
-                    CURLOPT_URL            => $candidateUrl,
-                    CURLOPT_NOBODY         => true,
-                    CURLOPT_FOLLOWLOCATION => true,
-                    CURLOPT_MAXREDIRS      => 5,
-                    CURLOPT_TIMEOUT        => 2,
-                    CURLOPT_CONNECTTIMEOUT => 2,
-                    CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
-                    CURLOPT_HTTPHEADER     => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'],
-                ]);
-                curl_exec($probe);
-                $probeCode = (int)curl_getinfo($probe, CURLINFO_HTTP_CODE);
-                curl_close($probe);
-                if ($probeCode >= 200 && $probeCode < 400) {
-                    $effectiveTargetUrl = $candidateUrl;
+                $resolvedCandidate = $this->resolveSafeRedirectUrl($candidateUrl);
+                if ($resolvedCandidate !== null) {
+                    $resolvedStream = $resolvedCandidate;
                     break;
                 }
             }
+        } else {
+            $resolvedStream = $this->resolveSafeRedirectUrl($targetUrl);
         }
+
+        if ($resolvedStream === null) {
+            http_response_code(403);
+            header('Content-Type: text/plain');
+            echo 'Access denied: redirect failed safety validation or resolved to an untrusted host.';
+            exit;
+        }
+        $effectiveTargetUrl = $resolvedStream['url'];
 
         // 4. Clean all output buffers and disable compression before binary streaming
         if (function_exists('apache_setenv')) {
@@ -683,17 +810,12 @@ final class ServeImgController {
 
         $currentUpstreamStatus = 200;
 
-        if ($effectiveTargetUrl === '') {
-            http_response_code(400);
-            header('Content-Type: text/plain');
-            echo 'Invalid target stream URL.';
-            exit;
-        }
-
         curl_setopt_array($ch, [
             CURLOPT_URL => $effectiveTargetUrl,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 5,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS_STR => 'https',
+            CURLOPT_REDIR_PROTOCOLS_STR => 'https',
+            CURLOPT_RESOLVE => [$resolvedStream['resolve']],
             CURLOPT_TIMEOUT => 120,
             CURLOPT_CONNECTTIMEOUT => 4,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
@@ -742,7 +864,7 @@ final class ServeImgController {
         header('Accept-Ranges: bytes');
 
         curl_exec($ch);
-        curl_close($ch);
+        unset($ch);
         exit;
     }
 }

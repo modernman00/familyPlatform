@@ -12,7 +12,7 @@
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
             --accent: #a31621;
-            --accent-hover: #a31621;
+            --accent-hover: #88121b;
             --danger: #ef4444;
             --success: #10b981;
             --border: #334155;
@@ -64,6 +64,7 @@
         }
         .form-group input {
             width: 100%;
+            min-height: 44px;
             padding: 12px 14px;
             background: rgba(15,23,42,0.6);
             border: 1px solid var(--border);
@@ -86,6 +87,7 @@
         }
         .btn-primary {
             width: 100%;
+            min-height: 44px;
             padding: 13px;
             background: var(--accent);
             color: #fff;
@@ -102,6 +104,10 @@
         }
         .btn-primary:active {
             transform: scale(0.99);
+        }
+        .btn-primary:disabled {
+            opacity: 0.72;
+            cursor: not-allowed;
         }
         .alert {
             border-radius: 8px;
@@ -128,21 +134,21 @@
         <p class="subtitle">Choose a strong password for your FamilyPlatform admin account. Minimum 8 characters.</p>
 
         <?php if (!empty($formError)): ?>
-        <div class="alert alert-danger">
+        <div class="alert alert-danger" role="alert">
             <?= htmlspecialchars($formError, ENT_QUOTES, 'UTF-8') ?>
         </div>
         <?php endif; ?>
 
         <?php if (!empty($formSuccess)): ?>
-        <div class="alert alert-success">
+        <div class="alert alert-success" role="status" aria-live="polite">
             <?= htmlspecialchars($formSuccess, ENT_QUOTES, 'UTF-8') ?>
         </div>
         <?php endif; ?>
 
         <form method="POST" action="{{ $adminPrefix }}/reset-password" autocomplete="off">
-            <input type="hidden" name="_token" value="{{ htmlspecialchars($_SESSION['token'] ?? '', ENT_QUOTES, 'UTF-8') }}">
-            <input type="hidden" name="token" value="{{ htmlspecialchars($token ?? '', ENT_QUOTES, 'UTF-8') }}">
-            <input type="hidden" name="email" value="{{ htmlspecialchars($email ?? '', ENT_QUOTES, 'UTF-8') }}">
+            <input type="hidden" name="_token" value="{{ $_SESSION['token'] ?? '' }}">
+            <input type="hidden" name="token" value="{{ $token ?? '' }}">
+            <input type="hidden" name="email" value="{{ $email ?? '' }}">
 
             <div class="form-group">
                 <label for="password">New Password</label>
@@ -159,19 +165,32 @@
             </div>
 
             <div class="form-group">
-                <label for="password_confirmation">Confirm New Password</label>
+                <label for="password_confirm">Confirm New Password</label>
                 <input
                     type="password"
-                    id="password_confirmation"
-                    name="password_confirmation"
+                    id="password_confirm"
+                    name="password_confirm"
                     placeholder="••••••••••••"
                     minlength="8"
                     required
                 >
             </div>
 
-            <button type="submit" class="btn-primary">Update Password &amp; Log In</button>
+            <button type="submit" class="btn-primary" data-loading-text="Updating password…">Update Password &amp; Sign In</button>
         </form>
     </div>
+    <script nonce="{{ csp_nonce($nonce ?? null) }}">
+    (function () {
+        var form = document.querySelector('form');
+        if (!form) return;
+        form.addEventListener('submit', function () {
+            var btn = form.querySelector('button[type="submit"]');
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            if (btn.dataset.loadingText) btn.textContent = btn.dataset.loadingText;
+        });
+    })();
+    </script>
 </body>
 </html>

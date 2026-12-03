@@ -299,6 +299,7 @@ final class Organogram extends SingleCustomerData
             }
             $graphData['wifeFamCode'] = $wifeFamCode;
             $graphData = $this->attachArcadeBadgesToGraph($graphData, $familyCode);
+            $graphData = $this->attachPhotoAssetHooksToGraph($graphData, $familyCode);
 
             $orgData = [
                 'spouse' => $spouse[0] ?? null,
@@ -332,12 +333,14 @@ final class Organogram extends SingleCustomerData
             $vParam = strtolower(trim((string)($_GET['v'] ?? '')));
             $envTree = filter_var($_ENV['FEATURE_REACT_TREE'] ?? getenv('FEATURE_REACT_TREE') ?: false, FILTER_VALIDATE_BOOLEAN);
             $useReactTree = $vParam === 'react' || ($vParam !== 'legacy' && $envTree);
+            $livingPortraitsEnabled = \App\services\LivingPortraitPolicyService::isFeatureEnabled();
             $csrfToken = (string)($_SESSION['token'] ?? '');
             $organogramBootstrapJson = json_encode([
                 'familyCode' => (string)$familyCode,
                 'primarySurname' => (string)($paternalSurname !== '' ? $paternalSurname : ($data['lastName'] ?? '')),
                 'treeTitle' => trim((string)(($data['firstName'] ?? '') . ' ' . ($data['lastName'] ?? ''))) . "'s Family Tree",
                 'isReadOnly' => !empty($isReadOnly),
+                'livingPortraitsEnabled' => $livingPortraitsEnabled,
                 'csrfToken' => $csrfToken,
                 'graphData' => $graphData,
             ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}';
@@ -376,6 +379,7 @@ final class Organogram extends SingleCustomerData
                 'treeViewersData',
                 'treeAccessData',
                 'useReactTree',
+                'livingPortraitsEnabled',
                 'csrfToken',
                 'organogramBootstrapJson'
             ));
@@ -735,6 +739,7 @@ final class Organogram extends SingleCustomerData
             }
             $graphData['wifeFamCode'] = $wifeFamCode;
             $graphData = $this->attachArcadeBadgesToGraph($graphData, $familyCode);
+            $graphData = $this->attachPhotoAssetHooksToGraph($graphData, $familyCode);
 
             $studioData = $this->prepareStudioData($graphData, $idStr, $isSelf);
             $generations = $studioData['generations'];
@@ -927,6 +932,7 @@ final class Organogram extends SingleCustomerData
             $graphData['hideParentFirstName'] = $hideParentFirst;
             $graphData['isReadOnly'] = !BaseController::sessionSharesFamily($familyCode);
             $graphData = $this->attachArcadeBadgesToGraph($graphData, $familyCode);
+            $graphData = $this->attachPhotoAssetHooksToGraph($graphData, $familyCode);
 
             msgSuccess(200, $graphData);
         } catch (\Throwable $th) {
@@ -2418,6 +2424,106 @@ final class Organogram extends SingleCustomerData
             $graphData['nodes'] = $nodes;
         } catch (\Throwable) {
             // Non-critical decoration
+        }
+
+        return $graphData;
+    }
+
+    /**
+     * Attach Phase 3 photo asset consent hooks onto each graph node.
+     * Batches by family_code and NEVER exposes originalAssetUrl to the tree payload.
+     *
+     * @param array<string, mixed> $graphData
+     * @param string $familyCode
+     * @return array<string, mixed>
+     */
+    private function attachPhotoAssetHooksToGraph(array $graphData, string $familyCode): array
+    {
+        $nodes = $graphData['nodes'] ?? null;
+        if (!is_array($nodes) || empty($nodes)) {
+            return $graphData;
+        }
+
+        try {
+            $idsByFamily = [];
+            foreach ($nodes as $node) {
+                if (!is_array($node) || !isset($node['id'])) {
+                    continue;
+                }
+                $nid = trim((string) $node['id']);
+                if ($nid === '') {
+                    continue;
+                }
+                $nodeFam = trim((string) ($node['family_code'] ?? $familyCode));
+                if ($nodeFam === '') {
+                    continue;
+                }
+                $idsByFamily[$nodeFam][$nid] = $nid;
+            }
+
+            if (empty($idsByFamily)) {
+                return $graphData;
+            }
+
+            $db = Db::connect2();
+            $repo = new \App\repository\MemberPhotoAssetRepository($db);
+            $assetsByFamily = [];
+            foreach ($idsByFamily as $fam => $idMap) {
+                $assetsByFamily[$fam] = $repo->findByFamilyAndMemberIds((string) $fam, array_values($idMap));
+            }
+
+            $viewerId = trim((string) ($_SESSION['id'] ?? ''));
+            $ownerAdminMap = \App\services\LivingPortraitPolicyService::batchFamilyOwnerAdminCodes(
+                $db,
+                $viewerId,
+                array_keys($idsByFamily)
+            );
+            $livingPortraitsEnabled = \App\services\LivingPortraitPolicyService::isFeatureEnabled();
+
+            foreach ($nodes as &$node) {
+                if (!is_array($node) || !isset($node['id'])) {
+                    continue;
+                }
+                $nid = trim((string) $node['id']);
+                $nodeFam = trim((string) ($node['family_code'] ?? $familyCode));
+                $asset = ($nid !== '' && $nodeFam !== '' && isset($assetsByFamily[$nodeFam][$nid]))
+                    ? $assetsByFamily[$nodeFam][$nid]
+                    : null;
+
+                if ($asset !== null) {
+                    $hook = $asset->toTreePayload();
+                    $node['aiConsentStatus'] = $hook['aiConsentStatus'];
+                    $node['hasOriginal'] = $hook['hasOriginal'];
+                    $node['expressionPreset'] = $hook['expressionPreset'];
+                    $node['smileIntensity'] = $hook['smileIntensity'];
+                    $node['hasLandmarks'] = $hook['hasLandmarks'];
+                    $node['rigAnchors'] = $hook['rigAnchors'];
+                } else {
+                    $node['aiConsentStatus'] = 'none';
+                    $node['hasOriginal'] = false;
+                    $node['expressionPreset'] = 'original';
+                    $node['smileIntensity'] = 0.0;
+                    $node['hasLandmarks'] = false;
+                    $node['rigAnchors'] = null;
+                }
+
+                $nodeForPolicy = $node;
+                if (empty($nodeForPolicy['family_code']) && $nodeFam !== '') {
+                    $nodeForPolicy['family_code'] = $nodeFam;
+                }
+                $node['canManagePortraitConsent'] = $livingPortraitsEnabled
+                    && empty($node['is_placeholder'])
+                    && \App\services\LivingPortraitPolicyService::canManageConsent(
+                        $db,
+                        $viewerId,
+                        $nodeForPolicy,
+                        $ownerAdminMap
+                    );
+            }
+            unset($node);
+            $graphData['nodes'] = $nodes;
+        } catch (\Throwable) {
+            // Non-critical Phase 3 schema hook decoration
         }
 
         return $graphData;

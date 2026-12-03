@@ -14,10 +14,8 @@ final class AdminErasureController
 {
     public function __construct()
     {
-        $verifyJWT = \Src\functionality\SignIn::verify();
-        if (empty($verifyJWT['id'])) {
-            throw new \Src\Exceptions\UnauthorisedException("Unauthorized access to administrative area.");
-        }
+        // GDPR erasure is irreversible: super admin + 2FA only, never a plain member JWT.
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
     }
 
     /**
@@ -48,7 +46,8 @@ final class AdminErasureController
         try {
             CheckToken::tokenCheck();
 
-            $adminId = isset($_SESSION['id']) ? (string) $_SESSION['id'] : 'admin';
+            $superAdminId = \App\middleware\SuperAdminGuard::adminId();
+            $adminId = $superAdminId !== '' ? $superAdminId : 'admin';
             $targetUserId = isset($_POST['target_user_id']) ? trim((string) $_POST['target_user_id']) : '';
 
             if ($targetUserId === '') {

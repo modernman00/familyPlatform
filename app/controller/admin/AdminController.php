@@ -38,23 +38,12 @@ class AdminController extends BaseController
 
     private function getAuthenticatedAdminId(): int
     {
-        $userId = $_SESSION['user_id'] ?? ($_SESSION['account_id'] ?? null);
-        if (!$userId && \class_exists('\Src\functionality\SignIn')) {
-            try {
-                $verifyJWT = \Src\functionality\SignIn::verify();
-                if (!empty($verifyJWT['id'])) {
-                    $userId = (int)$verifyJWT['id'];
-                }
-            } catch (\Throwable $e) {}
-        }
-
-        $isSuperAdmin = ($_SESSION['auth']['type'] ?? '') === 'super_admin' && !empty($_SESSION['auth']['2fa_passed']);
-        if (!$userId || !$isSuperAdmin) {
+        if (!\App\middleware\SuperAdminGuard::isSuperAdmin()) {
             $adminPrefix = '/' . trim((string)($_ENV['ADMIN_SECRET_PATH'] ?? getenv('ADMIN_SECRET_PATH') ?: 'admin'), '/');
             redirect($adminPrefix . '/login');
             exit;
         }
-        return (int)$userId;
+        return (int) \App\middleware\SuperAdminGuard::adminId();
     }
 
     /**
@@ -338,7 +327,8 @@ class AdminController extends BaseController
 
         // Optionally load PartyPlatform plan guides if available
         $partyGuides = [];
-        $partyGuideFile = '/Users/waleolaogun/Sites/partyplatform/app/Services/PartyPlanGuideService.php';
+        $partyBasePath = rtrim((string) ($_ENV['PARTYPLATFORM_PATH'] ?? (getenv('PARTYPLATFORM_PATH') ?: dirname(BASE_PATH) . '/partyplatform')), '/');
+        $partyGuideFile = $partyBasePath . '/app/Services/PartyPlanGuideService.php';
         if (file_exists($partyGuideFile)) {
             require_once $partyGuideFile;
             if (class_exists('\App\Services\PartyPlanGuideService')) {

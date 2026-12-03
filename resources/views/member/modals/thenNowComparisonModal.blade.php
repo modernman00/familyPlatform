@@ -258,18 +258,19 @@ html.dark-mode #thenNowComparisonModal .btn-group.bg-light .btn:not(.active) {
 
     function getImgUrl(name) {
         if (!name) return '';
-        if (name.startsWith('http') || name.startsWith('/')) return name;
+        if (name.startsWith('http') || name.startsWith('/') || name.startsWith('data:') || name.startsWith('blob:')) return name;
         return '/resources/images/post/' + encodeURIComponent(name);
     }
 
     function getImgVariantUrl(name, ext) {
         var base = getImgUrl(name);
-        if (!base) return '';
+        if (!base || base.startsWith('data:') || base.startsWith('blob:')) return '';
         return base.replace(/\.(jpe?g|png|webp|avif)$/i, '.' + ext);
     }
 
     function computeDeltaLabel(beforeLabel, afterLabel, mode) {
         if (mode === 'echo') return '🧬 Like Parent, Like Child';
+        if (mode === 'living_portrait') return '✨ Living Portrait';
         var m1 = String(beforeLabel || '').match(/\b(19\d{2}|20\d{2})\b/);
         var m2 = String(afterLabel || '').match(/\b(19\d{2}|20\d{2})\b/);
         if (!m1 || !m2) return '';
@@ -293,6 +294,9 @@ html.dark-mode #thenNowComparisonModal .btn-group.bg-light .btn:not(.active) {
     window.__toggleThenNowModalWarp = function() {
         if (isModalWarping) {
             stopModalWarp();
+            return;
+        }
+        if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             return;
         }
         window.__setThenNowModalViewMode('morph');
@@ -559,6 +563,13 @@ html.dark-mode #thenNowComparisonModal .btn-group.bg-light .btn:not(.active) {
                 storyBox.classList.add('d-none');
             }
         }
+
+        // Toggle feed-specific action buttons off when inspecting Living Portrait comparisons
+        var isLivingPortrait = it.comparison_mode === 'living_portrait';
+        ['tnShareWhatsappBtn', 'tnRepostFeedBtn', 'tnPostReelWarpBtn', 'tnReplyBtn'].forEach(function(btnId) {
+            var b = document.getElementById(btnId);
+            if (b) b.classList.toggle('d-none', isLivingPortrait);
+        });
 
         // Navigation controls
         var navControls = document.getElementById('tnNavControls');

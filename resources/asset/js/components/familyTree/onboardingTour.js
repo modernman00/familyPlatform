@@ -41,7 +41,7 @@ const TOUR_STEPS = [
     title: 'Interactive Family Tree & Heritage',
     icon: 'bi-diagram-3-fill',
     badge: 'Step 2 of 5',
-    text: 'Explore your heritage dynamically. Drag to pan, scroll to zoom in/out, and click any family node to view full profiles, memories, and voice audio capsules.',
+    text: 'Explore your heritage dynamically. Drag to pan, pinch or scroll to zoom, tap any family node to view full profiles, memories, and voice audio capsules, or double-tap to focus on a branch.',
     position: 'bottom'
   },
   {

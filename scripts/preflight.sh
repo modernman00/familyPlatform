@@ -163,7 +163,7 @@ fi
 echo ""
 
 # ------------------------------------------------------------------------------
-# 3. Semgrep Security & Vulnerability Scan
+# 3. Semgrep Security & Vulnerability Scan (Hard Fail on Findings)
 # ------------------------------------------------------------------------------
 echo -e "${BOLD}${CYAN}[GATE 3/8] Running Semgrep Security Scan...${NC}"
 if command -v semgrep >/dev/null 2>&1; then
@@ -174,7 +174,8 @@ if command -v semgrep >/dev/null 2>&1; then
     if semgrep scan $SEMGREP_CFG --error --quiet app/ index.php 2>/dev/null; then
         echo -e "${GREEN}  ✅ Gate 3 Passed: Semgrep reported zero security violations.${NC}"
     else
-        echo -e "${YELLOW}  ⚠️  Semgrep scan completed with warnings or notices.${NC}"
+        echo -e "${RED}  ❌ Gate 3 Failed: Semgrep identified security violations.${NC}"
+        FAILURES=$((FAILURES + 1))
     fi
 else
     echo -e "${YELLOW}  ⚠️  Semgrep not installed in environment (Skipping).${NC}"
@@ -182,153 +183,62 @@ fi
 echo ""
 
 # ------------------------------------------------------------------------------
-# 4. Engineering Must-Haves, PWA & Stability Suites (TAT & BRATS Gate)
+# 4. Engineering Must-Haves, PWA & Stability Suites (Parallelized Across 4 Workers)
 # ------------------------------------------------------------------------------
 echo -e "${BOLD}${CYAN}[GATE 4/8] Verifying Engineering Must-Haves, PWA & Stability Suites...${NC}"
 GATE4_PASSED=1
-if [ -f "scripts/verify_engineering_must_haves.php" ]; then
-    php scripts/verify_engineering_must_haves.php || GATE4_PASSED=0
-fi
+GATE4_SUITES=(
+    "scripts/verify_engineering_must_haves.php"
+    "scripts/verify_security_invariants.php"
+    "tests/verify_pwa_optimization.php"
+    "vendor/bin/verify-prod-bundles"
+    "tests/verify_frontend_stability.php"
+    "tests/verify_geo_optimization_suite.php"
+    "tests/verify_link_preview_graphics_test.php"
+    "tests/verify_post_submission_suite.php"
+    "tests/verify_composer_clipboard_image_paste_suite.php"
+    "tests/verify_account_setting_swal_alert.php"
+    "tests/verify_family_game_show_suite.php"
+    "tests/verify_family_roundtable_suite.php"
+    "tests/verify_mobile_quick_links.php"
+    "tests/verify_deceased_member_visibility.php"
+    "tests/verify_node_contact_details.php"
+    "tests/verify_sitemap_suite.php"
+    "tests/verify_post_reel_comment_deletion_suite.php"
+    "tests/verify_reels_comments_full_parity_suite.php"
+    "tests/verify_reels_comments_access_suite.php"
+    "tests/verify_two_truths_and_a_lie_suite.php"
+    "tests/verify_gallery_set_profile_pic.php"
+    "tests/verify_post_and_reel_views_suite.php"
+    "tests/verify_author_post_and_comment_viewers_suite.php"
+    "tests/verify_reels_chrono_sync_multi_angle_suite.php"
+    "tests/verify_reels_music_and_dual_volume_suite.php"
+    "tests/verify_child_accounts_and_turning_18_suite.php"
+    "tests/verify_ux_ui_look_and_feel.php"
+    "tests/verify_heirloom_glass_reactions_suite.php"
+    "tests/verify_studio_in_tree_integration.php"
+    "tests/verify_video_autotrim_and_post_upload.php"
+    "tests/verify_text_stage_posts.php"
+    "tests/verify_post_share_author_and_redirect.php"
+    "tests/verify_family_tree_dna_makeup_suite.php"
+    "tests/verify_atg_family_brand_gif_suite.php"
+    "tests/verify_feed_gif_rendering_suite.php"
+    "tests/test_url_link_pill_and_og_security.php"
+)
 
-if [ -f "tests/verify_pwa_optimization.php" ]; then
-    php tests/verify_pwa_optimization.php || GATE4_PASSED=0
-fi
+EXISTING_SUITES=()
+for s in "${GATE4_SUITES[@]}"; do
+    [ -f "$s" ] && EXISTING_SUITES+=("$s")
+done
 
-# Saved webpack output must be the production build (dev bundles from `mix watch` break pages).
-if [ -f "vendor/bin/verify-prod-bundles" ]; then
-    php vendor/bin/verify-prod-bundles || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_frontend_stability.php" ]; then
-    php tests/verify_frontend_stability.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_geo_optimization_suite.php" ]; then
-    php tests/verify_geo_optimization_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_link_preview_graphics_test.php" ]; then
-    php tests/verify_link_preview_graphics_test.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_post_submission_suite.php" ]; then
-    php tests/verify_post_submission_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_composer_clipboard_image_paste_suite.php" ]; then
-    php tests/verify_composer_clipboard_image_paste_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_account_setting_swal_alert.php" ]; then
-    php tests/verify_account_setting_swal_alert.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_family_game_show_suite.php" ]; then
-    php tests/verify_family_game_show_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_family_roundtable_suite.php" ]; then
-    php tests/verify_family_roundtable_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_mobile_quick_links.php" ]; then
-    php tests/verify_mobile_quick_links.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_deceased_member_visibility.php" ]; then
-    php tests/verify_deceased_member_visibility.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_node_contact_details.php" ]; then
-    php tests/verify_node_contact_details.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_sitemap_suite.php" ]; then
-    php tests/verify_sitemap_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_post_reel_comment_deletion_suite.php" ]; then
-    php tests/verify_post_reel_comment_deletion_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_reels_comments_full_parity_suite.php" ]; then
-    php tests/verify_reels_comments_full_parity_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_reels_comments_access_suite.php" ]; then
-    php tests/verify_reels_comments_access_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_two_truths_and_a_lie_suite.php" ]; then
-    php tests/verify_two_truths_and_a_lie_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_gallery_set_profile_pic.php" ]; then
-    php tests/verify_gallery_set_profile_pic.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_post_and_reel_views_suite.php" ]; then
-    php tests/verify_post_and_reel_views_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_author_post_and_comment_viewers_suite.php" ]; then
-    php tests/verify_author_post_and_comment_viewers_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_reels_chrono_sync_multi_angle_suite.php" ]; then
-    php tests/verify_reels_chrono_sync_multi_angle_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_reels_music_and_dual_volume_suite.php" ]; then
-    php tests/verify_reels_music_and_dual_volume_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_child_accounts_and_turning_18_suite.php" ]; then
-    php tests/verify_child_accounts_and_turning_18_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_ux_ui_look_and_feel.php" ]; then
-    php tests/verify_ux_ui_look_and_feel.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_heirloom_glass_reactions_suite.php" ]; then
-    php tests/verify_heirloom_glass_reactions_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_studio_in_tree_integration.php" ]; then
-    php tests/verify_studio_in_tree_integration.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_video_autotrim_and_post_upload.php" ]; then
-    php tests/verify_video_autotrim_and_post_upload.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_text_stage_posts.php" ]; then
-    php tests/verify_text_stage_posts.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_post_share_author_and_redirect.php" ]; then
-    php tests/verify_post_share_author_and_redirect.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_family_tree_dna_makeup_suite.php" ]; then
-    php tests/verify_family_tree_dna_makeup_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_atg_family_brand_gif_suite.php" ]; then
-    php tests/verify_atg_family_brand_gif_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/verify_feed_gif_rendering_suite.php" ]; then
-    php tests/verify_feed_gif_rendering_suite.php || GATE4_PASSED=0
-fi
-
-if [ -f "tests/test_url_link_pill_and_og_security.php" ]; then
-    php tests/test_url_link_pill_and_og_security.php || GATE4_PASSED=0
+if [ "${#EXISTING_SUITES[@]}" -gt 0 ]; then
+    if ! printf '%s\0' "${EXISTING_SUITES[@]}" | xargs -0 -P4 -n1 php; then
+        GATE4_PASSED=0
+    fi
 fi
 
 if [ "$GATE4_PASSED" -eq 1 ]; then
-    echo -e "${GREEN}  ✅ Gate 4 Passed: 0 Must-Have violations, PWA verified, Frontend stable.${NC}"
+    echo -e "${GREEN}  ✅ Gate 4 Passed: 0 Must-Have violations, PWA verified, Frontend stable (${#EXISTING_SUITES[@]} suites).${NC}"
 else
     echo -e "${RED}  ❌ Gate 4 Failed: Engineering Must-Haves or Frontend Stability suites reported failures.${NC}"
     FAILURES=$((FAILURES + 1))
@@ -372,6 +282,15 @@ echo ""
 # 7. Dr. Viktor Kovács & Marcus Adversarial Enterprise Security Attack Gate
 # ------------------------------------------------------------------------------
 echo -e "${BOLD}${CYAN}[GATE 7/8] Running Dr. Viktor Kovács & Marcus Adversarial Enterprise Security Attack Gate...${NC}"
+SECRET_PATTERNS='(\.env$|\.pem$|\.key$|id_rsa|private_key|token_cache|aws_access_key|api_secret|BEGIN (RSA|EC|DSA) PRIVATE KEY)'
+STAGED_SECRETS=$(git status -s 2>/dev/null | grep -iE "$SECRET_PATTERNS" | grep -v '\.env\.example' || true)
+if [ -n "$STAGED_SECRETS" ]; then
+    echo -e "${RED}  ❌ Gate 7 Failed: Potential secrets or credential files detected in git working tree:${NC}"
+    echo "$STAGED_SECRETS"
+    FAILURES=$((FAILURES + 1))
+else
+    echo -e "${GREEN}  ✅ Secret Leak Audit Passed: zero uncommitted secrets or keys.${NC}"
+fi
 if [ -f "scripts/dast-guest-builder-idor.sh" ]; then
     if bash scripts/dast-guest-builder-idor.sh; then
         echo -e "${GREEN}  ✅ Gate 7 Passed: Marcus & Ghost Red Team IDOR gauntlet passed.${NC}"
@@ -410,10 +329,13 @@ fi
 echo ""
 
 # ------------------------------------------------------------------------------
-# Final Verdict
+# Final Verdict & Commit Gate Stamp (Used by deploy.sh to skip duplicate runs)
 # ------------------------------------------------------------------------------
 echo -e "${BOLD}${BLUE}================================================================${NC}"
 if [ "$FAILURES" -eq 0 ]; then
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -z "$(git status --porcelain 2>/dev/null)" ]; then
+        git rev-parse HEAD > .git/.last_verified_commit 2>/dev/null || true
+    fi
     echo -e "${BOLD}${GREEN}  🏆 ALL PRE-FLIGHT GATES CLEARED! READY FOR SIGN-OFF & COMMIT. ${NC}"
     echo -e "${BOLD}${BLUE}================================================================${NC}"
     exit 0

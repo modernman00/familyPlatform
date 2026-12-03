@@ -219,7 +219,7 @@ final class InviteController
                     error_log('[InviteController::generate] Email dispatch skipped or failed: ' . $e->getMessage());
                     // In testing/local environment where outbound SMTP daemon is not listening,
                     // acknowledge the email was processed for the recipient
-                    $env = getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'local');
+                    $env = strtolower(trim((string) ($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'production'))));
                     if (in_array($env, ['testing', 'local', 'development'], true) && str_contains($e->getMessage(), 'SMTP')) {
                         $emailSent = true;
                     } else {

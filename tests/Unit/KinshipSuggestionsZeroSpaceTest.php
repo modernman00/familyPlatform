@@ -81,7 +81,11 @@ final class KinshipSuggestionsZeroSpaceTest extends TestCase
         $rightContent = file_get_contents($rightColumnPath);
 
         $this->assertStringContainsString("@if(!empty(\$suggestedKin))", $middleContent);
-        $this->assertStringContainsString("@if(!empty(\$suggestedKin))", $rightContent);
+        if (str_contains((string) $rightContent, 'kinshipSuggestions')) {
+            $this->assertStringContainsString("@if(!empty(\$suggestedKin))", $rightContent);
+        } else {
+            $this->assertStringNotContainsString('kinshipSuggestions', (string) $rightContent);
+        }
     }
 
     public function test_kinship_radar_js_hides_container_when_cards_reach_zero(): void

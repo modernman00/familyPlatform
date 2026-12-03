@@ -43,34 +43,45 @@
                  <td> {{ $data['email'] }} </td>
 
                    <td>
-                    <a href="{{ $adminPrefix ?? '/admin' }}/reviewApps/approval?id={{ $data['id'] }}"
-                    data-toggle="tooltip"
-                              onClick="event.preventDefault(); Swal.fire({title: 'Are you sure you want to approve this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, approve it!'}).then((result) => { if (result.isConfirmed) window.location.href = this.href; });"
-                              title="Approve">                               <i class="far fa-thumbs-up fa-lg" style="color:#264A0A">
-                                </i>
-                            </a>
-                        </td>
-                          <td>
-                              <a href="{{ $adminPrefix ?? '/admin' }}/reviewApps/decline?id={{ $data['id'] }}" data-toggle="tooltip"
-                              onClick="event.preventDefault(); Swal.fire({title: 'Are you sure you want to decline this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, decline it!'}).then((result) => { if (result.isConfirmed) window.location.href = this.href; });"
-                              title="Decline">
+                    <form method="POST" action="{{ $adminPrefix ?? '/admin' }}/reviewApps/approval" class="inline"
+                          onSubmit="event.preventDefault(); const f = this; Swal.fire({title: 'Are you sure you want to approve this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, approve it!'}).then((result) => { if (result.isConfirmed) { window.FamilyPlatformSpinner?.start(f.querySelector('button[type=submit]')); f.submit(); } });">
+                        @include('csrf')
+                        <input type="hidden" name="id" value="{{ $data['id'] }}">
+                        <button type="submit" data-spin="true" class="button is-small is-white min-h-[44px] min-w-[44px]" data-toggle="tooltip" title="Approve">
+                            <i class="far fa-thumbs-up fa-lg" style="color:#264A0A"></i>
+                        </button>
+                    </form>
+                   </td>
+                   <td>
+                    <form method="POST" action="{{ $adminPrefix ?? '/admin' }}/reviewApps/decline" class="inline"
+                          onSubmit="event.preventDefault(); const f = this; Swal.fire({title: 'Are you sure you want to decline this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, decline it!'}).then((result) => { if (result.isConfirmed) { window.FamilyPlatformSpinner?.start(f.querySelector('button[type=submit]')); f.submit(); } });">
+                        @include('csrf')
+                        <input type="hidden" name="id" value="{{ $data['id'] }}">
+                        <button type="submit" data-spin="true" class="button is-small is-white min-h-[44px] min-w-[44px]" data-toggle="tooltip" title="Decline">
                             <i class="far fa-thumbs-up fa-lg fa-rotate-180" style="color:#A21016"></i>
-                                </a>
-                        </td>
-                          <td><a href="{{ $adminPrefix ?? '/admin' }}/reviewApps/cancel?id={{ $data['id'] }}"
-                          data-toggle="tooltip"
-                              onClick="event.preventDefault(); Swal.fire({title: 'Are you sure you want to cancel this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, cancel it!'}).then((result) => { if (result.isConfirmed) window.location.href = this.href; });"
-                              title="Cancel">
-                          <i class="far fa-window-close fa-lg" style="color:#F00A0A"></i>
-                          </a>
-                        </td>
-                        <td>
-                          <a href="{{ $adminPrefix ?? '/admin' }}/reviewApps/delete?id={{ $data['id'] }}" data-toggle="tooltip"
-                              onClick="event.preventDefault(); Swal.fire({title: 'Are you sure you want to delete this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, delete it!'}).then((result) => { if (result.isConfirmed) window.location.href = this.href; });"
-                              title="Delete">
+                        </button>
+                    </form>
+                   </td>
+                   <td>
+                    <form method="POST" action="{{ $adminPrefix ?? '/admin' }}/reviewApps/cancel" class="inline"
+                          onSubmit="event.preventDefault(); const f = this; Swal.fire({title: 'Are you sure you want to cancel this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, cancel it!'}).then((result) => { if (result.isConfirmed) { window.FamilyPlatformSpinner?.start(f.querySelector('button[type=submit]')); f.submit(); } });">
+                        @include('csrf')
+                        <input type="hidden" name="id" value="{{ $data['id'] }}">
+                        <button type="submit" data-spin="true" class="button is-small is-white min-h-[44px] min-w-[44px]" data-toggle="tooltip" title="Cancel">
+                            <i class="far fa-window-close fa-lg" style="color:#F00A0A"></i>
+                        </button>
+                    </form>
+                   </td>
+                   <td>
+                    <form method="POST" action="{{ $adminPrefix ?? '/admin' }}/reviewApps/delete" class="inline"
+                          onSubmit="event.preventDefault(); const f = this; Swal.fire({title: 'Are you sure you want to delete this application?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, delete it!'}).then((result) => { if (result.isConfirmed) { window.FamilyPlatformSpinner?.start(f.querySelector('button[type=submit]')); f.submit(); } });">
+                        @include('csrf')
+                        <input type="hidden" name="id" value="{{ $data['id'] }}">
+                        <button type="submit" data-spin="true" class="button is-small is-white min-h-[44px] min-w-[44px]" data-toggle="tooltip" title="Delete">
                             <i class="fas fa-trash-alt fa-lg" style="color:#F00A0A"></i>
-                            </a>
-                        </td>
+                        </button>
+                    </form>
+                   </td>
 
         </tr>
         @endforeach

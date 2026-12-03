@@ -58,6 +58,11 @@ $router->map('GET', '/member/organogram/access-settings', 'App\controller\member
 $router->map('POST', '/member/organogram/access-settings', 'App\controller\members\Organogram@saveAccessPolicy', 'MEMBER_ORGANOGRAM_SAVE_ACCESS_POLICY');
 $router->map('POST', '/member/organogram/access-rule', 'App\controller\members\Organogram@setPersonAccessRule', 'MEMBER_ORGANOGRAM_SET_PERSON_ACCESS_RULE');
 
+// Phase 3: Living Portraits Consent & Cached Landmark Endpoints
+$router->map('GET', '/member/organogram/portrait-asset/[*:nodeId]', 'App\controller\members\LivingPortraitController@show', 'MEMBER_ORGANOGRAM_PORTRAIT_ASSET_SHOW');
+$router->map('POST', '/member/organogram/portrait-consent', 'App\controller\members\LivingPortraitController@updateConsent', 'MEMBER_ORGANOGRAM_PORTRAIT_CONSENT');
+$router->map('POST', '/member/organogram/portrait-landmarks', 'App\controller\members\LivingPortraitController@saveLandmarks', 'MEMBER_ORGANOGRAM_PORTRAIT_LANDMARKS');
+
 
 
 

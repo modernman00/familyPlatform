@@ -406,22 +406,22 @@ final class CollateralKinshipServiceTest extends TestCase
         }
 
         // Verify Paternal & Maternal Parity
-        $this->assertArrayHasKey('PaOluyomiFather Olaogun', $nodeMap, 'Paternal Grandfather must be present');
+        $this->assertArrayHasKey('Paoluyomifather Olaogun', $nodeMap, 'Paternal Grandfather must be present');
         $this->assertArrayHasKey('Kehinde Olaogun', $nodeMap, 'Paternal Uncle must be present');
-        $this->assertArrayHasKey('PaJohn Mayungbe', $nodeMap, 'Maternal Grandfather must be present');
+        $this->assertArrayHasKey('Pajohn Mayungbe', $nodeMap, 'Maternal Grandfather must be present');
         $this->assertArrayHasKey('Adesanya Mayungbe', $nodeMap, 'Maternal Uncle must be present');
 
         // Verify generation levels
-        $this->assertSame(-4, $nodeMap['PatGggf Olaogun']['generation_level']);
-        $this->assertSame(-3, $nodeMap['PatGgf Olaogun']['generation_level']);
-        $this->assertSame(-2, $nodeMap['PaOluyomiFather Olaogun']['generation_level']);
-        $this->assertSame(-2, $nodeMap['PaJohn Mayungbe']['generation_level']);
+        $this->assertSame(-4, $nodeMap['Patgggf Olaogun']['generation_level']);
+        $this->assertSame(-3, $nodeMap['Patggf Olaogun']['generation_level']);
+        $this->assertSame(-2, $nodeMap['Paoluyomifather Olaogun']['generation_level']);
+        $this->assertSame(-2, $nodeMap['Pajohn Mayungbe']['generation_level']);
         $this->assertSame(-1, $nodeMap['Oluyomi Olaogun']['generation_level']);
         $this->assertSame(-1, $nodeMap['Iyabo Olaogun']['generation_level']);
         $this->assertSame(0, $nodeMap['Wale Olaogun']['generation_level']);
         $this->assertSame(1, $nodeMap['Olutobi Olaogun']['generation_level']);
         $this->assertSame(2, $nodeMap['Grandchild1 Olaogun']['generation_level']);
-        $this->assertSame(3, $nodeMap['GreatGrandchild1 Olaogun']['generation_level']);
+        $this->assertSame(3, $nodeMap['Greatgrandchild1 Olaogun']['generation_level']);
 
         // Verify Sibling descendants
         $this->assertArrayHasKey('Bisi Olaogun', $nodeMap, 'Niece must be present');
@@ -432,7 +432,7 @@ final class CollateralKinshipServiceTest extends TestCase
         // Verify Titles
         $this->assertStringContainsString('Uncle', $nodeMap['Kehinde Olaogun']['ego_relation']);
         $this->assertStringContainsString('Uncle', $nodeMap['Adesanya Mayungbe']['ego_relation']);
-        $this->assertStringContainsString('Granddaughter', $nodeMap['GreatGrandchild1 Olaogun']['ego_relation']);
+        $this->assertStringContainsString('Granddaughter', $nodeMap['Greatgrandchild1 Olaogun']['ego_relation']);
 
         // Clean up
         $db->prepare("DELETE FROM personal WHERE id = ?")->execute([$wallyId]);

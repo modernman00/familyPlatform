@@ -312,6 +312,7 @@
             }
         } catch (_) {}
         try {
+            // csrf-exempt: unauthenticated public share tracking fallback for sendBeacon
             fetch('/api/public/share/track', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

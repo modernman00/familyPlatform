@@ -16,6 +16,7 @@ final class ArcadeDailyEngagementServiceTest extends TestCase
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
         $pdo->exec('CREATE TABLE personal (id TEXT PRIMARY KEY, firstName TEXT, famCode TEXT, deleted_at TEXT NULL)');
+        $pdo->exec("CREATE TABLE account (id TEXT PRIMARY KEY, status TEXT DEFAULT 'approved', deleted_at TEXT NULL)");
         $pdo->exec('CREATE TABLE user_push_subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, endpoint TEXT, failure_count INTEGER DEFAULT 0)');
         $pdo->exec('CREATE TABLE pushNotification (no INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT, endpoint TEXT, deleted_at TEXT NULL)');
         $pdo->exec('CREATE TABLE family_arcade_scores (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, fam_code TEXT, game_slug TEXT, puzzle_date TEXT, score INTEGER, created_at TEXT)');
@@ -87,7 +88,7 @@ final class ArcadeDailyEngagementServiceTest extends TestCase
 
         $this->assertSame('daily_spotlight', $msg['strategy']);
         $this->assertStringContainsString('/arcade?game=', $msg['action_url']);
-        $this->assertStringContainsString('source=daily_nudge', $msg['action_url']);
+        $this->assertStringContainsString('source=challenge_invite', $msg['action_url']);
     }
 
     public function testDispatchDailyNudgesSuppressesAlreadyPlayedAndAlreadyNotifiedAndBackoff(): void
@@ -106,9 +107,11 @@ final class ArcadeDailyEngagementServiceTest extends TestCase
             ['U4', 'Bola', 'FAM1'],
         ];
         $insUser = $pdo->prepare('INSERT INTO personal (id, firstName, famCode) VALUES (?, ?, ?)');
+        $insAcct = $pdo->prepare("INSERT INTO account (id, status, deleted_at) VALUES (?, 'approved', NULL)");
         $insSub = $pdo->prepare('INSERT INTO user_push_subscriptions (user_id, endpoint, failure_count) VALUES (?, ?, 0)');
         foreach ($users as [$id, $name, $fam]) {
             $insUser->execute([$id, $name, $fam]);
+            $insAcct->execute([$id]);
             $insSub->execute([$id, 'https://fcm.googleapis.com/fcm/send/' . $id]);
         }
 
@@ -120,7 +123,7 @@ final class ArcadeDailyEngagementServiceTest extends TestCase
         $insNotif = $pdo->prepare('INSERT INTO notification (sender_id, receiver_id, sender_name, notification_name, notification_date, notification_type, notification_content, action_url, notification_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $insNotif->execute(['system', 'U3', 'Family Platform', 'Play', $today . ' 07:00:00', 'arcade_daily_nudge', 'Play today', '/arcade', 'new']);
 
-        for ($d = 1; $d <= 5; $d++) {
+        for ($d = 3; $d <= 7; $d++) {
             $dt = date('Y-m-d', strtotime($today . " -{$d} days"));
             $insNotif->execute(['system', 'U4', 'Family Platform', 'Play', $dt . ' 08:00:00', 'arcade_daily_nudge', 'Play today', '/arcade', 'unread']);
         }

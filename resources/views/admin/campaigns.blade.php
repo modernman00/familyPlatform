@@ -177,9 +177,11 @@ async function submitNewCampaign(e) {
     const scheduledAt = document.getElementById('campaignScheduledAt').value;
 
     try {
-        const res = await fetch('/admin/api/campaigns', {
+        const prefix = @json(rtrim((string)($adminPrefix ?? '/admin'), '/'));
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const res = await fetch(prefix + '/api/campaigns', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
             body: JSON.stringify({
                 title: title,
                 target_apps: targetApps,

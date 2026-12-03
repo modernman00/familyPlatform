@@ -1763,6 +1763,19 @@ window.inviteKinshipPicker = function() {
 };
 </script>
 
+@php
+    $birthInvitePayload = (!empty($hasMaternalCode) && !empty($maternalFamCode))
+        ? [
+            'invite_url'    => '',
+            'whatsapp_url'  => '',
+            'invite_text'   => '',
+            'family_code'   => (string) $maternalFamCode,
+            'surname'       => (string) ($maidenSurname ?? $maternalFamCode),
+            'lineage_scope' => 'maternal',
+        ]
+        : null;
+@endphp
+
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
 (function() {
     let primaryInviteData = {
@@ -1773,14 +1786,7 @@ window.inviteKinshipPicker = function() {
         surname: '{{ $maritalSurname ?? ($data["familySurname"] ?? ($data["lastName"] ?? "Family")) }}',
         lineage_scope: 'primary'
     };
-    let birthInviteData = @if(!empty($hasMaternalCode) && !empty($maternalFamCode)) {
-        invite_url: '',
-        whatsapp_url: '',
-        invite_text: '',
-        family_code: '{{ $maternalFamCode }}',
-        surname: '{{ $maidenSurname ?? $maternalFamCode }}',
-        lineage_scope: 'maternal'
-    } @else null @endif;
+    let birthInviteData = @json($birthInvitePayload);
 
     let activeScope = '{{ ($activeLineageScope ?? "primary") === "maternal" ? "maternal" : "primary" }}';
     let inviteData = Object.assign({}, primaryInviteData);

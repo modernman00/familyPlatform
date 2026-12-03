@@ -169,7 +169,7 @@
                         </p>
 
                         <form id="complex-dispute-form" onsubmit="handleComplexDisputeSubmit(event)">
-                            @csrf
+                            @include('csrf')
 
                             {{-- 🕊️ 3rd Party Peacemaker Switch --}}
                             <div class="p-3 mb-3 rounded-3 border" style="background: linear-gradient(135deg, rgba(67, 56, 202, 0.04) 0%, rgba(99, 102, 241, 0.08) 100%);">
@@ -344,7 +344,7 @@
                         <p class="text-muted small mb-4">A fast-turn instant mediator for everyday sibling banter, chore debates, or TV remote disputes. The RoundTable delivers an immediate reconciliatory resolution.</p>
 
                         <form id="dispute-form" onsubmit="handleArbitrate(event)">
-                            @csrf
+                            @include('csrf')
                             <div class="mb-3">
                                 <label class="form-label fw-semibold small">First Person (Party A)</label>
                                 <input type="text" id="party-a-name" class="form-control rounded-3" value="{{ $userData['firstName'] ?? 'Liam' }}" required>
@@ -510,7 +510,7 @@
                         Speak from the heart with dignity. The RoundTable never punishes, blames, or takes sides — your honest thoughts will help uncover common ground and heal domestic friction.
                     </p>
                     <form onsubmit="submitStatementToDocket(event)">
-                        @csrf
+                        @include('csrf')
                         <textarea id="modal-user-statement" class="form-control rounded-3 mb-3" rows="3" placeholder="Share your account, observations, or response..." required></textarea>
                         <div id="modal-statement-feedback" class="small mb-3" style="display: none;"></div>
                         <div class="d-flex justify-content-between align-items-center">

@@ -210,6 +210,7 @@
 
   // 1. Intercept standard form submission
   document.addEventListener('submit', function(e) {
+    if (e.defaultPrevented) return;
     var form = e.target;
     if (!form || form.tagName !== 'FORM') return;
     if (form.closest && form.closest('#feed-root, #kin-requests-root, #upcoming-events-root')) return;

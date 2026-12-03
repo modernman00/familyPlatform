@@ -86,7 +86,7 @@ foreach ($iterator as $file) {
 
             // Check if CSRF token exists in the form body
             $hasCsrf = preg_match(
-                '/(name=[\'"]_token[\'"]|name=[\'"]token[\'"]|@csrf|\bcsrf_token\b|\bcsrf_field\b|\bcsrfField\b|\bcsrfToken\b|@include\([\'"][^\'"]*csrf[^\'"]*[\'"]\)|LaravelHelper::csrfField|LaravelHelper::csrfToken|BuildFormBStrap|BuildFormBulma|FormBuilder)/i',
+                '/(name=[\'"]_token[\'"]|name=[\'"]token[\'"]|\bcsrf_token\b|\bcsrf_field\b|\bcsrfField\b|\bcsrfToken\b|@include\([\'"][^\'"]*csrf[^\'"]*[\'"]\)|LaravelHelper::csrfField|LaravelHelper::csrfToken|BuildFormBStrap|BuildFormBulma|FormBuilder)/i',
                 $formBody
             );
 
@@ -97,7 +97,7 @@ foreach ($iterator as $file) {
                     'rule' => 'MUST-HAVE #1: Missing CSRF Token in Form',
                     'file' => $filePath,
                     'line' => $lineNumber,
-                    'remediation' => 'Add `@csrf` or `LaravelHelper::csrfField()` or `<input type="hidden" name="_token" value="...">` inside the `<form>`.',
+                    'remediation' => 'Add `@include(\'csrf\')` or `LaravelHelper::csrfField()` or `<input type="hidden" name="_token" value="...">` inside the `<form>` (do not use bare `@csrf`, which renders empty in BladeOne).',
                 ];
                 $exitCode = 1;
             }

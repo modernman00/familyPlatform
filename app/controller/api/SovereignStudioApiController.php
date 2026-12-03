@@ -159,7 +159,8 @@ final class SovereignStudioApiController extends BaseController
     private function resolveSigningSecret(): string
     {
         $secret = trim((string) ($_ENV['SOVEREIGN_STUDIO_LICENSE_SECRET'] ?? ''));
-        if ($secret === '' && strtolower((string) ($_ENV['APP_ENV'] ?? 'local')) !== 'production') {
+        $appEnv = strtolower(trim((string) ($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'production'))));
+        if ($secret === '' && in_array($appEnv, ['local', 'testing', 'test', 'development'], true)) {
             $secret = trim((string) ($_ENV['APP_KEY'] ?? ''));
         }
         if ($secret === '') {

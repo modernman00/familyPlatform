@@ -12,7 +12,7 @@
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
             --accent: #a31621;
-            --accent-hover: #a31621;
+            --accent-hover: #88121b;
             --danger: #ef4444;
             --success: #10b981;
             --border: #334155;
@@ -64,6 +64,7 @@
         }
         .form-group input {
             width: 100%;
+            min-height: 44px;
             padding: 12px 14px;
             background: rgba(15,23,42,0.6);
             border: 1px solid var(--border);
@@ -81,6 +82,7 @@
         }
         .btn-primary {
             width: 100%;
+            min-height: 44px;
             padding: 13px;
             background: var(--accent);
             color: #fff;
@@ -98,10 +100,18 @@
         .btn-primary:active {
             transform: scale(0.99);
         }
+        .btn-primary:disabled {
+            opacity: 0.72;
+            cursor: not-allowed;
+        }
         .back-link {
-            display: block;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 44px;
             text-align: center;
-            margin-top: 16px;
+            margin-top: 12px;
             font-size: 13px;
             color: var(--text-muted);
             text-decoration: none;
@@ -135,19 +145,19 @@
         <p class="subtitle">Enter your admin email address and we'll send you a secure link to reset your password.</p>
 
         <?php if (!empty($formError)): ?>
-        <div class="alert alert-danger">
+        <div class="alert alert-danger" role="alert">
             <?= htmlspecialchars($formError, ENT_QUOTES, 'UTF-8') ?>
         </div>
         <?php endif; ?>
 
         <?php if (!empty($formSuccess)): ?>
-        <div class="alert alert-success">
+        <div class="alert alert-success" role="status" aria-live="polite">
             <?= htmlspecialchars($formSuccess, ENT_QUOTES, 'UTF-8') ?>
         </div>
         <?php endif; ?>
 
         <form method="POST" action="{{ $adminPrefix }}/forgot-password" autocomplete="off">
-            <input type="hidden" name="_token" value="{{ htmlspecialchars($_SESSION['token'] ?? '', ENT_QUOTES, 'UTF-8') }}">
+            <input type="hidden" name="_token" value="{{ $_SESSION['token'] ?? '' }}">
 
             <div class="form-group">
                 <label for="email">Admin Email Address</label>
@@ -155,17 +165,30 @@
                     type="email"
                     id="email"
                     name="email"
-                    placeholder="admin@familyplatform.app"
+                    placeholder="admin@myfamilyplatform.com"
                     value="<?= htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                     required
                     autofocus
                 >
             </div>
 
-            <button type="submit" class="btn-primary">Send Reset Link</button>
+            <button type="submit" class="btn-primary" data-loading-text="Sending reset link…">Send Reset Link</button>
         </form>
 
         <a href="{{ $adminPrefix }}/login" class="back-link">&larr; Back to Sign In</a>
     </div>
+    <script nonce="{{ csp_nonce($nonce ?? null) }}">
+    (function () {
+        var form = document.querySelector('form');
+        if (!form) return;
+        form.addEventListener('submit', function () {
+            var btn = form.querySelector('button[type="submit"]');
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            if (btn.dataset.loadingText) btn.textContent = btn.dataset.loadingText;
+        });
+    })();
+    </script>
 </body>
 </html>

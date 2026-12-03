@@ -33,25 +33,14 @@ final class AdminModerationController extends BaseController
         $this->db = $db ?? Db::connect2();
     }
 
-    private function getAuthenticatedAdminId(): int
+    private function getAuthenticatedAdminId(): string
     {
-        $userId = $_SESSION['user_id'] ?? ($_SESSION['account_id'] ?? null);
-        if (!$userId && \class_exists('\Src\functionality\SignIn')) {
-            try {
-                $verifyJWT = \Src\functionality\SignIn::verify();
-                if (!empty($verifyJWT['id'])) {
-                    $userId = (int)$verifyJWT['id'];
-                }
-            } catch (Throwable $e) {}
-        }
-
-        $isSuperAdmin = ($_SESSION['auth']['type'] ?? '') === 'super_admin' && !empty($_SESSION['auth']['2fa_passed']);
-        if (!$userId || !$isSuperAdmin) {
+        if (!\App\middleware\SuperAdminGuard::isSuperAdmin()) {
             $adminPrefix = '/' . trim((string)($_ENV['ADMIN_SECRET_PATH'] ?? getenv('ADMIN_SECRET_PATH') ?: 'admin'), '/');
             redirect($adminPrefix . '/login');
             exit;
         }
-        return (int)$userId;
+        return \App\middleware\SuperAdminGuard::adminId();
     }
 
     /**

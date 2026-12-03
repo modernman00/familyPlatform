@@ -98,7 +98,7 @@
     {
       "name": "Family Tree",
       "short_name": "Tree",
-      "description": "Explore and edit the family organogram",
+      "description": "Explore and edit the family tree",
       "url": "/organogram",
       "icons": [
         {
@@ -122,8 +122,8 @@
       ]
     },
     {
-      "name": "Kin Whispers & Calls",
-      "short_name": "Whispers",
+      "name": "FamChat & Calls",
+      "short_name": "FamChat",
       "description": "Private family messages, voice dedications and WebRTC calls",
       "url": "/kin-whispers?source=pwa_shortcut",
       "icons": [

@@ -198,14 +198,19 @@ final class NativeShareController
                 error_log('[NativeShareController assignPostTargets] ' . $audEx->getMessage());
             }
 
-            // If multiple images, update subsequent slots
+            // If multiple images, update subsequent slots in a single batched UPDATE
             if (count($savedImages) > 1) {
-                $maxImages = min(count($savedImages), 6);
-                for ($i = 1; $i < $maxImages; $i++) {
-                    $col = 'post_img' . $i;
-                    $upStmt = $db->prepare("UPDATE post SET {$col} = ? WHERE post_no = ?");
-                    $upStmt->execute([$savedImages[$i], $postNo]);
+                $allowedCols = ['post_img1', 'post_img2', 'post_img3', 'post_img4', 'post_img5'];
+                $setClauses = [];
+                $bindValues = [];
+                $maxExtra = min(count($savedImages) - 1, count($allowedCols));
+                for ($i = 0; $i < $maxExtra; $i++) {
+                    $setClauses[] = $allowedCols[$i] . ' = ?';
+                    $bindValues[] = $savedImages[$i + 1];
                 }
+                $bindValues[] = $postNo;
+                $sql = sprintf('UPDATE post SET %s WHERE post_no = ?', implode(', ', $setClauses));
+                $db->prepare($sql)->execute($bindValues);
             }
 
             // 5. Synchronise hashtags & memory pills

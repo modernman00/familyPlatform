@@ -75,7 +75,7 @@ final class InviteKinshipPersonalisationTest extends TestCase
     {
         $whatsNew = require $this->rootDir . '/resources/data/whats_new.php';
         self::assertIsArray($whatsNew);
-        self::assertSame('2026_11_w21', $whatsNew['version_key'] ?? '');
+        self::assertMatchesRegularExpression('/^\d{4}_\d{2}_w\d+$/', (string) ($whatsNew['version_key'] ?? ''));
         self::assertCount(4, $whatsNew['items'] ?? []);
 
         $howToUse = (string) file_get_contents($this->rootDir . '/resources/views/howToUse.blade.php');

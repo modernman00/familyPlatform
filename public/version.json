@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(auth): encapsulate resilient auth form handlers across forgot/code/changePW and guard unverified reset routes",
+    "title": "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit",
     "notes": [
-        "Fix(auth): encapsulate resilient auth form handlers across forgot/code/changePW and guard unverified reset routes",
-        "Fix(auth): make mobile Sign In responsive with immediate spinner and timeout-guarded reCAPTCHA",
-        "Fix(profile): restore profileTourQuickBtn trigger in leftColumn"
+        "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit",
+        "Test(family): seed admin role for same-family removeProfile and verify non-admin rejection",
+        "Fix(auth): restore persistent login across 2FA/session GC and release dual-family & profile timeline updates"
     ],
-    "released_at": "2026-12-01",
-    "commit": "297a97a3"
+    "released_at": "2026-12-02",
+    "commit": "35e1f46f"
 }

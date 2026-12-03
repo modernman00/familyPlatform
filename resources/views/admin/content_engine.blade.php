@@ -16,7 +16,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
         <form action="{{ $adminPrefix }}/content-engine/fetch" method="POST" class="inline-flex">
-            @csrf
+            @include('csrf')
             <button type="submit" data-spin="true" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-xs font-bold shadow-lg shadow-emerald-950/50 transition-all flex items-center gap-2 whitespace-nowrap flex-shrink-0">
                 <i class="fa-solid fa-rotate"></i>
                 <span>Fetch New Videos Now</span>
@@ -108,7 +108,7 @@
             </div>
 
             <form action="{{ $adminPrefix }}/content-engine/import" method="POST" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                @csrf
+                @include('csrf')
                 <div class="sm:col-span-6">
                     <label for="importVideoUrl" class="block text-xs font-semibold text-gray-300 mb-1.5">Video URL</label>
                     <input id="importVideoUrl" type="url" name="video_url" required
@@ -154,7 +154,7 @@
                         Click <strong>Fetch New Videos Now</strong> to pull fresh funny and family-friendly clips from your active sources, or paste a YouTube link above.
                     </p>
                     <form action="{{ $adminPrefix }}/content-engine/fetch" method="POST" class="inline-flex pt-1">
-                        @csrf
+                        @include('csrf')
                         <button type="submit" data-spin="true" class="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap flex-shrink-0">
                             <i class="fa-solid fa-rotate"></i>
                             <span>Fetch New Videos Now</span>
@@ -213,7 +213,7 @@
                                     </div>
 
                                     <form action="{{ $adminPrefix }}/content-engine/publish" method="POST" class="space-y-3">
-                                        @csrf
+                                        @include('csrf')
                                         <input type="hidden" name="video_id" value="{{ (int)$item['id'] }}">
                                         <textarea name="caption" rows="3" class="w-full px-3 py-2 rounded-xl bg-gray-950 border border-gray-700 text-gray-100 text-xs leading-relaxed focus:outline-none focus:border-emerald-500">{{ (string)$item['suggested_caption'] }}</textarea>
 
@@ -224,7 +224,7 @@
                                             </button>
                                     </form>
                                             <form action="{{ $adminPrefix }}/content-engine/dismiss" method="POST" class="inline-flex">
-                                                @csrf
+                                                @include('csrf')
                                                 <input type="hidden" name="video_id" value="{{ (int)$item['id'] }}">
                                                 <button type="submit" data-spin="true" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 active:scale-[0.98] text-gray-200 border border-gray-700 text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap flex-shrink-0">
                                                     <i class="fa-solid fa-xmark"></i>
@@ -251,7 +251,7 @@
             </h2>
 
             <form action="{{ $adminPrefix }}/content-engine/settings" method="POST" class="space-y-4">
-                @csrf
+                @include('csrf')
                 <label class="flex items-start gap-3 p-3 rounded-xl bg-gray-900/70 border border-gray-800 cursor-pointer">
                     <input type="checkbox" name="auto_publish_enabled" value="1" {{ !empty($settings['auto_publish_enabled']) ? 'checked' : '' }} class="mt-1 w-5 h-5 rounded border-gray-600 text-emerald-500 focus:ring-emerald-500">
                     <div>
@@ -286,7 +286,7 @@
             </h2>
 
             <form action="{{ $adminPrefix }}/content-engine/sources/add" method="POST" class="space-y-3">
-                @csrf
+                @include('csrf')
                 <div>
                     <label for="sourceName" class="block text-xs font-semibold text-gray-300 mb-1">Source Name</label>
                     <input id="sourceName" type="text" name="name" required placeholder="e.g. Wholesome Family Laughs" class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white text-xs">
@@ -339,7 +339,7 @@
                         </div>
                         <div class="flex items-center gap-2 flex-shrink-0">
                             <form action="{{ $adminPrefix }}/content-engine/sources/toggle" method="POST" class="inline-flex">
-                                @csrf
+                                @include('csrf')
                                 <input type="hidden" name="source_id" value="{{ (int)$src['id'] }}">
                                 <input type="hidden" name="is_active" value="{{ !empty($src['is_active']) ? '0' : '1' }}">
                                 <button type="submit" data-spin="true" class="min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap {{ !empty($src['is_active']) ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-gray-800 border-gray-700 text-gray-300' }}">
@@ -347,7 +347,7 @@
                                 </button>
                             </form>
                             <form action="{{ $adminPrefix }}/content-engine/sources/delete" method="POST" class="inline-flex">
-                                @csrf
+                                @include('csrf')
                                 <input type="hidden" name="source_id" value="{{ (int)$src['id'] }}">
                                 <button type="submit" data-spin="true" title="Remove source" class="min-h-[44px] min-w-[44px] rounded-xl bg-gray-800 hover:bg-rose-900/60 text-gray-300 hover:text-rose-200 border border-gray-700 transition-colors flex items-center justify-center">
                                     <i class="fa-solid fa-trash-can"></i>

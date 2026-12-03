@@ -17,7 +17,8 @@ class CronController
     {
         header('Content-Type: application/json');
 
-        $providedSecret = (string) ($_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? ''));
+        $rawSecret = $_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? '');
+        $providedSecret = is_string($rawSecret) ? $rawSecret : '';
         $expectedSecret = (string) ($_ENV['CRON_SECRET'] ?? (getenv('CRON_SECRET') ?: ''));
 
         if (empty($expectedSecret) || !hash_equals($expectedSecret, $providedSecret)) {
@@ -74,10 +75,11 @@ class CronController
                 'data'                => $result,
             ]);
         } catch (\Throwable $e) {
+            error_log('CronController::runAiBlogBot error: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'status'  => 'error',
-                'message' => 'Failed to run AI family blog bot: ' . $e->getMessage(),
+                'message' => 'Failed to run AI family blog bot.',
             ]);
         } finally {
             flock($lockHandle, LOCK_UN);
@@ -152,6 +154,49 @@ class CronController
      */
     public function publishSocial(): void
     {
+        header('Content-Type: application/json');
+
+        $rawSecret = $_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? '');
+        $providedSecret = is_string($rawSecret) ? $rawSecret : '';
+        $expectedSecret = (string) ($_ENV['CRON_SECRET'] ?? (getenv('CRON_SECRET') ?: ''));
+
+        if ($expectedSecret === '' || !hash_equals($expectedSecret, $providedSecret)) {
+            http_response_code(403);
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'Unauthorized. Invalid or missing secret.',
+            ]);
+            return;
+        }
+
+        $lockPath = sys_get_temp_dir() . '/familyplatform-social-cron.lock';
+        $lockHandle = fopen($lockPath, 'c');
+        if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
+            if (is_resource($lockHandle)) {
+                fclose($lockHandle);
+            }
+            http_response_code(409);
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'Social publishing cron is currently running on another process.',
+            ]);
+            return;
+        }
+
+        try {
+            $this->processSocialQueue();
+        } finally {
+            flock($lockHandle, LOCK_UN);
+            fclose($lockHandle);
+        }
+    }
+
+    /**
+     * Pops and publishes one queued social job. Callers MUST already hold the
+     * CRON_SECRET check and the process lock (see publishSocial()).
+     */
+    private function processSocialQueue(): void
+    {
         $queueFile = BASE_PATH . '/storage/social_queue.json';
         
         if (!file_exists($queueFile)) {
@@ -185,15 +230,16 @@ class CronController
                 $job['platforms'] ?? []
             );
 
+            // Never echo the raw job payload: it can contain unpublished captions and media URLs.
             echo json_encode([
                 'status' => 'processed',
-                'job' => $job,
                 'result' => $result
             ]);
         } catch (\Throwable $th) {
             // Put the job back at the end of the queue if it fails completely (optional, but let's log it for now)
             error_log("Social Cron Error: " . $th->getMessage());
-            echo json_encode(['status' => 'error', 'message' => $th->getMessage()]);
+            http_response_code(500);
+            echo json_encode(['status' => 'error', 'message' => 'Social publishing failed. See server logs.']);
         }
     }
 
@@ -205,7 +251,8 @@ class CronController
     {
         header('Content-Type: application/json');
 
-        $providedSecret = (string) ($_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? ''));
+        $rawSecret = $_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? '');
+        $providedSecret = is_string($rawSecret) ? $rawSecret : '';
         $expectedSecret = (string) ($_ENV['CRON_SECRET'] ?? (getenv('CRON_SECRET') ?: ''));
 
         if (empty($expectedSecret) || !hash_equals($expectedSecret, $providedSecret)) {
@@ -240,10 +287,11 @@ class CronController
                 'data'   => $stats,
             ]);
         } catch (\Throwable $e) {
+            error_log('CronController::dispatchCommitmentReminders error: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'status'  => 'error',
-                'message' => 'Failed to dispatch commitment reminders: ' . $e->getMessage(),
+                'message' => 'Failed to dispatch commitment reminders.',
             ]);
         } finally {
             flock($lockHandle, LOCK_UN);
@@ -295,10 +343,11 @@ class CronController
                 'data'   => $result,
             ]);
         } catch (\Throwable $e) {
+            error_log('CronController::runVideoContentEngine error: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'status'  => 'error',
-                'message' => 'Failed to run curated video content engine: ' . $e->getMessage(),
+                'message' => 'Failed to run curated video content engine.',
             ]);
         } finally {
             flock($lockHandle, LOCK_UN);
@@ -314,7 +363,8 @@ class CronController
     {
         header('Content-Type: application/json');
 
-        $providedSecret = (string) ($_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? ''));
+        $rawSecret = $_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? '');
+        $providedSecret = is_string($rawSecret) ? $rawSecret : '';
         $expectedSecret = (string) ($_ENV['CRON_SECRET'] ?? (getenv('CRON_SECRET') ?: ''));
 
         if (empty($expectedSecret) || !hash_equals($expectedSecret, $providedSecret)) {
@@ -352,10 +402,11 @@ class CronController
                 'data'   => $stats,
             ]);
         } catch (\Throwable $e) {
+            error_log('CronController::runArcadeEngagement error: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'status'  => 'error',
-                'message' => 'Failed to run arcade daily engagement cron: ' . $e->getMessage(),
+                'message' => 'Failed to run arcade daily engagement cron.',
             ]);
         } finally {
             flock($lockHandle, LOCK_UN);
@@ -371,7 +422,8 @@ class CronController
     {
         header('Content-Type: application/json');
 
-        $providedSecret = (string) ($_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? ''));
+        $rawSecret = $_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? '');
+        $providedSecret = is_string($rawSecret) ? $rawSecret : '';
         $expectedSecret = (string) ($_ENV['CRON_SECRET'] ?? (getenv('CRON_SECRET') ?: ''));
 
         if (empty($expectedSecret) || !hash_equals($expectedSecret, $providedSecret)) {
@@ -413,10 +465,11 @@ class CronController
                 'data'   => $results,
             ]);
         } catch (\Throwable $e) {
+            error_log('CronController::runFamilyHistorian error: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'status'  => 'error',
-                'message' => 'Failed to run Family Historian cron: ' . $e->getMessage(),
+                'message' => 'Failed to run Family Historian cron.',
             ]);
         } finally {
             flock($lockHandle, LOCK_UN);

@@ -233,7 +233,7 @@
             </div>
 
             <form action="{{ $adminPrefix }}/pseo/create" method="POST" class="space-y-4">
-                @csrf
+                @include('csrf')
                 <input type="hidden" name="platform" value="familyplatform">
 
                 <!-- Title -->

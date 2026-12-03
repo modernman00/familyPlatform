@@ -14,10 +14,7 @@ final class AdminMembersController extends BaseController
     public function __construct()
     {
         parent::__construct();
-        $verifyJWT = \Src\functionality\SignIn::verify();
-        if (empty($verifyJWT['id']) || $verifyJWT['role'] !== 'admin') {
-            throw new \Src\Exceptions\UnauthorisedException("Unauthorized access to administrative member management.");
-        }
+        \App\middleware\SuperAdminGuard::assertSuperAdmin();
     }
 
     /**

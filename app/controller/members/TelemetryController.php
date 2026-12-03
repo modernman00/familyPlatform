@@ -33,10 +33,20 @@ class TelemetryController
     {
         header('Content-Type: application/json; charset=utf-8');
 
-        // Read raw JSON or form-data
-        $rawInput = file_get_contents('php://input');
+        // Read raw JSON or form-data (bounded to 64 KB to prevent buffering multi-MB bodies)
+        $rawInput = file_get_contents('php://input', false, null, 0, 65537);
+        if (is_string($rawInput) && strlen($rawInput) > 65536) {
+            http_response_code(413);
+            echo json_encode(['status' => 'error', 'message' => 'Telemetry payload too large.']);
+            return;
+        }
         if (empty($rawInput) && !empty($_POST)) {
             $rawInput = (string)json_encode($_POST);
+            if (strlen($rawInput) > 65536) {
+                http_response_code(413);
+                echo json_encode(['status' => 'error', 'message' => 'Telemetry payload too large.']);
+                return;
+            }
         }
 
         if (empty($rawInput)) {
@@ -75,6 +85,12 @@ class TelemetryController
     public function getStats(): void
     {
         header('Content-Type: application/json; charset=utf-8');
+        if (!\App\middleware\SuperAdminGuard::isSuperAdmin()) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Forbidden: Super Admin access required.']);
+            return;
+        }
+        \App\middleware\AdminGuardMiddleware::enforce();
         $stats = \Src\TelemetryMetricsService::getSummaryStats($this->db);
         $stats['rum_vitals'] = $this->computeRumVitalsSummary();
         http_response_code(200);
