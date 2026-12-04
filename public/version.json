@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration",
+    "title": "Fix(deploy): add MigrationRunner fallback when SchemaMigrationRunner is absent in cached vendor",
     "notes": [
+        "Fix(deploy): add MigrationRunner fallback when SchemaMigrationRunner is absent in cached vendor",
         "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration",
-        "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit",
-        "Test(family): seed admin role for same-family removeProfile and verify non-admin rejection"
+        "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit"
     ],
     "released_at": "2026-12-04",
-    "commit": "3a2960f3"
+    "commit": "dc17166a"
 }
