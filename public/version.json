@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(deploy): add MigrationRunner fallback when SchemaMigrationRunner is absent in cached vendor",
+    "title": "Fix(migration): ensure family_arcade_engagements exists before widening game_slug",
     "notes": [
+        "Fix(migration): ensure family_arcade_engagements exists before widening game_slug",
         "Fix(deploy): add MigrationRunner fallback when SchemaMigrationRunner is absent in cached vendor",
-        "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration",
-        "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit"
+        "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration"
     ],
     "released_at": "2026-12-04",
-    "commit": "dc17166a"
+    "commit": "38b49a0d"
 }
