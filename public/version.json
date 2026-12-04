@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit",
+    "title": "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration",
     "notes": [
+        "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration",
         "Fix(deploy): prune non-runtime shared-lib dev tools before vendor CAS zero-symlink audit",
-        "Test(family): seed admin role for same-family removeProfile and verify non-admin rejection",
-        "Fix(auth): restore persistent login across 2FA/session GC and release dual-family & profile timeline updates"
+        "Test(family): seed admin role for same-family removeProfile and verify non-admin rejection"
     ],
-    "released_at": "2026-12-03",
-    "commit": "6572ddfc"
+    "released_at": "2026-12-04",
+    "commit": "3a2960f3"
 }
