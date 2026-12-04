@@ -206,6 +206,25 @@ const GAME_GUIDES = {
         totalSteps: 6,
         intervalMs: 800,
     },
+    kinvault: {
+        name: 'KinVault Royale',
+        subtitle: '2× Power Shots, Coordinate Radar, Diamond Words & Physics Vault Drop',
+        rules: [
+            'Use the Row & Column Radar (✦ Specials, ● Word Letters) to pick a tile on the 6×6 Vault — or tap LAUNCH SHOT (GO) for an automatic lock-on.',
+            'Arm 2× POWER SHOT to double the cell’s Crown tokens, Keys/Stars, and Extra Shots while splash-revealing a neighbouring tile.',
+            'Every Golden Letter lights up the 7×7 Diamond Word Vault and 3-word Mega Lock (unlocked by 3 Keys).',
+            'Collect 4 Star Emblems to unlock the interactive Physics Vault Drop bonus round for up to +4,200 extra Family Cup points!',
+        ],
+        strategyTips: [
+            { icon: 'bi-radar', title: 'Read the Radar First', desc: 'Scan Row & Column headers for high ✦ and ● totals before firing — especially before activating a 2× Power Shot.' },
+            { icon: 'bi-lightning-charge-fill', title: 'Save 2× Power for Specials', desc: 'Using 2× Power Shot on a Key or Star tile counts as 2 Keys or 2 Stars, fast-tracking both Mega Lock and Physics Vault Drop.' },
+            { icon: 'bi-bar-chart-steps', title: 'Watch Horizontal Rows', desc: 'Every time all 5 Crown Columns gain another level, you earn +180 pts and +1 Extra Shot to keep the chain going!' },
+            { icon: 'bi-gem', title: 'Aim for the Centre Chute', desc: 'In the Physics Vault Drop, dropping golden orbs near the middle chutes gives the highest chance at the +1,400 centre bucket.' },
+        ],
+        proTip: 'Chain Extra Shots, Row Bonuses, and Mega Lock (+2 shots) to reveal half the board and sweep the Diamond Word Ladder!',
+        totalSteps: 6,
+        intervalMs: 850,
+    },
 };
 
 const KINZIP_DEMO_PATH = [
@@ -248,6 +267,15 @@ const KINWORD_STEPS = [
     { selected: ['CROWN', 'PALACE', 'THRONE', 'SCEPTRE'], solved: [{ title: 'British Afternoon Tea', words: ['TEA', 'SCONE', 'BISCUIT', 'JAM'], tier: 1 }], note: '4 words selected — press Submit Group!' },
     { selected: [], solved: [{ title: 'British Afternoon Tea', words: ['TEA', 'SCONE', 'BISCUIT', 'JAM'], tier: 1 }, { title: 'Royal Regalia', words: ['CROWN', 'PALACE', 'THRONE', 'SCEPTRE'], tier: 2 }], note: 'All groups solved! You win!' },
     { selected: [], solved: [{ title: 'British Afternoon Tea', words: ['TEA', 'SCONE', 'BISCUIT', 'JAM'], tier: 1 }, { title: 'Royal Regalia', words: ['CROWN', 'PALACE', 'THRONE', 'SCEPTRE'], tier: 2 }], note: 'All groups solved! Ready to play the real board.' },
+];
+
+const KINVAULT_STEPS = [
+    { coord: 'A1', letter: 'C', badge: '👑', power: false, words: 0, note: 'Pick a high-radar coordinate (or tap LAUNCH SHOT) to reveal Golden Letters & tokens.' },
+    { coord: 'B3', letter: 'R', badge: '⭐×2', power: true, words: 0, note: 'Arm 2× POWER SHOT! Doubles Star Emblems (2/4) & splash-reveals an adjacent tile.' },
+    { coord: 'C4', letter: 'O', badge: '🔑+1', power: false, words: 1, note: 'Letters stamp automatically onto the 7×7 Diamond — completing CUP & feeding Crown Columns!' },
+    { coord: 'D2', letter: 'W', badge: '🔑×3', power: false, words: 2, note: '3 Golden Keys collected! Mega Lock Vault unlatches (+2 Extra Shots & +200 pts)!' },
+    { coord: 'E5', letter: 'N', badge: '⭐×4', power: true, words: 4, note: 'CROWN completed & 4th Star collected! Horizontal Row Bonus grants another +1 Shot!' },
+    { coord: 'VAULT', letter: '💎', badge: '+1,400', power: false, words: 5, note: 'Drop 3 Golden Orbs through the Physics Pegboard to claim a Royal Sovereign haul!' },
 ];
 
 const KINPULSE_STEPS = [
@@ -710,6 +738,51 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
                     <p className={styles.demoNarration}>
                         <strong>Seeds captured: {current.score}/25</strong>
                     </p>
+                    <p className={styles.demoNarration} aria-live="polite">
+                        <strong>Step {step + 1}/{guide.totalSteps}:</strong> {current.note}
+                    </p>
+                </div>
+            );
+        }
+
+        if (demoGame === 'kinvault') {
+            const current = KINVAULT_STEPS[step] || KINVAULT_STEPS[0];
+            return (
+                <div className={styles.demoBoardCenter}>
+                    <div role="img" aria-label="KinVault Royale live platform demonstration" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: 16, background: '#0f172a', border: '1px solid #fbbf24', width: '100%', maxWidth: 320 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', fontWeight: 800, color: '#fde68a' }}>
+                            <span>{current.power ? '⚡ 2× POWER SHOT' : '🎯 VAULT SHOT'}</span>
+                            <span>WORDS: {current.words}/7</span>
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+                            {['C', 'R', 'O', 'W', 'N'].map((ch, i) => {
+                                const lit = i <= step;
+                                return (
+                                    <span
+                                        key={ch}
+                                        style={{
+                                            width: 40,
+                                            height: 40,
+                                            borderRadius: 8,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            fontWeight: 900,
+                                            background: lit ? '#fbbf24' : '#1e293b',
+                                            color: lit ? '#0f172a' : '#cbd5e1',
+                                            border: '1px solid #fef3c7',
+                                        }}
+                                    >
+                                        {ch}
+                                    </span>
+                                );
+                            })}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: '#1e293b', color: '#f8fafc', fontWeight: 700, fontSize: '0.82rem' }}>
+                            <span>Tile {current.coord} → <strong>{current.letter}</strong></span>
+                            <span style={{ color: '#fbbf24' }}>{current.badge}</span>
+                        </div>
+                    </div>
                     <p className={styles.demoNarration} aria-live="polite">
                         <strong>Step {step + 1}/{guide.totalSteps}:</strong> {current.note}
                     </p>

@@ -30,6 +30,7 @@ final class ArcadeDailyEngagementService
         'minesweeper' => 'KinSweeper',
         'kinmaths' => 'KinMaths',
         'kingeo' => 'KinGeo',
+        'kinvault' => 'KinVault Royale',
     ];
 
     /** @var array<int, string> */
@@ -44,6 +45,7 @@ final class ArcadeDailyEngagementService
         'minesweeper',
         'kinmaths',
         'kingeo',
+        'kinvault',
     ];
 
     private PDO $db;

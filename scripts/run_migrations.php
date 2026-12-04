@@ -363,6 +363,14 @@ try {
 
     $isDryRun = in_array('--dry-run', $args, true);
     $runner->runPending($isDryRun);
+
+    $sharedRunner = new \Src\Database\SchemaMigrationRunner($pdo, dirname(__DIR__) . '/database/migrations');
+    $sharedResult = $sharedRunner->run(dryRun: $isDryRun, idempotentExisting: true);
+    echo sprintf(
+        "✅ FamilyPlatform database/migrations complete (applied: %d, skipped: %d).\n",
+        count($sharedResult['applied']),
+        count($sharedResult['skipped'])
+    );
     exit(0);
 } catch (Throwable $e) {
     fwrite(STDERR, "🛑 Fatal Migration Failure: " . $e->getMessage() . "\n");

@@ -151,4 +151,34 @@ describe('KinshipTree v2 (Phase 1 & 2 DOM, Gestures, Export, Phase 3 Hooks)', ()
 
     tree.svg.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 210, clientY: 205 }));
   });
+
+  it('removes a node and its union/partner references in place without reloading', () => {
+    const tree = makeSampleTree();
+    tree.focusBranch('2');
+    expect(tree.selectedNodeId).toBe('2');
+    expect(tree.focusedNodeId).toBe('2');
+
+    expect(tree.removeNode('999')).toBe(false);
+    expect(tree.removeNode('2')).toBe(true);
+
+    expect(tree.nodes.map(n => String(n.id))).toEqual(['1', '3']);
+    expect(tree.nodesLayer.querySelector('.kinship-node[data-id="2"]')).toBeNull();
+    expect(tree.nodesLayer.querySelector('.kinship-node[data-id="1"]')).not.toBeNull();
+    expect(tree.nodesLayer.querySelector('.kinship-node[data-id="3"]')).not.toBeNull();
+
+    const john = tree.nodes.find(n => String(n.id) === '1');
+    const wally = tree.nodes.find(n => String(n.id) === '3');
+    expect(john.pids).toEqual([]);
+    expect(wally.mid).toBeUndefined();
+    expect(wally.fid).toBe('1');
+    expect(tree.options.unions).toEqual([]);
+    expect(tree.selectedNodeId).toBeNull();
+    expect(tree.focusedNodeId).toBeNull();
+
+    // Removing the other parent leaves a single root node rendering cleanly with empty unions
+    expect(tree.removeNode('1')).toBe(true);
+    expect(tree.nodes.map(n => String(n.id))).toEqual(['3']);
+    expect(tree.nodesLayer.querySelectorAll('.kinship-node').length).toBe(1);
+    expect(tree.nodes[0].fid).toBeUndefined();
+  });
 });

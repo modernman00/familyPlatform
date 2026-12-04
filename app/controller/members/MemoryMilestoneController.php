@@ -202,23 +202,85 @@ final class MemoryMilestoneController
         $date = trim((string)($_GET['date'] ?? date('Y-m-d')));
 
         $db = \Src\Db::connect2();
-        $fcData = \App\model\AllMembersData::getFamCode($userId);
-        $rawCodes = $fcData['famCode'] ?? [];
-        if (!is_array($rawCodes)) {
-            $rawCodes = $rawCodes !== '' ? [$rawCodes] : [];
+        $viewerCodes = \App\controller\BaseController::getUserFamilyCodes($userId);
+        if ($viewerCodes === []) {
+            $fcData = \App\model\AllMembersData::getFamCode($userId);
+            $rawCodes = $fcData['famCode'] ?? [];
+            if (!is_array($rawCodes)) {
+                $rawCodes = $rawCodes !== '' ? [$rawCodes] : [];
+            }
+            $viewerCodes = array_values(array_unique(array_filter(array_map(
+                static fn ($c): string => \App\services\MilestoneSurpriseBridgeService::normalizeFamilyCode((string)$c),
+                $rawCodes
+            ))));
         }
-        $primaryFamCode = strtoupper(trim(ltrim((string)($rawCodes[0] ?? ''), '#')));
 
         $signedCardUrl = '';
+        $goodwillVideoUrl = '';
         $partyEventId = '';
-        if ($entityId !== '' && $primaryFamCode !== '') {
+        $entityInViewerFamily = false;
+
+        if ($entityId !== '' && $viewerCodes !== []) {
             try {
+                // Verify entity belongs to one of the viewer's approved families before exposing avatar or links
+                $inList = implode(',', array_fill(0, count($viewerCodes), '?'));
+                $entStmt = $db->prepare(sprintf(
+                    "SELECT 1 FROM personal p
+                     WHERE p.id = ? AND p.deleted_at IS NULL
+                       AND (
+                         UPPER(TRIM(REPLACE(COALESCE(p.famCode, ''), '#', ''))) IN (%s)
+                         OR UPPER(TRIM(REPLACE(COALESCE(p.familyCode2, ''), '#', ''))) IN (%s)
+                         OR EXISTS (
+                           SELECT 1 FROM user_families uf
+                           WHERE uf.user_id = p.id AND LOWER(uf.status) = 'approved'
+                             AND UPPER(TRIM(REPLACE(uf.family_code, '#', ''))) IN (%s)
+                         )
+                       )
+                     LIMIT 1",
+                    $inList,
+                    $inList,
+                    $inList
+                ));
+                $entStmt->execute(array_merge([$entityId], $viewerCodes, $viewerCodes, $viewerCodes));
+                $entityInViewerFamily = $entStmt->fetchColumn() !== false;
+
                 $year = (int)date('Y', strtotime($date) ?: time());
-                $msKey = \App\services\MilestoneSurpriseBridgeService::buildMilestoneKey($primaryFamCode, $type, $entityId, $year);
+                $msKey = \App\services\MilestoneSurpriseBridgeService::buildMilestoneKey($viewerCodes[0], $type, $entityId, $year);
                 $links = (new \App\services\MilestoneSurpriseBridgeService($db))->findLinksForKeys([$msKey]);
-                if (!empty($links[$msKey])) {
-                    $signedCardUrl = (string)($links[$msKey]['card_guest_url'] ?? '');
-                    $partyEventId = (string)($links[$msKey]['party_event_id'] ?? '');
+                $linkRow = $links[$msKey] ?? null;
+
+                if (is_array($linkRow)) {
+                    $linkFam = \App\services\MilestoneSurpriseBridgeService::normalizeFamilyCode((string)($linkRow['family_code'] ?? ''));
+                    if ($linkFam !== '' && in_array($linkFam, $viewerCodes, true)) {
+                        // Enforce Day-0 release gate: either today is Day 0 for this milestone OR a Day-0 feed run already occurred
+                        $isReleased = false;
+                        $runStmt = $db->prepare(
+                            "SELECT 1 FROM family_milestone_feed_runs
+                             WHERE family_code = ? AND milestone_type = ? AND target_id = ? AND interval_days = 0 AND event_date <= CURDATE()
+                             LIMIT 1"
+                        );
+                        $runStmt->execute([$linkFam, $type, $entityId]);
+                        if ($runStmt->fetchColumn() !== false) {
+                            $isReleased = true;
+                        } else {
+                            $todayMilestones = (new \App\services\MemoryMilestoneService($db))->getUpcomingMilestones($userId, $viewerCodes, 0);
+                            foreach ($todayMilestones as $tm) {
+                                if ((int)($tm['days_remaining'] ?? -1) === 0
+                                    && strtolower((string)($tm['type'] ?? '')) === $type
+                                    && ((string)($tm['user_id'] ?? '') === $entityId || (string)($tm['_entity_id'] ?? '') === $entityId)) {
+                                    $isReleased = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if ($isReleased) {
+                            $reveal = \App\services\MilestoneSurpriseBridgeService::resolveRevealUrls($linkRow);
+                            $signedCardUrl = $reveal['card_view_url'];
+                            $goodwillVideoUrl = $reveal['video_cinema_url'];
+                            $partyEventId = (string)($linkRow['party_event_id'] ?? '');
+                        }
+                    }
                 }
             } catch (\Throwable $e) {
                 error_log('[MemoryMilestoneController::celebrationCard] ' . $e->getMessage());
@@ -226,7 +288,7 @@ final class MemoryMilestoneController
         }
 
         $avatarUrl = '/resources/images/profile/avatarM.png';
-        if ($entityId !== '') {
+        if ($entityId !== '' && $entityInViewerFamily) {
             try {
                 $stmtImg = $db->prepare('SELECT img FROM profilePics WHERE id = ? ORDER BY no DESC LIMIT 1');
                 $stmtImg->execute([$entityId]);
@@ -244,8 +306,9 @@ final class MemoryMilestoneController
             'celebrationDate' => $date,
             'avatarUrl' => $avatarUrl,
             'signedCardUrl' => $signedCardUrl,
+            'goodwillVideoUrl' => $goodwillVideoUrl,
             'partyEventId' => $partyEventId,
-            'familyCode' => $primaryFamCode,
+            'familyCode' => $viewerCodes[0] ?? '',
         ]);
     }
 }

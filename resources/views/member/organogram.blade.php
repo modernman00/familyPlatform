@@ -1437,7 +1437,7 @@
 
 @include('member.includes.treeAccessModals')
 @include('component.swalAlert')
-<script src="/public/js/vendor/kinshiptree.js?v=13.4"></script>
+<script src="/public/js/vendor/kinshiptree.js?v=13.5"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
     window.__ROOT_USER_ID__ = '{{ $data['id'] ?? '' }}';
     window.__LOGGED_IN_USER_ID__ = '{{ $_SESSION['id'] ?? '' }}';
@@ -1904,6 +1904,126 @@
             setTimeout(() => window.autoSizeTreeStage && window.autoSizeTreeStage(), 400);
             window.familyTreeNodes = familyTreeNodes;
             window.graphData = graphData;
+
+            window.removeNodeFromTreeInPlace = function(nodeId, opts = {}) {
+                const sid = String(nodeId || '');
+                if (!sid) return false;
+
+                if (graphData) {
+                    const removedUnionIds = new Set(
+                        (graphData.unions || [])
+                            .filter(u => String(u.partner_1_id) === sid || String(u.partner_2_id) === sid)
+                            .map(u => String(u.id))
+                    );
+                    if (Array.isArray(graphData.nodes)) {
+                        graphData.nodes = graphData.nodes.filter(n => String(n.id) !== sid);
+                    }
+                    if (Array.isArray(graphData.unions)) {
+                        graphData.unions = graphData.unions.filter(u => !removedUnionIds.has(String(u.id)));
+                    }
+                    if (Array.isArray(graphData.children)) {
+                        graphData.children = graphData.children.filter(
+                            c => String(c.child_id) !== sid && !removedUnionIds.has(String(c.union_id))
+                        );
+                    }
+                }
+
+                const nextTreeNodes = familyTreeNodes
+                    .filter(n => String(n.id) !== sid)
+                    .map(n => {
+                        const next = Object.assign({}, n);
+                        if (Array.isArray(next.pids)) {
+                            next.pids = next.pids.filter(pid => String(pid) !== sid);
+                        }
+                        if (next.fid !== undefined && next.fid !== null && String(next.fid) === sid) {
+                            next.fid = undefined;
+                        }
+                        if (next.mid !== undefined && next.mid !== null && String(next.mid) === sid) {
+                            next.mid = undefined;
+                        }
+                        return next;
+                    });
+
+                const nextLayoutUnions = layoutUnions
+                    .filter(u => String(u.p1) !== sid && String(u.p2) !== sid)
+                    .map(u => {
+                        const nextU = Object.assign({}, u);
+                        if (Array.isArray(nextU.children)) {
+                            nextU.children = nextU.children.filter(cid => String(cid) !== sid);
+                        }
+                        if (nextU.kinds && typeof nextU.kinds === 'object') {
+                            const nextKinds = Object.assign({}, nextU.kinds);
+                            delete nextKinds[sid];
+                            nextU.kinds = nextKinds;
+                        }
+                        return nextU;
+                    });
+
+                familyTreeNodes.splice(0, familyTreeNodes.length, ...nextTreeNodes);
+                layoutUnions.splice(0, layoutUnions.length, ...nextLayoutUnions);
+                window.familyTreeNodes = familyTreeNodes;
+
+                if (window.family && typeof window.family.setData === 'function') {
+                    window.family.setData(familyTreeNodes, layoutUnions);
+                } else if (window.family && typeof window.family.removeNode === 'function') {
+                    window.family.removeNode(sid);
+                }
+
+                if (String(window.selectedNodeId) === sid) {
+                    window.selectedNodeId = null;
+                }
+                if (typeof currentBaseNodeId !== 'undefined' && String(currentBaseNodeId) === sid) {
+                    currentBaseNodeId = null;
+                    currentBaseNodeName = '';
+                }
+
+                if (typeof closePersonCard === 'function') closePersonCard();
+
+                ['personDetailsModal', 'nodeDetailsModal'].forEach(modalId => {
+                    const modalEl = document.getElementById(modalId);
+                    if (modalEl && typeof bootstrap !== 'undefined') {
+                        const modalInst = bootstrap.Modal.getInstance(modalEl);
+                        if (modalInst) modalInst.hide();
+                    }
+                });
+
+                const manageModalEl = document.getElementById('manageRelativesModal');
+                if (manageModalEl && manageModalEl.classList.contains('show') && typeof window.openManageRelativesModal === 'function') {
+                    window.openManageRelativesModal();
+                }
+
+                if (typeof renderPedigreeOutline === 'function') renderPedigreeOutline();
+
+                const fanContainer = document.getElementById('fanChartContainer');
+                if (fanContainer && !fanContainer.classList.contains('d-none') && typeof window.renderRadialFanChart === 'function') {
+                    window.renderRadialFanChart();
+                }
+
+                const globeContainer = document.getElementById('dynastyGlobeContainer');
+                if (globeContainer && !globeContainer.classList.contains('d-none') && typeof window.renderGlobeFrame === 'function') {
+                    window.renderGlobeFrame();
+                }
+
+                if (!opts || !opts.skipStudioDom) {
+                    const studioCard = document.getElementById('relative-card-node-' + sid);
+                    if (studioCard) {
+                        studioCard.remove();
+                        const statTotal = document.getElementById('statTotalMembers');
+                        if (statTotal) {
+                            const cur = parseInt(statTotal.textContent, 10) || 1;
+                            statTotal.textContent = String(Math.max(1, cur - 1));
+                        }
+                    }
+                }
+
+                const searchDropdownEl = document.getElementById('searchDropdown');
+                if (searchDropdownEl) {
+                    searchDropdownEl.style.display = 'none';
+                    searchDropdownEl.innerHTML = '';
+                }
+
+                return true;
+            };
 
             // Interactive Spouse / In-Law Lineage Progressive Disclosure Prompt
             family.on('inlaw_toggle', function (sender, args) {
@@ -3124,6 +3244,59 @@
             return;
         }
 
+        if (typeof window.removeNodeFromTreeInPlace !== 'function') {
+            window.removeNodeFromTreeInPlace = function(nodeId, opts = {}) {
+                const sid = String(nodeId || '');
+                if (!sid) return false;
+                if (window.graphData) {
+                    const removedUnionIds = new Set(
+                        (window.graphData.unions || [])
+                            .filter(u => String(u.partner_1_id) === sid || String(u.partner_2_id) === sid)
+                            .map(u => String(u.id))
+                    );
+                    if (Array.isArray(window.graphData.nodes)) {
+                        window.graphData.nodes = window.graphData.nodes.filter(n => String(n.id) !== sid);
+                    }
+                    if (Array.isArray(window.graphData.unions)) {
+                        window.graphData.unions = window.graphData.unions.filter(u => !removedUnionIds.has(String(u.id)));
+                    }
+                    if (Array.isArray(window.graphData.children)) {
+                        window.graphData.children = window.graphData.children.filter(
+                            c => String(c.child_id) !== sid && !removedUnionIds.has(String(c.union_id))
+                        );
+                    }
+                }
+                if (window.family && typeof window.family.removeNode === 'function') {
+                    window.family.removeNode(sid);
+                }
+                if (String(window.selectedNodeId) === sid) {
+                    window.selectedNodeId = null;
+                }
+                if (typeof closePersonCard === 'function') closePersonCard();
+                const manageModalEl = document.getElementById('manageRelativesModal');
+                if (manageModalEl && manageModalEl.classList.contains('show') && typeof window.openManageRelativesModal === 'function') {
+                    window.openManageRelativesModal();
+                }
+                if (!opts || !opts.skipStudioDom) {
+                    const studioCard = document.getElementById('relative-card-node-' + sid);
+                    if (studioCard) {
+                        studioCard.remove();
+                        const statTotal = document.getElementById('statTotalMembers');
+                        if (statTotal) {
+                            const cur = parseInt(statTotal.textContent, 10) || 1;
+                            statTotal.textContent = String(Math.max(1, cur - 1));
+                        }
+                    }
+                }
+                const searchDropdownEl = document.getElementById('searchDropdown');
+                if (searchDropdownEl) {
+                    searchDropdownEl.style.display = 'none';
+                    searchDropdownEl.innerHTML = '';
+                }
+                return true;
+            };
+        }
+
         const performDelete = () => {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ $_SESSION['token'] ?? '' }}';
             const formData = new FormData();
@@ -3140,28 +3313,32 @@
                     'X-CSRF-TOKEN': csrfToken
                 }
             })
-            .then(res => res.json())
-            .then(data => {
-                const isOk = (data.ok === true || data.status === 200 || data.status === 'success' || data.statusCode === 200);
+            .then(async res => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
+            .then(({ ok, data }) => {
+                const isOk = ok && (data.ok === true || data.status === 200 || data.status === 'success' || data.statusCode === 200);
                 if (isOk) {
-                    if (typeof closePersonCard === 'function') closePersonCard();
-                    if (typeof Swal !== 'undefined') {
+                    if (typeof window.removeNodeFromTreeInPlace === 'function') {
+                        window.removeNodeFromTreeInPlace(nodeId);
+                    } else if (typeof closePersonCard === 'function') {
+                        closePersonCard();
+                    }
+
+                    const successMsg = `${nodeName || 'Relative'} has been removed from your family tree.`;
+                    if (typeof window.showAppToast === 'function') {
+                        window.showAppToast(successMsg, 'success');
+                    } else if (typeof Swal !== 'undefined') {
                         Swal.fire({
-                            title: 'Removed!',
-                            text: `${nodeName || 'Relative'} has been removed from your family tree.`,
+                            toast: true,
+                            position: 'top-end',
                             icon: 'success',
-                            timer: 1600,
+                            title: successMsg,
+                            timer: 2500,
                             showConfirmButton: false,
                             didOpen: () => {
                                 const container = document.querySelector('.swal2-container');
                                 if (container) container.style.zIndex = '100000';
                             }
-                        }).then(() => {
-                            window.location.reload();
                         });
-                    } else {
-                        alert(`${nodeName || 'Relative'} has been removed.`);
-                        window.location.reload();
                     }
                 } else {
                     const err = (data.message || data.error || 'Failed to remove relative.');
@@ -3172,7 +3349,7 @@
                     }
                 }
             })
-            .catch(err => {
+            .catch(() => {
                 if (typeof Swal !== 'undefined') {
                     Swal.fire('Error', 'A network error occurred while removing relative.', 'error');
                 } else {

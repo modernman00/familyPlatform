@@ -15,6 +15,7 @@ import { CheeseboardGame } from './CheeseboardGame';
 import { AyoGame } from './AyoGame';
 import { FamilyChessGame } from './FamilyChessGame';
 import { MinesweeperGame } from './MinesweeperGame';
+import { KinVaultGame } from './KinVaultGame';
 import { ArcadeShell } from './ArcadeShell';
 import { LeagueTablesPanel } from './LeagueTablesPanel';
 import { HowToPlayModal } from './HowToPlayModal';
@@ -429,5 +430,96 @@ describe('Family Arcade Engine & Components', () => {
         expect(getByText('SOUND_OFF')).toBeTruthy();
         expect(localStorage.getItem('fp_arcade_sound_enabled')).toBe('false');
         expect(() => triggerHaptic(12)).not.toThrow();
+    });
+
+    it('renders KinVaultGame, arms 2x Power Shot, reveals tiles, and updates score & shots', () => {
+        const boardCells = [];
+        const tokens = ['crown', 'emerald', 'compass', 'lantern', 'harp'];
+        const letters = ['C', 'R', 'O', 'W', 'N', 'A', 'B', 'D', 'E', 'F'];
+        const rowLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
+        let i = 0;
+        for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+                boardCells.push({
+                    r,
+                    c,
+                    coord: `${rowLabels[r]}${c + 1}`,
+                    letter: letters[i % letters.length],
+                    token: tokens[i % tokens.length],
+                    special: i === 0 ? 'star' : 'none',
+                });
+                i++;
+            }
+        }
+        const puzzle = {
+            game: 'kinvault',
+            seedKey: 'kinvault-test-seed',
+            difficulty: 'medium',
+            gridSize: 6,
+            baseShots: 10,
+            maxPowerShots: 2,
+            columnHeight: 4,
+            keysRequired: 3,
+            starsRequired: 4,
+            tokens: [
+                { key: 'crown', label: 'Crown', icon: '👑', colour: '#fbbf24' },
+                { key: 'emerald', label: 'Emerald', icon: '💎', colour: '#10b981' },
+                { key: 'compass', label: 'Compass', icon: '🧭', colour: '#38bdf8' },
+                { key: 'lantern', label: 'Lantern', icon: '🏮', colour: '#fb7185' },
+                { key: 'harp', label: 'Harp', icon: '🎵', colour: '#c084fc' },
+            ],
+            diamond: {
+                themeName: 'Royal Crown Vault',
+                grid: Array.from({ length: 7 }, () => Array(7).fill(null)),
+                words: [{ id: 'w1', word: 'CROWN', dir: 'H', cells: [[3, 1], [3, 2], [3, 3], [3, 4], [3, 5]] }],
+                megaLockWords: ['GOLD', 'HEIR', 'STAR'],
+            },
+            boardCells,
+            rowClues: Array.from({ length: 6 }, () => ({ specials: 0, wordLetters: 3 })),
+            colClues: Array.from({ length: 6 }, () => ({ specials: 0, wordLetters: 3 })),
+            bonusDropBuckets: [300, 500, 850, 1400, 850, 500, 300],
+        };
+        puzzle.diamond.grid[3][1] = 'C';
+        puzzle.diamond.grid[3][2] = 'R';
+        puzzle.diamond.grid[3][3] = 'O';
+        puzzle.diamond.grid[3][4] = 'W';
+        puzzle.diamond.grid[3][5] = 'N';
+
+        const soundMock = {
+            playTap: vi.fn(),
+            playConnect: vi.fn(),
+            playPowerCharge: vi.fn(),
+            playRowComplete: vi.fn(),
+            playVaultUnlock: vi.fn(),
+            playSlotTick: vi.fn(),
+            playPegBounce: vi.fn(),
+        };
+
+        const { getByTestId, getByRole, getByText } = render(
+            <KinVaultGame puzzle={puzzle} onProgress={() => {}} onComplete={() => {}} submitting={false} sound={soundMock} />
+        );
+
+        expect(getByTestId('kinvault-arena')).toBeTruthy();
+        expect(getByTestId('kinvault-shots').textContent).toBe('10');
+
+        const powerBtn = getByRole('button', { name: /2× POWER SHOT \(2\)/i });
+        fireEvent.click(powerBtn);
+        expect(powerBtn.getAttribute('aria-pressed')).toBe('true');
+
+        const tileA1 = getByRole('button', { name: /Fire shot at A1 with 2x Power Shot/i });
+        fireEvent.click(tileA1);
+
+        expect(soundMock.playPowerCharge).toHaveBeenCalled();
+        expect(getByTestId('kinvault-shots').textContent).toBe('9');
+        expect(getByText(/⭐ 2\/4/)).toBeTruthy();
+        expect(getByRole('button', { name: /2× POWER SHOT \(1\)/i })).toBeTruthy();
+    });
+
+    it('switches to KinVault Royale inside HowToPlayModal', () => {
+        const { getByRole, getByText } = render(
+            <HowToPlayModal initialGame="kinzip" onClose={() => {}} />
+        );
+        fireEvent.click(getByRole('tab', { name: 'KinVault Royale' }));
+        expect(getByText(/How to Play KinVault Royale/i)).toBeTruthy();
     });
 });

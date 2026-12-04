@@ -1,4 +1,4 @@
-{{-- Daily Family Arcade Banner on the Family Feed (Horizontal Sliding Frame across all 11 Family Arcade games) --}}
+{{-- Daily Family Arcade Banner on the Family Feed (Horizontal Sliding Frame across all 12 Family Arcade games) --}}
 @php
     $arcadeDate = $arcadeDateOverride ?? date('Y-m-d');
     $arcadeDateFormatted = date('D, j M Y', strtotime($arcadeDate));
@@ -23,6 +23,7 @@
         'minesweeper' => 'Minesweeper',
         'kinmaths' => 'KinMaths',
         'kingeo' => 'KinGeo',
+        'kinvault' => 'KinVault Royale',
         default => 'KinZip',
     };
 
@@ -37,6 +38,7 @@
         'minesweeper' => 'Cascade safe tiles & flag mines',
         'kinmaths' => '24 × 7 = 168 — Streak ×3!',
         'kingeo' => 'Abuja — Capital of Nigeria!',
+        'kinvault' => '2× Power Shot → CROWN + Vault Drop!',
         default => 'Trace 1 → 2 → 3 through every cell',
     };
 
@@ -754,6 +756,15 @@
                     { active: [0, 1], caption: 'River Thames → London ✓' },
                     { active: [0, 1, 2, 3], caption: 'Atlas Master: 10/10 Capitals! 🌍' }
                 ]
+            },
+            kinvault: {
+                intervalMs: 820,
+                reducedStep: 2,
+                frames: [
+                    { active: [0], caption: '⚡ 2× Power Shot → 🔑🔑 & CROWN!' },
+                    { active: [0, 1], caption: '🔓 Mega Lock Unlatched (+2 Shots)!' },
+                    { active: [0, 1, 2, 3], caption: '⭐ Physics Vault Drop: +1,400 pts! 💎' }
+                ]
             }
         };
 
@@ -1376,6 +1387,16 @@
                                 <div class="fp-compact-cell fp-kingeo-tile"
                                      style="background-color: #064e3b; color: #ffffff;"
                                      :style="{ backgroundColor: (frame.active || []).includes({{ $idx }}) ? '#059669' : '#064e3b', color: '#ffffff' }">{{ $geoLabel }}</div>
+                            @endforeach
+                        </div>
+                        @break
+
+                    @case('kinvault')
+                        <div class="fp-compact-4x4">
+                            @foreach (['⚡2×', '🔑3/3', 'CROWN', '💎+1.4k'] as $idx => $vaultLabel)
+                                <div class="fp-compact-cell fp-kinvault-tile"
+                                     style="background-color: #78350f; color: #fef3c7;"
+                                     :style="{ backgroundColor: (frame.active || []).includes({{ $idx }}) ? '#d97706' : '#78350f', color: '#fef3c7' }">{{ $vaultLabel }}</div>
                             @endforeach
                         </div>
                         @break

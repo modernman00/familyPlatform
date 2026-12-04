@@ -208,12 +208,15 @@ body {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 20%;
+    object-position: center 35%;
     border-radius: 0;
     border: none;
     box-shadow: none;
     background: #f8fafc;
-    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), object-position 0.25s ease-out;
+}
+.avatar-wrapper img.is-default-avatar {
+    object-position: center center;
 }
 .member-card:hover .avatar-wrapper img {
     transform: scale(1.03);

@@ -11,9 +11,9 @@ $router->map('GET', '/why-familyplatform', 'App\controller\Index@whyFamilyPlatfo
 $router->map('GET', '/playbook', 'App\controller\PlaybookController@index', 'playbook');
 $router->map('GET', '/how-to-use', 'App\controller\PlaybookController@howToUse', 'how_to_use');
 
-$router->map('GET', '/privacy', 'App\controller\Index@privacy', 'privacy');
+$router->map('GET|HEAD', '/privacy', 'App\controller\Index@privacy', 'privacy');
 
-$router->map('GET', '/terms', 'App\controller\Index@terms', 'terms');
+$router->map('GET|HEAD', '/terms', 'App\controller\Index@terms', 'terms');
 
 $router->map('GET', '/contact', 'App\controller\Index@contact', 'Contact');
 

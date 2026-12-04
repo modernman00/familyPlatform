@@ -161,6 +161,17 @@ final class FamilyArcadeCardRenderer
                 'accentSoft' => [5, 150, 105],
                 'badgeFill' => [6, 78, 59],
             ],
+            'kinvault' => [
+                'slug' => 'kinvault',
+                'name' => 'KinVault Royale',
+                'tag' => 'Hybrid Vault & Words',
+                'hook' => 'Fire 2x Power Shots, fill Crown Columns & unlock the Vault',
+                'summary' => 'Combine coordinate radar picks, glowing diamond words, and a 60fps physics bonus drop for huge Family Cup hauls.',
+                'gridLabel' => ['easy' => '12 SHOTS • 3 POWER', 'medium' => '10 SHOTS • 2 POWER', 'hard' => '9 SHOTS • 2 POWER'],
+                'accent' => [251, 191, 36],
+                'accentSoft' => [190, 24, 93],
+                'badgeFill' => [127, 29, 29],
+            ],
             default => [
                 'slug' => 'kinzip',
                 'name' => 'KinZip',
@@ -465,6 +476,7 @@ final class FamilyArcadeCardRenderer
             'minesweeper' => self::drawMinesweeperArtwork($img, $bx, $by, $bSize, $fontBold),
             'kinmaths' => self::drawQuizCardArtwork($img, $bx, $by, $bSize, $fontBold, '24 × 7 = ?', ['148', '168', '174', '156'], 1, [96, 165, 250]),
             'kingeo' => self::drawQuizCardArtwork($img, $bx, $by, $bSize, $fontBold, 'CAPITAL OF NIGERIA', ['Lagos', 'Abuja', 'Ibadan', 'Kano'], 1, [52, 211, 153]),
+            'kinvault' => self::drawKinVaultArtwork($img, $bx, $by, $bSize, $fontBold),
             default => self::drawKinZipArtwork($img, $bx, $by, $bSize, $fontBold),
         };
 
@@ -1189,6 +1201,100 @@ final class FamilyArcadeCardRenderer
             self::drawFilledRoundedRect($img, $x1, $y1, $x2, $y2, 22, $fill, $isCorrect ? 10 : 22);
             self::drawRoundedRectOutline($img, $x1, $y1, $x2, $y2, 22, $accent, $isCorrect ? 0 : 75, 2);
             self::drawCenteredText($img, $options[$i] ?? '', $fontBold, 28, intdiv($x1 + $x2, 2), intdiv($y1 + $y2, 2) + 10, $textCol);
+        }
+    }
+
+    /**
+     * KinVault Royale Artwork: Glowing 5-row Diamond Crossword, 5 Crown Collection Columns & 2x Power Shot badge.
+     */
+    private static function drawKinVaultArtwork(GdImage $img, int $bx, int $by, int $bSize, string $fontBold): void
+    {
+        self::drawFilledRoundedRect($img, $bx, $by, $bx + $bSize, $by + $bSize, 28, [15, 23, 42], 0);
+        self::drawRoundedRectOutline($img, $bx, $by, $bx + $bSize, $by + $bSize, 28, [251, 191, 36], 30, 4);
+
+        // Top badge row: 2x POWER SHOT + MEGA LOCK
+        self::drawFilledRoundedRect($img, $bx + 28, $by + 24, $bx + 350, $by + 84, 18, [185, 28, 28], 10);
+        self::drawRoundedRectOutline($img, $bx + 28, $by + 24, $bx + 350, $by + 84, 18, [251, 191, 36], 20, 3);
+        self::drawCenteredText($img, '2x POWER SHOT', $fontBold, 22, $bx + 189, $by + 62, [254, 243, 199]);
+
+        self::drawFilledRoundedRect($img, $bx + 370, $by + 24, $bx + $bSize - 28, $by + 84, 18, [6, 95, 70], 10);
+        self::drawRoundedRectOutline($img, $bx + 370, $by + 24, $bx + $bSize - 28, $by + 84, 18, [52, 211, 153], 25, 3);
+        self::drawCenteredText($img, 'VAULT DROP', $fontBold, 22, $bx + 531, $by + 62, [255, 255, 255]);
+
+        // Mini Diamond Crossword (5x5 silhouette) on top-left/centre
+        $diamondRows = [
+            [null, null, ['R', true], null, null],
+            [null, ['C', true], ['U', true], ['P', true], null],
+            [['R', true], ['O', true], ['Y', true], ['A', true], ['L', true]],
+            [null, ['W', true], ['B', false], ['N', true], null],
+            [null, null, ['N', true], null, null],
+        ];
+        $tile = 68;
+        $gap = 8;
+        $dx0 = $bx + 42;
+        $dy0 = $by + 114;
+        for ($r = 0; $r < 5; $r++) {
+            for ($c = 0; $c < 5; $c++) {
+                $cell = $diamondRows[$r][$c];
+                if ($cell === null) {
+                    continue;
+                }
+                [$ch, $lit] = $cell;
+                $x1 = $dx0 + $c * ($tile + $gap);
+                $y1 = $dy0 + $r * ($tile + $gap);
+                $fill = $lit ? [251, 191, 36] : [30, 41, 59];
+                $border = $lit ? [254, 243, 199] : [100, 116, 139];
+                $txtCol = $lit ? [15, 23, 42] : [226, 232, 240];
+                self::drawFilledRoundedRect($img, $x1, $y1, $x1 + $tile, $y1 + $tile, 14, $fill, 0);
+                self::drawRoundedRectOutline($img, $x1, $y1, $x1 + $tile, $y1 + $tile, 14, $border, 20, 2);
+                self::drawCenteredText($img, $ch, $fontBold, 30, $x1 + intdiv($tile, 2), $y1 + intdiv($tile, 2) + 11, $txtCol);
+            }
+        }
+
+        // Right-hand 3x3 Vault Coordinate Preview
+        $vx0 = $bx + 448;
+        $vy0 = $by + 132;
+        $vCell = 74;
+        $vGap = 10;
+        $coords = [
+            ['A1', true],  ['A2', false], ['A3', true],
+            ['B1', false], ['B2', true],  ['B3', false],
+            ['C1', true],  ['C2', false], ['GO', true],
+        ];
+        foreach ($coords as $i => [$label, $active]) {
+            $r = intdiv($i, 3);
+            $c = $i % 3;
+            $x1 = $vx0 + $c * ($vCell + $vGap);
+            $y1 = $vy0 + $r * ($vCell + $vGap);
+            $fill = $label === 'GO' ? [16, 185, 129] : ($active ? [180, 83, 9] : [30, 41, 59]);
+            $border = $label === 'GO' ? [167, 243, 208] : ($active ? [251, 191, 36] : [71, 85, 105]);
+            self::drawFilledRoundedRect($img, $x1, $y1, $x1 + $vCell, $y1 + $vCell, 16, $fill, 0);
+            self::drawRoundedRectOutline($img, $x1, $y1, $x1 + $vCell, $y1 + $vCell, 16, $border, 20, 3);
+            self::drawCenteredText($img, $label, $fontBold, 22, $x1 + intdiv($vCell, 2), $y1 + intdiv($vCell, 2) + 8, [255, 255, 255]);
+        }
+
+        // Bottom 5 Crown Collection Columns Progress Strip
+        $cols = [
+            ['CROWN', 4, [251, 191, 36]],
+            ['GEM',   3, [16, 185, 129]],
+            ['COMP',  4, [56, 189, 248]],
+            ['LAMP',  2, [251, 113, 133]],
+            ['HARP',  3, [192, 132, 252]],
+        ];
+        $barW = 118;
+        $barGap = 16;
+        $bxStart = $bx + 32;
+        $byBase = $by + 530;
+        foreach ($cols as $idx => [$lbl, $filled, $rgb]) {
+            $cx1 = $bxStart + $idx * ($barW + $barGap);
+            self::drawFilledRoundedRect($img, $cx1, $byBase, $cx1 + $barW, $byBase + 150, 18, [22, 33, 56], 10);
+            self::drawRoundedRectOutline($img, $cx1, $byBase, $cx1 + $barW, $byBase + 150, 18, $rgb, 45, 2);
+            self::drawCenteredText($img, $lbl, $fontBold, 17, $cx1 + intdiv($barW, 2), $byBase + 28, [241, 245, 249]);
+            for ($t = 0; $t < 4; $t++) {
+                $ty = $byBase + 116 - ($t * 24);
+                $on = $t < $filled;
+                self::drawFilledRoundedRect($img, $cx1 + 14, $ty, $cx1 + $barW - 14, $ty + 18, 6, $on ? $rgb : [51, 65, 85], $on ? 0 : 35);
+            }
         }
     }
 

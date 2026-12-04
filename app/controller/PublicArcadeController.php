@@ -32,7 +32,13 @@ final class PublicArcadeController
 
         // Authenticated members go straight to their full Family Arcade workspace
         if (!empty($_SESSION['id'])) {
-            $qs = $cleanToken !== '' ? ('?challenge=' . rawurlencode($cleanToken)) : '';
+            $params = [];
+            if ($cleanToken !== '') {
+                $params['challenge'] = $cleanToken;
+            } elseif (!empty($_GET['game']) && is_string($_GET['game'])) {
+                $params['game'] = FamilyArcadeService::normaliseGame($_GET['game']);
+            }
+            $qs = $params !== [] ? ('?' . http_build_query($params)) : '';
             redirect('/arcade' . $qs);
             return;
         }
@@ -124,6 +130,9 @@ final class PublicArcadeController
             'chess' => 'Family Chess',
             'ayo' => 'Ayò Olópon',
             'minesweeper' => 'Minesweeper',
+            'kinmaths' => 'KinMaths',
+            'kingeo' => 'KinGeo',
+            'kinvault' => 'KinVault Royale',
             default => 'KinZip',
         };
 

@@ -22,11 +22,18 @@ use Src\Db;
 class MemoryMilestoneService
 {
     private PDO $db;
+    private ?MilestoneSurpriseBridgeService $bridgeService;
 
-    public function __construct(?PDO $db = null)
+    public function __construct(?PDO $db = null, ?MilestoneSurpriseBridgeService $bridgeService = null)
     {
         $this->db = $db ?? Db::connect2();
+        $this->bridgeService = $bridgeService;
         self::ensureTablesExist($this->db);
+    }
+
+    private function bridge(): MilestoneSurpriseBridgeService
+    {
+        return $this->bridgeService ??= new MilestoneSurpriseBridgeService($this->db);
     }
 
     /**
@@ -365,7 +372,7 @@ class MemoryMilestoneService
         $linkedMap = [];
         if ($candidateKeys !== []) {
             try {
-                $bridge = new MilestoneSurpriseBridgeService($this->db);
+                $bridge = $this->bridge();
                 $linkedMap = $bridge->findLinksForKeys($candidateKeys);
             } catch (\Throwable $bridgeErr) {
                 \error_log('[MemoryMilestoneService::getUpcomingMilestones] bridge lookup warning: ' . $bridgeErr->getMessage());
@@ -389,9 +396,23 @@ class MemoryMilestoneService
                     'date' => (string)$msItem['target_date'],
                 ]))
                 : '';
-            $msItem['signed_card_url'] = ($isCelebrationDay && is_array($linkedRow) && !empty($linkedRow['card_guest_url']))
-                ? (string)$linkedRow['card_guest_url']
-                : '';
+            if ($isCelebrationDay && is_array($linkedRow)) {
+                $reveal = MilestoneSurpriseBridgeService::resolveRevealUrls($linkedRow);
+                $msItem['signed_card_url'] = $reveal['card_view_url'];
+                $goodwillUrl = '';
+                if ($reveal['video_cinema_url'] !== '') {
+                    $counts = isset($bridge)
+                        ? $bridge->fetchContributionCounts($linkedRow)
+                        : $this->bridge()->fetchContributionCounts($linkedRow);
+                    if ($counts['video_count'] === null || $counts['video_count'] > 0) {
+                        $goodwillUrl = $reveal['video_cinema_url'];
+                    }
+                }
+                $msItem['goodwill_video_url'] = $goodwillUrl;
+            } else {
+                $msItem['signed_card_url'] = '';
+                $msItem['goodwill_video_url'] = '';
+            }
 
             if (!$isSubj && $mEntId !== '' && in_array($mType, ['birthday', 'anniversary'], true)) {
                 $claimedBy = is_array($linkedRow) ? trim((string)($linkedRow['claimed_by_user_id'] ?? '')) : '';
@@ -678,19 +699,19 @@ class MemoryMilestoneService
 
                     $body = match ($daysRemaining) {
                         0 => match ($msType) {
-                            'birthday' => "Today is {$msTitle} ({$subtitle})! Celebrate this cherished milestone with our family.",
-                            'anniversary' => "Happy Anniversary! {$msTitle} is today ({$subtitle}). Create a celebratory card or share a warm memory.",
-                            default => "Family event milestone today: {$msTitle}. Tap to view event details.",
+                            'birthday' => "Wish {$msTitle} a wonderful day — tap to send a card or warm message.",
+                            'anniversary' => "Happy Anniversary! {$msTitle} is today — tap to send a celebratory card or warm wish.",
+                            default => "Today's event: {$msTitle}. Tap to view details.",
                         },
                         1 => match ($msType) {
-                            'birthday' => "Tomorrow is {$msTitle} ({$subtitle})! Get ready to celebrate and send your warmest wishes.",
-                            'anniversary' => "Tomorrow is {$msTitle} ({$subtitle}). Send your congratulations and celebrate their enduring bond.",
-                            default => "Upcoming event tomorrow: {$msTitle}. Don't forget to get ready!",
+                            'birthday' => "Tomorrow is {$msTitle} — get ready to send your warmest wishes.",
+                            'anniversary' => "Tomorrow is {$msTitle} — send your congratulations.",
+                            default => "Tomorrow: {$msTitle}. Tap to view details.",
                         },
                         default => match ($msType) {
-                            'birthday' => "Upcoming birthday in {$daysRemaining} days ({$ms['target_date']}): {$msTitle} ({$subtitle})! Time to prepare a card, gift, or celebration.",
-                            'anniversary' => "Upcoming anniversary in {$daysRemaining} days ({$ms['target_date']}): {$msTitle} ({$subtitle}). Mark your calendar!",
-                            default => "Upcoming family event in {$daysRemaining} days: {$msTitle}. Tap to view event details.",
+                            'birthday' => "In {$daysRemaining} days ({$ms['target_date']}): {$msTitle}. Time to prepare a card or message.",
+                            'anniversary' => "In {$daysRemaining} days ({$ms['target_date']}): {$msTitle}. Mark your calendar!",
+                            default => "In {$daysRemaining} days: {$msTitle}. Tap to view details.",
                         },
                     };
 
@@ -756,6 +777,28 @@ class MemoryMilestoneService
         $today = new \DateTimeImmutable('today');
         $milestones = $this->getUpcomingMilestones('system', [$normCode], $daysAhead);
 
+        // Pre-batch all Day-0 PartyPlatform milestone links to avoid N+1 queries inside the loop
+        $day0LinkKeys = [];
+        foreach ($milestones as $ms) {
+            if ((int)($ms['days_remaining'] ?? -1) !== 0) {
+                continue;
+            }
+            $mType = (string)($ms['type'] ?? 'milestone');
+            $tId = (string)($ms['user_id'] ?? 'event');
+            $tStr = (string)($ms['target_date'] ?? $today->format('Y-m-d'));
+            $tTs = strtotime($tStr);
+            $tYear = (int)date('Y', $tTs !== false ? $tTs : time());
+            $day0LinkKeys[] = MilestoneSurpriseBridgeService::buildMilestoneKey($normCode, $mType, $tId, $tYear);
+        }
+        $batchedPartyLinks = [];
+        if ($day0LinkKeys !== []) {
+            try {
+                $batchedPartyLinks = $this->bridge()->findLinksForKeys($day0LinkKeys);
+            } catch (\Throwable) {
+                $batchedPartyLinks = [];
+            }
+        }
+
         foreach ($milestones as $ms) {
             $daysRemaining = (int)($ms['days_remaining'] ?? -1);
             if ($daysRemaining < 0 || $daysRemaining > 7) {
@@ -782,20 +825,16 @@ class MemoryMilestoneService
             $title = (string)($ms['title'] ?? 'Family Milestone');
             $subtitle = !empty($ms['subtitle']) ? (string)$ms['subtitle'] : 'Celebration';
 
-            // Check if already published for this family, milestone, target, interval, and date
-            $chkStmt = $this->db->prepare(
-                "SELECT 1 FROM family_milestone_feed_runs
-                 WHERE family_code = ? AND milestone_type = ? AND target_id = ? AND interval_days = ? AND event_date = ?
-                 LIMIT 1"
-            );
-            $chkStmt->execute([$normCode, $msType, $targetId, $canonicalIntervalDays, $eventDateIso]);
-            if ($chkStmt->fetchColumn() !== false) {
-                continue;
-            }
-
+            $avatarFilename = $this->resolveMemberAvatar($ms, $normCode);
+            $cardTitle = $this->formatMilestoneCardTitle($ms, $normCode);
+            $isBirthdayEvent = $msType === 'birthday'
+                || stripos($subtitle, 'birthday') !== false
+                || stripos($title, 'birthday') !== false;
+            $baseTimeMs = function_exists('milliSeconds') ? (int)\milliSeconds() : (int)(microtime(true) * 1000);
+            $celebrantName = trim((string)preg_replace("/(?:'s|’s)?\s+birthday.*$/iu", '', $title)) ?: $title;
             $message = match ($daysRemaining) {
                 0 => match ($msType) {
-                    'birthday' => "🎂 Happy Birthday! Today we celebrate {$title}!\n\nJoin the whole family in showering love, warm memories, and best wishes in the comments below! ✨",
+                    'birthday' => "🎉🎂 Happy Birthday, {$celebrantName}! 🎈\n\nCake's out, candles are lit. Drop a wish, a funny memory or your best birthday GIF in the comments 👇",
                     'anniversary' => "💍 Happy Wedding Anniversary! Today we honour {$title} ({$subtitle})!\n\nMay your love and companionship continue to shine as an inspiration for our whole family dynasty. Leave your congratulations below! 🥂",
                     default => "🎉 Family Gathering Today: {$title} ({$subtitle})!\n\nLooking forward to creating wonderful memories together today. See you all there!",
                 },
@@ -811,130 +850,196 @@ class MemoryMilestoneService
                 },
             };
 
-            // Synthesise high-prestige milestone celebration card with celebrant avatar
-            $avatarFilename = $this->resolveMemberAvatar($ms, $normCode);
-            $cardTitle = $this->formatMilestoneCardTitle($ms, $normCode);
-            $isBirthdayEvent = $msType === 'birthday'
-                || stripos($subtitle, 'birthday') !== false
-                || stripos($title, 'birthday') !== false;
-            $rawMeaningful = trim((string)($ms['meaningful_message'] ?? ''));
-            $cardMeaningfulMessage = $rawMeaningful !== ''
-                ? $rawMeaningful
-                : ($isBirthdayEvent
-                    ? ($this->getBirthdayMeaningfulMessage(isset($ms['age']) && is_numeric($ms['age']) ? (int)$ms['age'] : null, $cardTitle)
-                        ?: 'Another wonderful year of laughter, growth, and shared memories that enrich our family legacy.')
-                    : 'Honouring this cherished milestone in our family.');
-
-            $cardData = [
-                'title' => $cardTitle,
-                'subtitle' => $subtitle,
-                'days_remaining' => $daysRemaining,
-                'target_date' => (string)($ms['target_date'] ?? $targetDateStr),
-                'avatar' => $avatarFilename,
-                'meaningful_message' => $cardMeaningfulMessage,
-            ];
-            $periodKey = $eventDateIso . '_' . $intervalLabel . '_' . substr(hash('sha256', $targetId . $title . '_v2'), 0, 8);
-            $cardImage = FamilyHistorianCardRenderer::renderAndSave('milestone_spotlight', $cardData, $normCode, $periodKey);
-
-            $celebratoryMetaJson = null;
+            $partyRow = null;
+            $revealUrls = ['card_view_url' => '', 'card_sign_url' => '', 'video_cinema_url' => '', 'video_record_url' => ''];
+            $contribCounts = ['signature_count' => null, 'video_count' => null];
             if ($daysRemaining === 0) {
                 $targetYear = (int) date('Y', strtotime($eventDateIso) ?: time());
                 $msKey = MilestoneSurpriseBridgeService::buildMilestoneKey($normCode, $msType, $targetId, $targetYear);
-                $partyLinks = [];
-                try {
-                    $partyLinks = (new MilestoneSurpriseBridgeService($this->db))->findLinksForKeys([$msKey]);
-                } catch (\Throwable) {
-                    $partyLinks = [];
+                $partyRow = is_array($batchedPartyLinks[$msKey] ?? null) ? $batchedPartyLinks[$msKey] : null;
+                if ($partyRow !== null) {
+                    try {
+                        $revealUrls = MilestoneSurpriseBridgeService::resolveRevealUrls($partyRow);
+                        $contribCounts = $this->bridge()->fetchContributionCounts($partyRow);
+                    } catch (\Throwable) {
+                        $partyRow = null;
+                    }
                 }
-                $partyRow = $partyLinks[$msKey] ?? null;
-                $signedCardUrl = is_array($partyRow) ? trim((string)($partyRow['card_guest_url'] ?? '')) : '';
-                $remotionUrl = '/member/milestones/celebration-card?' . http_build_query([
-                    'type' => $msType,
-                    'entity_id' => $targetId,
-                    'title' => $cardTitle,
-                    'date' => (string)($ms['target_date'] ?? $targetDateStr),
-                ]);
-
-                $message .= "\n\n🎬 Watch the Remotion Celebratory Card: {$remotionUrl}";
-                if ($signedCardUrl !== '') {
-                    $message .= "\n💌 View the Signed PartyPlatform Card: {$signedCardUrl}";
-                }
-
-                $celebratoryMetaJson = json_encode([
-                    'celebratory_remotion' => [
-                        'title' => $cardTitle,
-                        'type' => $msType,
-                        'remotion_url' => $remotionUrl,
-                        'signed_card_url' => $signedCardUrl,
-                        'party_event_id' => is_array($partyRow) ? (string)($partyRow['party_event_id'] ?? '') : '',
-                    ],
-                ], JSON_UNESCAPED_SLASHES) ?: null;
             }
 
-            try {
-                $this->db->beginTransaction();
+            // 1. Main Milestone Spotlight post (if not already published for this interval)
+            if (!$this->hasMilestoneFeedRun($normCode, $msType, $targetId, $canonicalIntervalDays, $eventDateIso)) {
+                $rawMeaningful = trim((string)($ms['meaningful_message'] ?? ''));
+                $cardMeaningfulMessage = $rawMeaningful !== ''
+                    ? $rawMeaningful
+                    : ($isBirthdayEvent
+                        ? ($this->getBirthdayMeaningfulMessage(isset($ms['age']) && is_numeric($ms['age']) ? (int)$ms['age'] : null, $cardTitle)
+                            ?: 'Another wonderful year of laughter, growth, and shared memories that enrich our family legacy.')
+                        : 'Honouring this cherished milestone in our family.');
 
-                $timeMs = function_exists('milliSeconds') ? \milliSeconds() : (string)(int)(microtime(true) * 1000);
-                $insPost = $this->db->prepare(
-                    "INSERT INTO post (id, fullName, profileImg, postMessage, postFamCode, post_img0, media_meta, target_scope, post_time, post_status, date_created)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, 'all', ?, 'published', NOW())"
-                );
-                $insPost->execute([
-                    \App\services\FamilyHistorianService::HISTORIAN_ID,
-                    \App\services\FamilyHistorianService::HISTORIAN_NAME,
-                    \App\services\FamilyHistorianService::HISTORIAN_AVATAR,
-                    $message,
-                    $normCode,
-                    $cardImage,
-                    $celebratoryMetaJson,
-                    $timeMs,
-                ]);
-                $postNo = (int)$this->db->lastInsertId();
+                $cardData = [
+                    'title' => $cardTitle,
+                    'subtitle' => $subtitle,
+                    'days_remaining' => $daysRemaining,
+                    'target_date' => (string)($ms['target_date'] ?? $targetDateStr),
+                    'avatar' => $avatarFilename,
+                    'meaningful_message' => $cardMeaningfulMessage,
+                    'is_birthday' => $isBirthdayEvent,
+                ];
+                $periodKey = $eventDateIso . '_' . $intervalLabel . '_' . substr(hash('sha256', $targetId . $title . '_v2'), 0, 8);
+                $cardImage = FamilyHistorianCardRenderer::renderAndSave('milestone_spotlight', $cardData, $normCode, $periodKey);
 
-                $insRun = $this->db->prepare(
-                    "INSERT INTO family_milestone_feed_runs (family_code, milestone_type, target_id, interval_days, event_date, post_no, created_at)
-                     VALUES (?, ?, ?, ?, ?, ?, NOW())"
-                );
-                $insRun->execute([
+                $celebratoryMetaJson = null;
+                if ($daysRemaining === 0) {
+                    $remotionUrl = '/member/milestones/celebration-card?' . http_build_query([
+                        'type' => $msType,
+                        'entity_id' => $targetId,
+                        'title' => $cardTitle,
+                        'date' => (string)($ms['target_date'] ?? $targetDateStr),
+                    ]);
+                    $hasSeparateCardPost = $revealUrls['card_view_url'] !== '';
+                    $hasSeparateVideoPost = $revealUrls['video_cinema_url'] !== ''
+                        && ($contribCounts['video_count'] === null || $contribCounts['video_count'] > 0);
+                    $allowMainVideoFallback = !$hasSeparateVideoPost && $contribCounts['video_count'] !== 0;
+
+                    $celebratoryMetaJson = json_encode([
+                        'celebratory_remotion' => [
+                            'kind' => $msType,
+                            'title' => $cardTitle,
+                            'type' => $msType,
+                            'remotion_url' => $remotionUrl,
+                            'signed_card_url' => $hasSeparateCardPost ? '' : $revealUrls['card_view_url'],
+                            'goodwill_video_url' => $allowMainVideoFallback ? $revealUrls['video_cinema_url'] : '',
+                            'party_event_id' => is_array($partyRow) ? (string)($partyRow['party_event_id'] ?? '') : '',
+                        ],
+                    ], JSON_UNESCAPED_SLASHES) ?: null;
+                }
+
+                $tagTarget = ($daysRemaining === 0 && $msType === 'birthday') ? $targetId : '';
+                $mainRes = $this->publishHistorianMilestonePost(
                     $normCode,
                     $msType,
                     $targetId,
                     $canonicalIntervalDays,
                     $eventDateIso,
-                    $postNo,
-                ]);
+                    $message,
+                    $cardImage,
+                    $celebratoryMetaJson,
+                    (string)$baseTimeMs,
+                    $title,
+                    $daysRemaining,
+                    $tagTarget,
+                    "Family Historian tagged you in a birthday celebration post! 🎂"
+                );
+                if ($mainRes !== null) {
+                    $publishedCount++;
+                    $publishedPosts[] = $mainRes;
+                }
+            }
 
-                $this->db->commit();
+            // 2. Day-0 Separate Reveal Posts for Linked PartyPlatform Group Card & Goodwill Video
+            if ($daysRemaining === 0 && $partyRow !== null && in_array($msType, ['birthday', 'anniversary'], true)) {
+                $partyEventId = (string)($partyRow['party_event_id'] ?? '');
+                $displayDate = (string)($ms['target_date'] ?? $targetDateStr);
+                $revealPeriodBase = $eventDateIso . '_0d_' . substr(hash('sha256', $targetId . $title . '_reveal_v1'), 0, 8);
+                $tagTarget = $msType === 'birthday' ? $targetId : '';
 
-                // Broadcast Pusher update
-                try {
-                    Pusher::broadcastToFamily($normCode, 'new-post', [[
-                        'post_no' => $postNo,
-                        'id' => \App\services\FamilyHistorianService::HISTORIAN_ID,
-                        'fullName' => \App\services\FamilyHistorianService::HISTORIAN_NAME,
-                        'profileImg' => \App\services\FamilyHistorianService::HISTORIAN_AVATAR,
-                        'postMessage' => $message,
-                        'postFamCode' => $normCode,
-                        'post_img0' => $cardImage,
-                        'date_created' => date('Y-m-d H:i:s'),
-                    ]]);
-                } catch (\Throwable $pe) {
-                    \error_log('[dispatchMilestoneFeedPostsForFamily] Pusher broadcast: ' . $pe->getMessage());
+                // 2a. Signed Group Greeting Card post
+                $cardRunType = $msType . '_group_card';
+                if ($revealUrls['card_view_url'] !== '' && !$this->hasMilestoneFeedRun($normCode, $cardRunType, $targetId, 0, $eventDateIso)) {
+                    $cardPreviewImg = FamilyHistorianCardRenderer::renderAndSave('birthday_group_card', [
+                        'title' => $cardTitle,
+                        'milestone_type' => $msType,
+                        'target_date' => $displayDate,
+                        'avatar' => $avatarFilename,
+                        'signature_count' => $contribCounts['signature_count'],
+                    ], $normCode, $revealPeriodBase . '_group_card');
+
+                    $cardCaption = $msType === 'anniversary'
+                        ? "💌 Surprise, {$celebrantName}! Your family has been secretly signing an anniversary keepsake card just for you.\n\nOpen it below to read every heartfelt message — and there's still time to add yours! ✨"
+                        : "💌 Surprise, {$celebrantName}! Your family has been secretly signing a special birthday card just for you.\n\nOpen it below to read every heartfelt message — and if you haven't signed yet, there's still time to add yours! ✨";
+
+                    $cardMetaJson = json_encode([
+                        'celebratory_remotion' => [
+                            'kind' => 'group_card',
+                            'title' => $cardTitle,
+                            'type' => $msType,
+                            'card_view_url' => $revealUrls['card_view_url'],
+                            'card_sign_url' => $revealUrls['card_sign_url'],
+                            'signature_count' => $contribCounts['signature_count'],
+                            'party_event_id' => $partyEventId,
+                        ],
+                    ], JSON_UNESCAPED_SLASHES) ?: null;
+
+                    $cardRes = $this->publishHistorianMilestonePost(
+                        $normCode,
+                        $cardRunType,
+                        $targetId,
+                        0,
+                        $eventDateIso,
+                        $cardCaption,
+                        $cardPreviewImg,
+                        $cardMetaJson,
+                        (string)($baseTimeMs + 1000),
+                        $title . ' — Signed Group Card',
+                        0,
+                        $tagTarget,
+                        "Family Historian tagged you in your surprise signed group card! 💌"
+                    );
+                    if ($cardRes !== null) {
+                        $publishedCount++;
+                        $publishedPosts[] = $cardRes;
+                    }
                 }
 
-                $publishedCount++;
-                $publishedPosts[] = [
-                    'post_no' => $postNo,
-                    'milestone_type' => $msType,
-                    'title' => $title,
-                    'interval_days' => $daysRemaining,
-                    'post_img0' => $cardImage,
-                ];
-            } catch (\Throwable $e) {
-                if ($this->db->inTransaction()) {
-                    $this->db->rollBack();
+                // 2b. Goodwill Video Cinema post (suppressed when PartyPlatform explicitly reports 0 videos)
+                $videoRunType = $msType . '_goodwill_video';
+                $hasGoodwillVideos = ($contribCounts['video_count'] === null || $contribCounts['video_count'] > 0);
+                if ($revealUrls['video_cinema_url'] !== '' && $hasGoodwillVideos && !$this->hasMilestoneFeedRun($normCode, $videoRunType, $targetId, 0, $eventDateIso)) {
+                    $videoPreviewImg = FamilyHistorianCardRenderer::renderAndSave('birthday_goodwill_video', [
+                        'title' => $cardTitle,
+                        'milestone_type' => $msType,
+                        'target_date' => $displayDate,
+                        'avatar' => $avatarFilename,
+                        'video_count' => $contribCounts['video_count'],
+                    ], $normCode, $revealPeriodBase . '_goodwill_video');
+
+                    $videoCaption = $msType === 'anniversary'
+                        ? "🎬 Lights, camera, family love! Relatives and friends recorded special anniversary video tributes for {$celebrantName}.\n\nHit play below to watch your Goodwill Cinema premiere! 🍿✨"
+                        : "🎬 Lights, camera, birthday love! Family and friends recorded special video tributes just for you, {$celebrantName}.\n\nHit play below to watch your Goodwill Cinema premiere! 🍿✨";
+
+                    $videoMetaJson = json_encode([
+                        'celebratory_remotion' => [
+                            'kind' => 'goodwill_video',
+                            'title' => $cardTitle,
+                            'type' => $msType,
+                            'video_cinema_url' => $revealUrls['video_cinema_url'],
+                            'video_record_url' => $revealUrls['video_record_url'],
+                            'video_count' => $contribCounts['video_count'],
+                            'party_event_id' => $partyEventId,
+                        ],
+                    ], JSON_UNESCAPED_SLASHES) ?: null;
+
+                    $videoRes = $this->publishHistorianMilestonePost(
+                        $normCode,
+                        $videoRunType,
+                        $targetId,
+                        0,
+                        $eventDateIso,
+                        $videoCaption,
+                        $videoPreviewImg,
+                        $videoMetaJson,
+                        (string)($baseTimeMs + 2000),
+                        $title . ' — Goodwill Video Tributes',
+                        0,
+                        $tagTarget,
+                        "Family Historian tagged you in your birthday goodwill video premiere! 🎬"
+                    );
+                    if ($videoRes !== null) {
+                        $publishedCount++;
+                        $publishedPosts[] = $videoRes;
+                    }
                 }
-                \error_log('[dispatchMilestoneFeedPostsForFamily] ' . $e->getMessage());
             }
         }
 
@@ -942,6 +1047,162 @@ class MemoryMilestoneService
             'published_count' => $publishedCount,
             'posts' => $publishedPosts,
         ];
+    }
+
+    private function hasMilestoneFeedRun(string $famCode, string $msType, string $targetId, int $intervalDays, string $eventDateIso): bool
+    {
+        $chkStmt = $this->db->prepare(
+            "SELECT 1 FROM family_milestone_feed_runs
+             WHERE family_code = ? AND milestone_type = ? AND target_id = ? AND interval_days = ? AND event_date = ?
+             LIMIT 1"
+        );
+        $chkStmt->execute([$famCode, $msType, $targetId, $intervalDays, $eventDateIso]);
+        return $chkStmt->fetchColumn() !== false;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function publishHistorianMilestonePost(
+        string $normCode,
+        string $runType,
+        string $targetId,
+        int $intervalDays,
+        string $eventDateIso,
+        string $message,
+        ?string $cardImage,
+        ?string $metaJson,
+        string $timeMs,
+        string $summaryTitle,
+        int $daysRemaining,
+        string $celebrantTagId,
+        string $tagNotifContent
+    ): ?array {
+        try {
+            $this->db->beginTransaction();
+
+            $insPost = $this->db->prepare(
+                "INSERT INTO post (id, fullName, profileImg, postMessage, postFamCode, post_img0, media_meta, target_scope, post_time, post_status, date_created)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'all', ?, 'published', NOW())"
+            );
+            $insPost->execute([
+                \App\services\FamilyHistorianService::HISTORIAN_ID,
+                \App\services\FamilyHistorianService::HISTORIAN_NAME,
+                \App\services\FamilyHistorianService::HISTORIAN_AVATAR,
+                $message,
+                $normCode,
+                $cardImage,
+                $metaJson,
+                $timeMs,
+            ]);
+            $postNo = (int)$this->db->lastInsertId();
+
+            $insRun = $this->db->prepare(
+                "INSERT INTO family_milestone_feed_runs (family_code, milestone_type, target_id, interval_days, event_date, post_no, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, NOW())"
+            );
+            $insRun->execute([
+                $normCode,
+                $runType,
+                $targetId,
+                $intervalDays,
+                $eventDateIso,
+                $postNo,
+            ]);
+
+            $this->db->commit();
+
+            if ($celebrantTagId !== '') {
+                $this->tagCelebrantOnPost($postNo, $celebrantTagId, $normCode, $tagNotifContent);
+            }
+
+            try {
+                Pusher::broadcastToFamily($normCode, 'new-post', [[
+                    'post_no' => $postNo,
+                    'id' => \App\services\FamilyHistorianService::HISTORIAN_ID,
+                    'fullName' => \App\services\FamilyHistorianService::HISTORIAN_NAME,
+                    'profileImg' => \App\services\FamilyHistorianService::HISTORIAN_AVATAR,
+                    'postMessage' => $message,
+                    'postFamCode' => $normCode,
+                    'post_img0' => $cardImage,
+                    'date_created' => date('Y-m-d H:i:s'),
+                ]]);
+            } catch (\Throwable $pe) {
+                \error_log('[dispatchMilestoneFeedPostsForFamily] Pusher broadcast: ' . $pe->getMessage());
+            }
+
+            return [
+                'post_no' => $postNo,
+                'milestone_type' => $runType,
+                'title' => $summaryTitle,
+                'interval_days' => $daysRemaining,
+                'post_img0' => $cardImage,
+            ];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            \error_log('[dispatchMilestoneFeedPostsForFamily] ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Tag an active family member on a Historian reveal post and issue a Post Tag notification.
+     */
+    private function tagCelebrantOnPost(int $postNo, string $celebrantId, string $famCode, string $notifContent): void
+    {
+        $cleanUserId = trim($celebrantId);
+        if ($postNo <= 0 || $cleanUserId === '' || $cleanUserId === 'event') {
+            return;
+        }
+
+        try {
+            $cleanCode = strtoupper(ltrim(trim($famCode), '#'));
+            $verifyStmt = $this->db->prepare(
+                "SELECT p.id FROM personal p
+                 WHERE p.id = ? AND p.deleted_at IS NULL
+                   AND (
+                     UPPER(TRIM(REPLACE(COALESCE(p.famCode, ''), '#', ''))) = ?
+                     OR UPPER(TRIM(REPLACE(COALESCE(p.familyCode2, ''), '#', ''))) = ?
+                     OR EXISTS (
+                       SELECT 1 FROM user_families uf
+                       WHERE uf.user_id = p.id AND LOWER(uf.status) = 'approved'
+                         AND UPPER(TRIM(REPLACE(uf.family_code, '#', ''))) = ?
+                     )
+                   )
+                 LIMIT 1"
+            );
+            $verifyStmt->execute([$cleanUserId, $cleanCode, $cleanCode, $cleanCode]);
+            if ($verifyStmt->fetchColumn() === false) {
+                return;
+            }
+
+            $historianId = \App\services\FamilyHistorianService::HISTORIAN_ID;
+            $historianName = \App\services\FamilyHistorianService::HISTORIAN_NAME;
+
+            $tagStmt = $this->db->prepare(
+                "INSERT INTO post_tags (post_no, user_id, tagged_by, created_at)
+                 VALUES (?, ?, ?, NOW())
+                 ON DUPLICATE KEY UPDATE tagged_by = VALUES(tagged_by)"
+            );
+            $tagStmt->execute([$postNo, $cleanUserId, $historianId]);
+
+            $notifStmt = $this->db->prepare(
+                "INSERT INTO notification
+                 (sender_id, receiver_id, sender_name, notification_name, notification_type, notification_content, action_url, notification_status, notification_date)
+                 VALUES (?, ?, ?, 'Post Tag', 'Post Tag', ?, ?, 'new', NOW())"
+            );
+            $notifStmt->execute([
+                $historianId,
+                $cleanUserId,
+                $historianName,
+                $notifContent,
+                "/profilePage?post_no={$postNo}#post{$postNo}",
+            ]);
+        } catch (\Throwable $e) {
+            \error_log('[MemoryMilestoneService::tagCelebrantOnPost] ' . $e->getMessage());
+        }
     }
 
     /**

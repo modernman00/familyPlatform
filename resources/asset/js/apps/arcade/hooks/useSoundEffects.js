@@ -192,6 +192,97 @@ export function useSoundEffects() {
     } catch (_) {}
   }, [soundEnabled]);
 
+  const playSlotTick = useCallback((step = 0) => {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const freq = 520 + (Number(step) % 8) * 45;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.03);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+      osc.start(now);
+      osc.stop(now + 0.035);
+    } catch (_) {}
+  }, [soundEnabled]);
+
+  const playPowerCharge = useCallback(() => {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.24);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1600, now);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => { osc.disconnect(); filter.disconnect(); gain.disconnect(); };
+      osc.start(now);
+      osc.stop(now + 0.27);
+    } catch (_) {}
+  }, [soundEnabled]);
+
+  const playVaultUnlock = useCallback(() => {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      [392.0, 523.25, 659.25, 1046.5].forEach((freq, idx) => {
+        const start = now + idx * 0.06;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.11, start);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+        osc.start(start);
+        osc.stop(start + 0.44);
+      });
+    } catch (_) {}
+  }, [soundEnabled]);
+
+  const playPegBounce = useCallback((pitchIdx = 0) => {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    try {
+      const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(scale[Math.abs(Number(pitchIdx) || 0) % scale.length], now);
+      gain.gain.setValueAtTime(0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } catch (_) {}
+  }, [soundEnabled]);
+
   return {
     soundEnabled,
     toggleSound,
@@ -200,6 +291,10 @@ export function useSoundEffects() {
     playError,
     playRowComplete,
     playVictory,
+    playSlotTick,
+    playPowerCharge,
+    playVaultUnlock,
+    playPegBounce,
   };
 }
 

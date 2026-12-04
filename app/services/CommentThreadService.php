@@ -147,7 +147,7 @@ final class CommentThreadService
                     userId: $targetId,
                     message: $message,
                     url: $url,
-                    title: 'Family Platform',
+                    title: '💬 ' . ($authorName !== '' ? $authorName : 'New Comment'),
                     tag: 'comment-' . $postNo
                 );
                 $notified[] = $targetId;

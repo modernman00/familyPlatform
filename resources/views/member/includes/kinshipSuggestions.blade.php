@@ -289,7 +289,8 @@
                         <div class="kin-portrait-container position-relative" style="height: 210px; width: 100%; overflow: hidden; background: #0f172a;">
                             @if($hasCustomPic)
                                 <img src="{{ $kinAvatar }}" alt="{{ $kinName }}" class="kin-portrait-img" 
-                                     style="width: 100%; height: 100%; object-fit: cover; object-position: center 20%; display: block; transition: transform 0.4s ease;" 
+                                     data-smart-portrait="1"
+                                     style="width: 100%; height: 100%; object-fit: cover; object-position: center 35%; display: block; transition: transform 0.4s ease, object-position 0.25s ease-out;" 
                                      loading="lazy" 
                                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                                 <!-- Regal fallback avatar if image fails -->

@@ -105,7 +105,7 @@ final class FamilyHistorianCardRenderer
     private static function resolveOutputHeight(string $pillar, array $data): int
     {
         $resolved = match ($pillar) {
-            'milestone_spotlight' => self::SPOTLIGHT_HEIGHT,
+            'milestone_spotlight', 'birthday_group_card', 'birthday_goodwill_video' => self::SPOTLIGHT_HEIGHT,
             'monthly_birthdays' => (function () use ($data): int {
                 $members = is_array($data['members'] ?? null) ? array_slice($data['members'], 0, 6) : [];
                 $rows = max(1, (int)ceil(max(1, count($members)) / 2));
@@ -153,7 +153,13 @@ final class FamilyHistorianCardRenderer
         imagesavealpha($img, true);
 
         $palette = self::paletteForPillar($pillar);
-        if ($pillar === 'milestone_spotlight') {
+        if ($pillar === 'milestone_spotlight' && self::isBirthdayData($data)) {
+            self::drawBirthdayPartyBody($img, $w, $h, $data, $root, $famCode);
+        } elseif ($pillar === 'birthday_group_card') {
+            self::drawGroupCardRevealBody($img, $w, $h, $data, $root, $famCode);
+        } elseif ($pillar === 'birthday_goodwill_video') {
+            self::drawGoodwillVideoRevealBody($img, $w, $h, $data, $root, $famCode);
+        } elseif ($pillar === 'milestone_spotlight') {
             self::drawMilestoneSpotlightBody($img, $w, $h, $data, $palette, $root, $famCode);
         } else {
             self::drawGradientBackground($img, $w, $h, $palette['bg_top'], $palette['bg_bottom']);
@@ -776,6 +782,343 @@ final class FamilyHistorianCardRenderer
     }
 
     /**
+     * Detect whether a milestone_spotlight payload is a personal birthday.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function isBirthdayData(array $data): bool
+    {
+        if (!empty($data['is_birthday'])) {
+            return true;
+        }
+        $hay = strtolower((string)($data['title'] ?? '') . ' ' . (string)($data['subtitle'] ?? ''));
+        return str_contains($hay, 'birthday') && !str_contains($hay, 'anniversary');
+    }
+
+    /**
+     * Studio-grade 3D party poster for birthdays.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function drawBirthdayPartyBody(GdImage $img, int $w, int $h, array $data, string $root, string $famCode): void
+    {
+        $title = self::stripEmojis(trim((string)($data['title'] ?? 'Family Birthday')));
+        $celebrant = self::extractCelebrantName($title);
+        $firstName = (string)(preg_split('/\s+/', $celebrant)[0] ?? $celebrant);
+        $daysRemaining = max(0, (int)($data['days_remaining'] ?? 0));
+        $targetDate = trim((string)($data['target_date'] ?? ''));
+
+        [$scriptWord, $bigWord] = match (true) {
+            $daysRemaining === 0 => ['Happy', 'BIRTHDAY!'],
+            $daysRemaining === 1 => ['Party', 'TOMORROW!'],
+            default => ['Get ready', 'TO PARTY!'],
+        };
+        $badgeText = match (true) {
+            $daysRemaining === 0 => "TODAY'S THE DAY!",
+            $daysRemaining === 1 => '1 DAY TO GO!',
+            default => $daysRemaining . ' DAYS TO GO!',
+        };
+        $lines = $daysRemaining === 0
+            ? [
+                "Cake first, questions later! Send {$firstName} some birthday love below.",
+                "Another lap around the sun! Drop {$firstName} a birthday wish below.",
+                "Officially one year more fabulous. Leave {$firstName} a shout-out!",
+                "Candles lit, music on! Tell {$firstName} why they are brilliant.",
+                "Party hats on, family! Flood {$firstName}'s comments with love.",
+            ]
+            : [
+                "Psst... get your wishes ready. {$firstName}'s big day is nearly here!",
+                "Countdown on! Start planning something special for {$firstName}.",
+            ];
+        $customMsg = self::stripEmojis(trim((string)($data['custom_message'] ?? '')));
+        $callout = $customMsg !== '' ? $customMsg : $lines[(int)sprintf('%u', crc32($title . $targetDate)) % count($lines)];
+
+        self::drawStudioRevealLayout($img, $w, $h, $data, $root, $famCode, [
+            'backdrop' => 'birthday_party_backdrop.jpg',
+            'fallback_top' => [112, 26, 117],
+            'fallback_bottom' => [46, 16, 101],
+            'scrim' => [28, 7, 56],
+            'accent_ring' => [244, 114, 182],
+            'badge_bg' => [157, 23, 77],
+            'script' => $scriptWord,
+            'headline' => $bigWord,
+            'badge' => $badgeText,
+            'callout' => $callout,
+            'cinema_frame' => false,
+        ]);
+    }
+
+    /**
+     * Studio-grade Day-0 Signed Group Greeting Card reveal poster.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function drawGroupCardRevealBody(GdImage $img, int $w, int $h, array $data, string $root, string $famCode): void
+    {
+        $title = self::stripEmojis(trim((string)($data['title'] ?? 'Family Celebration')));
+        $celebrant = self::extractCelebrantName($title);
+        $isAnniversary = strtolower((string)($data['milestone_type'] ?? '')) === 'anniversary'
+            || str_contains(strtolower($title), 'anniversary');
+        $sigCount = isset($data['signature_count']) && is_numeric($data['signature_count']) ? (int)$data['signature_count'] : 0;
+        $badgeText = $sigCount > 0
+            ? ('SIGNED BY ' . $sigCount . ' ' . ($sigCount === 1 ? 'RELATIVE' : 'RELATIVES'))
+            : 'SIGNED WITH LOVE BY FAMILY';
+
+        self::drawStudioRevealLayout($img, $w, $h, $data, $root, $famCode, [
+            'backdrop' => 'group_card_reveal_backdrop.jpg',
+            'fallback_top' => [107, 18, 38],
+            'fallback_bottom' => [46, 16, 101],
+            'scrim' => [36, 8, 28],
+            'accent_ring' => [217, 119, 6],
+            'badge_bg' => [136, 19, 55],
+            'script' => 'Surprise!',
+            'headline' => 'SIGNED CARD',
+            'badge' => $badgeText,
+            'callout' => $isAnniversary
+                ? "Open {$celebrant}'s family anniversary card to read every heartfelt note."
+                : "Open {$celebrant}'s family birthday card to read every heartfelt note.",
+            'cinema_frame' => false,
+        ]);
+    }
+
+    /**
+     * Studio-grade Day-0 Goodwill Video Cinema reveal poster.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function drawGoodwillVideoRevealBody(GdImage $img, int $w, int $h, array $data, string $root, string $famCode): void
+    {
+        $title = self::stripEmojis(trim((string)($data['title'] ?? 'Family Celebration')));
+        $celebrant = self::extractCelebrantName($title);
+        $isAnniversary = strtolower((string)($data['milestone_type'] ?? '')) === 'anniversary'
+            || str_contains(strtolower($title), 'anniversary');
+        $vidCount = isset($data['video_count']) && is_numeric($data['video_count']) ? (int)$data['video_count'] : 0;
+        $badgeText = $vidCount > 0
+            ? ($vidCount . ' VIDEO ' . ($vidCount === 1 ? 'TRIBUTE' : 'TRIBUTES'))
+            : 'GOODWILL CINEMA PREMIERE';
+
+        self::drawStudioRevealLayout($img, $w, $h, $data, $root, $famCode, [
+            'backdrop' => 'goodwill_video_reveal_backdrop.jpg',
+            'fallback_top' => [49, 46, 129],
+            'fallback_bottom' => [15, 23, 42],
+            'scrim' => [18, 12, 46],
+            'accent_ring' => [236, 72, 153],
+            'badge_bg' => [109, 40, 217],
+            'script' => 'Lights, Camera...',
+            'headline' => 'VIDEO TRIBUTES',
+            'badge' => $badgeText,
+            'callout' => $isAnniversary
+                ? "Hit play to watch heartfelt anniversary videos recorded for {$celebrant}."
+                : "Hit play to watch heartfelt birthday videos recorded for {$celebrant}.",
+            'cinema_frame' => true,
+        ]);
+    }
+
+    private static function extractCelebrantName(string $title): string
+    {
+        $clean = trim((string)preg_replace("/(?:'s|’s)?\s+(?:birthday|anniversary|wedding|celebration).*$/iu", '', $title));
+        return $clean !== '' ? $clean : $title;
+    }
+
+    /**
+     * Shared studio reveal layout for birthday, group-card, and goodwill-video posters.
+     *
+     * @param array<string, mixed> $data
+     * @param array{
+     *   backdrop: string,
+     *   fallback_top: array{0:int,1:int,2:int},
+     *   fallback_bottom: array{0:int,1:int,2:int},
+     *   scrim: array{0:int,1:int,2:int},
+     *   accent_ring: array{0:int,1:int,2:int},
+     *   badge_bg: array{0:int,1:int,2:int},
+     *   script: string,
+     *   headline: string,
+     *   badge: string,
+     *   callout: string,
+     *   cinema_frame: bool
+     * } $cfg
+     */
+    private static function drawStudioRevealLayout(GdImage $img, int $w, int $h, array $data, string $root, string $famCode, array $cfg): void
+    {
+        $display = self::font('sans_bold');
+        $playfair = self::font('playfair');
+        $script = self::font('script');
+
+        $title = self::stripEmojis(trim((string)($data['title'] ?? 'Family Birthday')));
+        $celebrant = self::extractCelebrantName($title);
+        $targetDate = trim((string)($data['target_date'] ?? ''));
+        $ts = $targetDate !== '' ? strtotime($targetDate) : false;
+        $dateLabel = $ts !== false ? strtoupper(date('j F', $ts)) : '';
+        $age = isset($data['age']) && is_numeric($data['age']) ? (int)$data['age'] : 0;
+        $cleanCode = '#' . ltrim(strtoupper(trim($famCode !== '' ? $famCode : 'FAMILY')), '#');
+
+        $gold = [253, 224, 71];
+        $champagne = [254, 243, 199];
+        $white = [255, 255, 255];
+        $scrim = $cfg['scrim'];
+
+        // 1. Studio 3D backdrop with gradient fallback
+        $backdropPath = $root . '/resources/images/' . $cfg['backdrop'];
+        $bgLoaded = false;
+        if (is_file($backdropPath)) {
+            $bg = @imagecreatefromjpeg($backdropPath);
+            if ($bg !== false) {
+                $bw = imagesx($bg);
+                $bh = imagesy($bg);
+                $scale = max($w / $bw, $h / $bh);
+                $dw = (int)round($bw * $scale);
+                $dh = (int)round($bh * $scale);
+                imagecopyresampled($img, $bg, (int)round(($w - $dw) / 2), (int)round(($h - $dh) / 2), 0, 0, $dw, $dh, $bw, $bh);
+                imagedestroy($bg);
+                $bgLoaded = true;
+            }
+        }
+        if (!$bgLoaded) {
+            self::drawGradientBackground($img, $w, $h, $cfg['fallback_top'], $cfg['fallback_bottom']);
+        }
+
+        // Top & bottom scrims for crisp headline/footer legibility
+        for ($y = 0; $y < 520; $y++) {
+            $a = (int)(86 + (127 - 86) * ($y / 520));
+            imageline($img, 0, $y, $w, $y, self::col($img, $scrim, $a));
+        }
+        for ($y = $h - 520; $y < $h; $y++) {
+            $a = (int)(127 - (127 - 78) * (($y - ($h - 520)) / 520));
+            imageline($img, 0, $y, $w, $y, self::col($img, $scrim, $a));
+        }
+
+        $cx = intdiv($w, 2);
+        $avatarCy = 1085;
+        $avatarR = $cfg['cinema_frame'] ? 305 : 340;
+
+        // 2. Top Headline: Script kicker + Editorial display title
+        self::drawCenteredText($img, $cfg['script'], $script, 158, $cx + 4, 290, $scrim);
+        self::drawCenteredText($img, $cfg['script'], $script, 158, $cx, 284, $gold);
+
+        $bigSize = self::fitFontSize($cfg['headline'], $playfair, 174, 1560);
+        for ($d = 10; $d > 0; $d -= 2) {
+            self::drawCenteredText($img, $cfg['headline'], $playfair, $bigSize, $cx + $d, 510 + $d, $scrim);
+        }
+        self::drawCenteredText($img, $cfg['headline'], $playfair, $bigSize, $cx, 510, $white);
+
+        // Optional widescreen cinema stage frame behind the portrait (Goodwill Video card)
+        if ($cfg['cinema_frame']) {
+            $fX1 = 360;
+            $fX2 = $w - 360;
+            $fY1 = 685;
+            $fY2 = 1465;
+            self::drawFilledRoundedRect($img, $fX1 + 10, $fY1 + 16, $fX2 + 10, $fY2 + 16, 48, [8, 4, 24], 55);
+            self::drawFilledRoundedRect($img, $fX1 - 3, $fY1 - 3, $fX2 + 3, $fY2 + 3, 50, $gold, 35);
+            self::drawFilledRoundedRect($img, $fX1, $fY1, $fX2, $fY2, 48, [18, 12, 42], 24);
+        }
+
+        // 3. Soft smooth ambient halo + double bezel portrait medallion
+        for ($r = $avatarR + 170; $r > $avatarR + 30; $r -= 4) {
+            $alpha = (int)min(126, 121 + (($r - $avatarR) / 170) * 5);
+            imagefilledellipse($img, $cx, $avatarCy, $r * 2, $r * 2, self::col($img, $gold, $alpha));
+        }
+
+        imagefilledellipse($img, $cx + 8, $avatarCy + 18, ($avatarR + 44) * 2, ($avatarR + 44) * 2, self::col($img, $scrim, 65));
+        imagefilledellipse($img, $cx, $avatarCy, ($avatarR + 32) * 2, ($avatarR + 32) * 2, self::col($img, [234, 179, 8], 0));
+        imagefilledellipse($img, $cx, $avatarCy, ($avatarR + 18) * 2, ($avatarR + 18) * 2, self::col($img, $white, 0));
+        imagefilledellipse($img, $cx, $avatarCy, ($avatarR + 7) * 2, ($avatarR + 7) * 2, self::col($img, $cfg['accent_ring'], 0));
+        imagefilledellipse($img, $cx, $avatarCy, $avatarR * 2, $avatarR * 2, self::col($img, $scrim, 0));
+
+        $avatarName = trim((string)($data['avatar'] ?? ''));
+        if (!self::drawCircularAvatar($img, $avatarName, $cx, $avatarCy, $avatarR, $root)) {
+            self::drawCenteredText($img, self::initials($celebrant), $playfair, 174, $cx, $avatarCy + 64, $champagne);
+        }
+
+        // Play button medallion on the lower-right rim of the portrait (keeps face unobstructed)
+        if ($cfg['cinema_frame']) {
+            $px = $cx + $avatarR - 22;
+            $py = $avatarCy + $avatarR - 72;
+            imagefilledellipse($img, $px + 6, $py + 10, 178, 178, self::col($img, $scrim, 55));
+            imagefilledellipse($img, $px, $py, 170, 170, self::col($img, $white, 14));
+            imagefilledellipse($img, $px, $py, 142, 142, self::col($img, [219, 39, 119], 0));
+            imagefilledpolygon($img, [
+                $px - 20, $py - 34,
+                $px + 38, $py,
+                $px - 20, $py + 34,
+            ], self::col($img, $white, 0));
+        }
+
+        // 4. Pill seal overlapping bottom of portrait / cinema frame
+        $bbBadge = imagettfbbox(40, 0, $display, $cfg['badge']);
+        $badgeW = ($bbBadge !== false ? (int)abs($bbBadge[2] - $bbBadge[0]) : 440) + 110;
+        $badgeH = 90;
+        $badgeX = $cx - intdiv($badgeW, 2);
+        $badgeY = ($cfg['cinema_frame'] ? 1465 : ($avatarCy + $avatarR)) - 34;
+        self::drawFilledRoundedRect($img, $badgeX + 6, $badgeY + 10, $badgeX + $badgeW + 6, $badgeY + $badgeH + 10, 45, $scrim, 55);
+        self::drawFilledRoundedRect($img, $badgeX - 4, $badgeY - 4, $badgeX + $badgeW + 4, $badgeY + $badgeH + 4, 49, $gold, 0);
+        self::drawFilledRoundedRect($img, $badgeX, $badgeY, $badgeX + $badgeW, $badgeY + $badgeH, 45, $cfg['badge_bg'], 0);
+        self::drawCenteredText($img, $cfg['badge'], $display, 40, $cx, $badgeY + 59, $white);
+
+        // Optional milestone age seal (top-right of portrait) — only when explicitly passed
+        if (!$cfg['cinema_frame'] && $age > 0 && $age < 130) {
+            $ax = $cx + $avatarR - 20;
+            $ay = $avatarCy - $avatarR + 60;
+            imagefilledellipse($img, $ax + 6, $ay + 10, 230, 230, self::col($img, $scrim, 55));
+            imagefilledellipse($img, $ax, $ay, 224, 224, self::col($img, $gold, 0));
+            imagefilledellipse($img, $ax, $ay, 202, 202, self::col($img, $scrim, 0));
+            self::drawCenteredText($img, 'TURNS', $display, 30, $ax, $ay - 28, $champagne);
+            self::drawCenteredText($img, (string)$age, $playfair, 86, $ax, $ay + 58, $gold);
+        }
+
+        // 5. Frosted Glassmorphic Name Banner
+        $ribY1 = $badgeY + $badgeH + 42;
+        $ribY2 = $ribY1 + 186;
+        $nameSize = self::fitFontSize($celebrant, $playfair, 112, 1520);
+        $bbName = imagettfbbox($nameSize, 0, $playfair, $celebrant);
+        $nameW = $bbName !== false ? (int)abs($bbName[2] - $bbName[0]) : 1100;
+        $ribHalf = (int)max(560, intdiv($nameW, 2) + 120);
+        $ribX1 = $cx - $ribHalf;
+        $ribX2 = $cx + $ribHalf;
+
+        self::drawFilledRoundedRect($img, $ribX1 + 8, $ribY1 + 14, $ribX2 + 8, $ribY2 + 14, 42, $scrim, 55);
+        self::drawFilledRoundedRect($img, $ribX1 - 3, $ribY1 - 3, $ribX2 + 3, $ribY2 + 3, 45, $gold, 30);
+        self::drawFilledRoundedRect($img, $ribX1, $ribY1, $ribX2, $ribY2, 42, $scrim, 14);
+        self::drawCenteredText($img, $celebrant, $playfair, $nameSize, $cx, $ribY1 + intdiv($ribY2 - $ribY1, 2) + (int)($nameSize * 0.36), $white);
+
+        // 6. Narrowed Frosted Warm-Ivory Callout Card (keeps perimeter art clear)
+        $bubbleX1 = 420;
+        $bubbleX2 = $w - 420;
+        $bubbleY1 = $ribY2 + 42;
+        $bubbleLines = self::wrapText($cfg['callout'], $display, 44, $bubbleX2 - $bubbleX1 - 120, 2);
+        $bubbleY2 = $bubbleY1 + 80 + count($bubbleLines) * 70;
+
+        self::drawFilledRoundedRect($img, $bubbleX1 + 8, $bubbleY1 + 14, $bubbleX2 + 8, $bubbleY2 + 14, 44, $scrim, 60);
+        self::drawFilledRoundedRect($img, $bubbleX1 - 2, $bubbleY1 - 2, $bubbleX2 + 2, $bubbleY2 + 2, 46, $gold, 40);
+        self::drawFilledRoundedRect($img, $bubbleX1, $bubbleY1, $bubbleX2, $bubbleY2, 44, [254, 249, 242], 6);
+        $ly = $bubbleY1 + 88;
+        foreach ($bubbleLines as $line) {
+            self::drawCenteredText($img, $line, $display, 44, $cx, $ly, $scrim);
+            $ly += 70;
+        }
+
+        // 7. Footer chip (left-aligned; bottom-right kept clear for the Animate pill)
+        $footer = $cleanCode . ($dateLabel !== '' ? '   •   ' . $dateLabel : '');
+        $bbFoot = imagettfbbox(36, 0, $display, $footer);
+        $footW = $bbFoot !== false ? (int)abs($bbFoot[2] - $bbFoot[0]) : 580;
+        self::drawFilledRoundedRect($img, 90, $h - 160, 90 + $footW + 76, $h - 76, 42, $scrim, 28);
+        imagettftext($img, 36, 0, 128, $h - 103, self::col($img, $champagne, 0), $display, $footer);
+    }
+
+    /**
+     * Largest font size (<= $max) at which $text fits inside $maxWidth.
+     */
+    private static function fitFontSize(string $text, string $font, int $max, int $maxWidth): int
+    {
+        for ($size = $max; $size > 40; $size -= 4) {
+            $bb = imagettfbbox($size, 0, $font, $text);
+            if ($bb !== false && abs($bb[2] - $bb[0]) <= $maxWidth) {
+                return $size;
+            }
+        }
+        return 40;
+    }
+
+    /**
      * @param array<string, mixed> $palette
      */
     private static function drawFooter(GdImage $img, int $w, int $h, string $famCode, array $palette): void
@@ -1017,6 +1360,8 @@ final class FamilyHistorianCardRenderer
             'cormorant_italic' => [$festive . 'CormorantGaramond-Italic.ttf', $mpdf . 'DejaVuSerif-Italic.ttf'],
             'cinzel' => [$festive . 'Cinzel.ttf', $mpdf . 'DejaVuSerif-Bold.ttf'],
             'sans_bold' => [$mpdf . 'DejaVuSans-Bold.ttf', $mpdf . 'FreeSansBold.ttf'],
+            'condensed_bold' => [$mpdf . 'DejaVuSansCondensed-Bold.ttf', $mpdf . 'DejaVuSans-Bold.ttf'],
+            'script' => [$festive . 'GreatVibes-Regular.ttf', $festive . 'CormorantGaramond-Italic.ttf', $mpdf . 'DejaVuSerif-Italic.ttf'],
             default => [$mpdf . 'DejaVuSans.ttf', $mpdf . 'FreeSans.ttf', $festive . 'Montserrat.ttf'],
         };
 

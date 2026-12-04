@@ -93,9 +93,15 @@
             <div class="sp-identity-strip">
                 <div class="hero-content">
                     <div class="profile-avatar-wrapper position-relative" style="cursor: pointer;" title="Click to enlarge profile photo" role="button" tabindex="0" aria-label="View {{ $data['fullName'] }}'s profile photo in full size">
+                        @php
+                            $rawProfilePic = (string)($data['profilePics'] ?? 'avatarM.png');
+                            $isCustomProfilePic = $rawProfilePic !== '' && !str_contains($rawProfilePic, 'avatarM.png') && !str_contains($rawProfilePic, 'avatarF.png');
+                        @endphp
                         <img src="/resources/images/profile/{{ $data['profilePics'] ?? 'avatarM.png' }}" 
                              alt="{{ $data['fullName'] }}" 
                              class="profile-avatar profile-avatar-interactive"
+                             @if($isCustomProfilePic) data-smart-portrait="1" @endif
+                             style="object-position: {{ $isCustomProfilePic ? 'center 35%' : 'center center' }}; transition: object-position 0.25s ease-out;"
                              data-profile-expand="true"
                              data-profile-name="{{ $data['fullName'] }}"
                              data-profile-subtitle="{{ $canSeeProfileFamCode && !empty($data['famCode']) ? ('Family Member • ' . $data['famCode']) : 'Connected Kin' }}"

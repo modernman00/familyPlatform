@@ -74,7 +74,9 @@ try {
                     $dateLabel = $m[1];
                 }
                 $rawTitle = 'Family Milestone';
-                if (preg_match('/(?:celebrate|honour|Tomorrow:|:\s*)([^\(!\n]+)/i', $msg, $m)) {
+                if (preg_match('/Happy Birthday,\s*([^!\n]+)!/iu', $msg, $m)) {
+                    $rawTitle = trim($m[1]) . "'s Birthday";
+                } elseif (preg_match('/(?:celebrate|honour|Tomorrow:|:\s*)([^\(!\n]+)/i', $msg, $m)) {
                     $rawTitle = trim($m[1]);
                 }
                 $subtitle = stripos($msg, 'Anniversary') !== false ? 'Wedding Anniversary' : 'Birthday Celebration';

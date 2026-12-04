@@ -34,7 +34,7 @@ $isCypressTest = false;
 if ($isNonProdEnv) {
     if (isset($_SERVER['HTTP_X_CYPRESS_TEST'])) {
         $isCypressTest = true;
-    } elseif (isset($_SERVER['HTTP_USER_AGENT']) && (str_contains($_SERVER['HTTP_USER_AGENT'], 'cypress') || str_contains($_SERVER['HTTP_USER_AGENT'], 'node'))) {
+    } elseif (isset($_SERVER['HTTP_USER_AGENT']) && stripos($_SERVER['HTTP_USER_AGENT'], 'cypress') !== false) {
         $isCypressTest = true;
     } elseif (str_contains($_SERVER['REQUEST_URI'] ?? '', '/tests/') || str_contains($_SERVER['REQUEST_URI'] ?? '', '/api/test/')) {
         $isCypressTest = true;
@@ -292,11 +292,12 @@ if (php_sapi_name() !== 'cli') {
                     $value .= "; frame-ancestors 'self'";
                 }
 
-                // 4. Emoji/Poster/Flyer Studio + gated Living Portraits on-device MediaPipe wasm permissions
+                // 4. Emoji/Poster/Flyer Studio + Portrait Framing + gated Living Portraits on-device MediaPipe wasm permissions
                 $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
                 $cleanPath = rtrim($path, '/');
                 $livingPortraitsEnabled = filter_var($_ENV['FEATURE_LIVING_PORTRAITS'] ?? getenv('FEATURE_LIVING_PORTRAITS') ?: false, FILTER_VALIDATE_BOOLEAN);
                 $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)
+                    || preg_match('#^/(allMembers|profilepage|member/profilePage)(/|$)#i', $cleanPath) === 1
                     || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
                 if ($needsMediaPipeCsp) {
                     if (strpos($value, 'wasm-unsafe-eval') === false) {
@@ -327,6 +328,7 @@ if (php_sapi_name() !== 'cli') {
             $cleanPath = rtrim($path, '/');
             $livingPortraitsEnabled = filter_var($_ENV['FEATURE_LIVING_PORTRAITS'] ?? getenv('FEATURE_LIVING_PORTRAITS') ?: false, FILTER_VALIDATE_BOOLEAN);
             $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)
+                || preg_match('#^/(allMembers|profilepage|member/profilePage)(/|$)#i', $cleanPath) === 1
                 || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
             if ($needsMediaPipeCsp) {
                 $scriptSrc .= " 'wasm-unsafe-eval'";

@@ -13,6 +13,7 @@ import { FamilyChessGame } from './FamilyChessGame';
 import { MinesweeperGame } from './MinesweeperGame';
 import { KinMathsGame } from './KinMathsGame';
 import { KinGeoGame } from './KinGeoGame';
+import { KinVaultGame } from './KinVaultGame';
 import { TrophyStage3D } from './TrophyStage3D';
 import { LeagueTablesPanel } from './LeagueTablesPanel';
 import { VictoryReplayModal } from './VictoryReplayModal';
@@ -32,6 +33,7 @@ const GAMES = [
     { slug: 'minesweeper', name: 'Minesweeper', tag: 'Safe Path', icon: 'bi-gem' },
     { slug: 'kinmaths', name: 'KinMaths', tag: 'Mental Arithmetic', icon: 'bi-calculator-fill' },
     { slug: 'kingeo', name: 'KinGeo', tag: 'Geo-Politics & World Affairs', icon: 'bi-globe-europe-africa' },
+    { slug: 'kinvault', name: 'KinVault Royale', tag: 'Hybrid Vault & Words', icon: 'bi-gem' },
 ];
 
 export function ArcadeShell({ bootstrap = {} }) {
@@ -244,7 +246,7 @@ export function ArcadeShell({ bootstrap = {} }) {
                     mistakesCount: payload.mistakesCount,
                     submission: payload.submission,
                 });
-                const verifiedScore = res?.data?.score || Math.max(400, 1400 - Math.round((payload.elapsedMs || 0) / 150));
+                const verifiedScore = res?.data?.verifiedScore || res?.data?.score || Math.max(400, 1400 - Math.round((payload.elapsedMs || 0) / 150));
                 setGuestResult({
                     score: verifiedScore,
                     elapsedMs: payload.elapsedMs,
@@ -423,7 +425,11 @@ export function ArcadeShell({ bootstrap = {} }) {
                                 window.location.href = `/play/${g.slug}`;
                                 return;
                             }
-                            setActiveGame(g.slug);
+                            if (activeGame !== g.slug) {
+                                setLoadingPuzzle(true);
+                                setPuzzle(null);
+                                setActiveGame(g.slug);
+                            }
                         }}
                             aria-current={activeGame === g.slug ? 'page' : undefined}
                         >
@@ -603,7 +609,7 @@ export function ArcadeShell({ bootstrap = {} }) {
                     )}
 
                     {/* Game Board */}
-                    {loadingPuzzle ? (
+                    {loadingPuzzle || !puzzle || (puzzle.game && puzzle.game !== activeGame) ? (
                         <div className={styles.loadingState}>
                             <div className="spinner-border text-warning" role="status" />
                             <span>Generating deterministic puzzle...</span>
@@ -643,6 +649,9 @@ export function ArcadeShell({ bootstrap = {} }) {
                             {activeGame === 'kingeo' && (
                                 <KinGeoGame puzzle={puzzle} onProgress={handleProgress} onComplete={handleComplete} submitting={submitting} sound={sound} />
                             )}
+                            {activeGame === 'kinvault' && (
+                                <KinVaultGame puzzle={puzzle} onProgress={handleProgress} onComplete={handleComplete} submitting={submitting} sound={sound} />
+                            )}
                         </>
                     )}
                 </section>
@@ -654,7 +663,7 @@ export function ArcadeShell({ bootstrap = {} }) {
                             Save Your Score &amp; Join the Family Cup
                         </h2>
                         <p className="small mb-3" style={{ color: 'var(--arc-muted)', lineHeight: 1.5 }}>
-                            Members unlock all 11 daily brain games, live family races, weekly Family Cup trophies, and dynamic crowns on their Family Tree.
+                            Members unlock all 12 daily brain &amp; vault games, live family races, weekly Family Cup trophies, and dynamic crowns on their Family Tree.
                         </p>
                         {challenger && (
                             <div className={styles.ghostBar} style={{ marginBottom: '14px' }}>

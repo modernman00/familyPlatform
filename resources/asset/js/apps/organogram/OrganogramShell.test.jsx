@@ -126,4 +126,73 @@ describe('Family Tree (Organogram) Preact Island', () => {
             expect(screen.getByText('Matriarch of the family.')).toBeTruthy();
         });
     });
+
+    it('inspects a relative in MemberDetailDrawer and removes them in place without reloading', async () => {
+        let reloadSpy = null;
+        try {
+            reloadSpy = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
+        } catch (_) {
+            reloadSpy = null;
+        }
+
+        globalThis.fetch = vi.fn().mockImplementation(async (url) => {
+            if (String(url).startsWith('/member/organogram/node/')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: new Headers({ 'content-type': 'application/json' }),
+                    json: async () => ({
+                        node: {
+                            fullName: 'Chidinma Okafor',
+                            bio: 'Beloved aunt.',
+                        },
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-type': 'application/json' }),
+                json: async () => ({ status: 'success', node_id: 3 }),
+            };
+        });
+
+        render(
+            <OrganogramShell
+                bootstrap={{
+                    familyCode: 'OLAO60446',
+                    csrfToken: 'tok_del_3',
+                    nodes: sampleNodes,
+                }}
+            />
+        );
+
+        expect(screen.getByText('Chidinma Okafor')).toBeTruthy();
+        expect(screen.getByText('3 members')).toBeTruthy();
+
+        const viewButtons = screen.getAllByRole('button', { name: 'View' });
+        fireEvent.click(viewButtons[2]);
+
+        await waitFor(() => {
+            expect(screen.getByText('Beloved aunt.')).toBeTruthy();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Remove from tree/i }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(screen.queryByText('Chidinma Okafor')).toBeNull();
+            expect(screen.getByText('2 members')).toBeTruthy();
+        });
+
+        const deleteCall = globalThis.fetch.mock.calls.find(([u]) => u === '/member/organogram/editor/delete');
+        expect(deleteCall).toBeTruthy();
+        const [, init] = deleteCall;
+        expect(init.headers.get('X-CSRF-TOKEN')).toBe('tok_del_3');
+        expect(init.body.get('node_id')).toBe('3');
+        expect(init.body.get('family_code')).toBe('OLAO60446');
+        if (reloadSpy) {
+            expect(reloadSpy).not.toHaveBeenCalled();
+        }
+    });
 });

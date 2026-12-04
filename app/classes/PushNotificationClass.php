@@ -40,6 +40,44 @@ class PushNotificationClass extends VapidClass
     }
 
     /**
+     * Strip a redundant leading actor/title prefix from the notification body when the
+     * push title already displays it (e.g. title "💬 Ajibike Olaogun" + body
+     * "Ajibike Olaogun posted a new comment" -> "Posted a new comment").
+     */
+    public static function deduplicateTitlePrefix(string $title, string $message): string
+    {
+        $trimmedTitle = trim($title);
+        $trimmedMsg = trim($message);
+        if ($trimmedTitle === '' || $trimmedMsg === '') {
+            return $message;
+        }
+
+        // Strip leading emojis/symbols/whitespace from title to isolate the actor or label.
+        $cleanTitle = preg_replace('/^[^\p{L}\p{N}]+/u', '', $trimmedTitle);
+        $cleanTitle = trim(is_string($cleanTitle) ? $cleanTitle : $trimmedTitle);
+        if ($cleanTitle === '') {
+            return $message;
+        }
+
+        if (mb_stripos($trimmedMsg, $cleanTitle, 0, 'UTF-8') !== 0) {
+            return $message;
+        }
+
+        $rest = mb_substr($trimmedMsg, mb_strlen($cleanTitle, 'UTF-8'), null, 'UTF-8');
+        if (preg_match('/^(?:[:\s—–-]+)(.+)$/us', $rest, $matches) !== 1) {
+            return $message;
+        }
+
+        $remainder = trim($matches[1]);
+        if ($remainder === '') {
+            return $message;
+        }
+
+        return mb_strtoupper(mb_substr($remainder, 0, 1, 'UTF-8'), 'UTF-8')
+            . mb_substr($remainder, 1, null, 'UTF-8');
+    }
+
+    /**
      * Send push notifications to a user or list of users
      *
      * @param string|int|array<int, string|int>|null $userId
@@ -72,6 +110,7 @@ class PushNotificationClass extends VapidClass
         // Emoji / Me-sticker tokens become glyphs (OS notifications are plain text).
         $message = \App\services\EmojiPlainText::humanize($message);
         $title = \App\services\EmojiPlainText::humanize($title);
+        $message = self::deduplicateTitlePrefix($title, $message);
 
         // Never push to real devices during automated test suites.
         // For development/local environments, allow push if forceOutbound is true OR ALLOW_OUTBOUND_NOTIFICATIONS/ALLOW_OUTBOUND_PUSH is set.
@@ -103,8 +142,8 @@ class PushNotificationClass extends VapidClass
             $defaultOptions = [
                 'TTL' => $isSilent ? 300 : 86400,
                 'urgency' => $isSilent ? 'low' : 'high',
-                'topic' => preg_replace('/[^A-Za-z0-9_-]/', '', $tag) ?: 'general',
             ];
+            $sanitizedTopic = preg_replace('/[^A-Za-z0-9_-]/', '', $tag) ?: 'general';
             $timeout = 3; // Bounded 3-second timeout (Gate 4)
             $clientOptions = [
                 'timeout' => 3.0,
@@ -131,6 +170,8 @@ class PushNotificationClass extends VapidClass
 
             $payload = json_encode($payloadArray, JSON_UNESCAPED_SLASHES);
             $hasSubscriptions = false;
+            $queuedInBatch = 0;
+            $batchLimit = 10; // Bound concurrent cURL TLS buffers on shared hosting
 
             foreach ($userIds as $uid) {
                 $uidStr = (string) $uid;
@@ -139,9 +180,9 @@ class PushNotificationClass extends VapidClass
                 foreach ($subscriptions as $sub) {
                     $endpoint = (string)($sub['endpoint'] ?? '');
                     $p256dh = (string)($sub['p256dhKey'] ?? $sub['p256dh'] ?? '');
-                    $auth = (string)($sub['authKey'] ?? $sub['auth'] ?? '');
+                    $authKey = (string)($sub['authKey'] ?? $sub['auth'] ?? '');
 
-                    if ($endpoint === '' || $p256dh === '' || $auth === '') {
+                    if ($endpoint === '' || $p256dh === '' || $authKey === '') {
                         continue;
                     }
 
@@ -155,12 +196,24 @@ class PushNotificationClass extends VapidClass
                         'endpoint' => $endpoint,
                         'keys' => [
                             'p256dh' => $p256dh,
-                            'auth' => $auth,
+                            'auth' => $authKey,
                         ],
                     ]);
 
-                    $webPush->queueNotification($subscriptionObject, $payload ?: null);
+                    $subOptions = $defaultOptions;
+                    $subHost = strtolower((string) (parse_url($endpoint, PHP_URL_HOST) ?? ''));
+                    if ($subHost !== 'push.apple.com' && !str_ends_with($subHost, '.push.apple.com')) {
+                        $subOptions['topic'] = $sanitizedTopic;
+                    }
+
+                    $webPush->queueNotification($subscriptionObject, $payload ?: null, $subOptions);
                     $hasSubscriptions = true;
+                    $queuedInBatch++;
+
+                    if ($queuedInBatch >= $batchLimit) {
+                        self::flushAndPrune($webPush);
+                        $queuedInBatch = 0;
+                    }
                 }
             }
 
@@ -168,33 +221,43 @@ class PushNotificationClass extends VapidClass
                 return false;
             }
 
-            // Flush all queued notifications & prune expired endpoints (Gate 2)
-            foreach ($webPush->flush() as $report) {
-                $endpoint = $report->getRequest()->getUri()->__toString();
-                if (!$report->isSuccess()) {
-                    $reason = $report->getReason();
-                    error_log("[PushNotification] Failed for {$endpoint}: {$reason}");
-
-                    // If subscription has expired (410 Gone / 404 Not Found), delete from DB
-                    if ($report->isSubscriptionExpired()) {
-                        try {
-                            $delQuery = Delete::formAndMatchQuery(
-                                selection: 'DELETE_ONE',
-                                table: 'pushNotification',
-                                identifier1: 'endpoint',
-                            );
-                            Delete::deleteFn($delQuery, [$endpoint]);
-                        } catch (\Throwable $e) {
-                            error_log("[PushNotification] Prune error: " . $e->getMessage());
-                        }
-                    }
-                }
+            if ($queuedInBatch > 0) {
+                self::flushAndPrune($webPush);
             }
 
             return true;
         } catch (\Throwable $e) {
             error_log('[PushNotification] Exception: ' . $e->getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Flush queued WebPush notifications and prune expired (410/404) endpoints.
+     */
+    private static function flushAndPrune(WebPush $webPush): void
+    {
+        foreach ($webPush->flush() as $report) {
+            $endpoint = $report->getRequest()->getUri()->__toString();
+            if ($report->isSuccess()) {
+                continue;
+            }
+            $reason = $report->getReason();
+            error_log("[PushNotification] Failed for {$endpoint}: {$reason}");
+
+            // If subscription has expired (410 Gone / 404 Not Found), delete from DB
+            if ($report->isSubscriptionExpired()) {
+                try {
+                    $delQuery = Delete::formAndMatchQuery(
+                        selection: 'DELETE_ONE',
+                        table: 'pushNotification',
+                        identifier1: 'endpoint',
+                    );
+                    Delete::deleteFn($delQuery, [$endpoint]);
+                } catch (\Throwable $e) {
+                    error_log("[PushNotification] Prune error: " . $e->getMessage());
+                }
+            }
         }
     }
 

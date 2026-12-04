@@ -622,6 +622,32 @@ final class Register extends Db
                     : '';
 
                 if (isset($_SESSION['oauth_pending'])) {
+                    $pendingOauth = $_SESSION['oauth_pending'];
+                    if (is_array($pendingOauth) && !empty($pendingOauth['provider']) && !empty($pendingOauth['providerId'])) {
+                        try {
+                            $oauthRepo = new \Src\Auth\OAuth\OAuthAccountRepository(
+                                pdo: Db::connect2(),
+                                userTable: 'account',
+                                idColumn: 'id',
+                                emailColumn: 'email'
+                            );
+                            $oauthRepo->linkProviderAccount(
+                                (string) $cleanData['id'],
+                                new \Src\Auth\OAuth\OAuthUserProfile(
+                                    provider: strtolower(trim((string) $pendingOauth['provider'])),
+                                    providerAccountId: (string) $pendingOauth['providerId'],
+                                    email: (string) ($pendingOauth['email'] ?? $cleanData['email'] ?? ''),
+                                    emailVerified: true,
+                                    displayName: trim((string) ($cleanData['firstName'] ?? '') . ' ' . (string) ($cleanData['lastName'] ?? '')),
+                                    firstName: (string) ($cleanData['firstName'] ?? ''),
+                                    lastName: (string) ($cleanData['lastName'] ?? ''),
+                                    avatarUrl: null
+                                )
+                            );
+                        } catch (\Throwable $oauthLinkEx) {
+                            error_log('[Register.php] oauth_accounts backfill warning: ' . $oauthLinkEx->getMessage());
+                        }
+                    }
                     unset($_SESSION['oauth_pending']);
 
                     if (session_status() === PHP_SESSION_ACTIVE) {

@@ -399,6 +399,7 @@ final class FamilyArcadeTest extends TestCase
             'minesweeper' => 'mineSymbol(',
             'kinmaths' => 'fp-kinmaths-tile',
             'kingeo' => 'fp-kingeo-tile',
+            'kinvault' => 'fp-kinvault-tile',
         ];
 
         unset($GLOBALS['__fp_daily_arcade_banner_assets']);
@@ -426,5 +427,140 @@ final class FamilyArcadeTest extends TestCase
         ]);
         $this->assertStringNotContainsString('<script>alert(1)</script>', $maliciousHtml);
         $this->assertStringContainsString('data-featured-game="kinzip"', $maliciousHtml);
+    }
+
+    public function testKinVaultDeterministicGenerationAndServerAuthoritativeReplay(): void
+    {
+        $p1 = FamilyArcadeService::generatePuzzle('kinvault', '2026-12-04', 'medium');
+        $p2 = FamilyArcadeService::generatePuzzle('kinvault', '2026-12-04', 'medium');
+        $this->assertSame($p1, $p2);
+        $this->assertSame('kinvault', $p1['game']);
+        $this->assertCount(36, $p1['boardCells']);
+        $this->assertCount(5, $p1['tokens']);
+        $this->assertCount(7, $p1['diamond']['words']);
+
+        // Verify diamond crossword letters match grid coordinates
+        foreach ($p1['diamond']['words'] as $wSpec) {
+            $word = (string) $wSpec['word'];
+            foreach ($wSpec['cells'] as $idx => [$r, $c]) {
+                $this->assertSame($word[$idx], $p1['diamond']['grid'][$r][$c]);
+            }
+        }
+
+        // Simulate a legal deterministic playthrough matching server rules
+        $cellMap = [];
+        foreach ($p1['boardCells'] as $cell) {
+            $cellMap["{$cell['r']},{$cell['c']}"] = $cell;
+        }
+        $shots = (int) $p1['baseShots'];
+        $powerLeft = (int) $p1['maxPowerShots'];
+        $keys = 0;
+        $stars = 0;
+        $megaUnlocked = false;
+        $prevRows = 0;
+        $revealed = [];
+        $colCounts = ['crown' => 0, 'emerald' => 0, 'compass' => 0, 'lantern' => 0, 'harp' => 0];
+        $turns = [];
+
+        $apply = static function (array $cell, int $mult) use (&$revealed, &$colCounts, &$keys, &$stars, &$shots): void {
+            $revealed["{$cell['r']},{$cell['c']}"] = true;
+            $colCounts[$cell['token']] = min(4, $colCounts[$cell['token']] + $mult);
+            if ($cell['special'] === 'key') {
+                $keys += $mult;
+            } elseif ($cell['special'] === 'star') {
+                $stars += $mult;
+            } elseif ($cell['special'] === 'extra_1') {
+                $shots += ($mult > 1 ? 2 : 1);
+            } elseif ($cell['special'] === 'extra_2') {
+                $shots += ($mult > 1 ? 3 : 2);
+            }
+        };
+
+        foreach ($p1['boardCells'] as $cell) {
+            if ($shots <= 0) {
+                break;
+            }
+            $k = "{$cell['r']},{$cell['c']}";
+            if (isset($revealed[$k])) {
+                continue;
+            }
+            $usePower = $powerLeft > 0;
+            if ($usePower) {
+                $powerLeft--;
+            }
+            $shots--;
+            $turns[] = ['r' => $cell['r'], 'c' => $cell['c'], 'power' => $usePower];
+            $apply($cell, $usePower ? 2 : 1);
+
+            if ($usePower) {
+                foreach ([[0, 1], [1, 0], [0, -1], [-1, 0]] as [$dr, $dc]) {
+                    $nr = $cell['r'] + $dr;
+                    $nc = $cell['c'] + $dc;
+                    $nk = "{$nr},{$nc}";
+                    if ($nr >= 0 && $nr < 6 && $nc >= 0 && $nc < 6 && !isset($revealed[$nk])) {
+                        $apply($cellMap[$nk], 1);
+                        break;
+                    }
+                }
+            }
+            if (!$megaUnlocked && $keys >= 3) {
+                $megaUnlocked = true;
+                $shots += 2;
+            }
+            $currRows = min($colCounts);
+            if ($currRows > $prevRows) {
+                $shots += ($currRows - $prevRows);
+                $prevRows = $currRows;
+            }
+        }
+
+        $bonusSlots = $stars >= 4 ? [3, 2, 3] : [];
+        $ok = FamilyArcadeService::validateAndScore(
+            'kinvault',
+            '2026-12-04',
+            'medium',
+            ['turns' => $turns, 'bonusDropSlots' => $bonusSlots],
+            42000,
+            0,
+            0
+        );
+        $this->assertTrue($ok['valid'], $ok['reason']);
+        $this->assertGreaterThanOrEqual(400, $ok['score']);
+
+        // Negative anti-cheat tests
+        $tooManyPower = $turns;
+        for ($i = 0; $i < count($tooManyPower); $i++) {
+            $tooManyPower[$i]['power'] = true;
+        }
+        $badPower = FamilyArcadeService::validateAndScore('kinvault', '2026-12-04', 'medium', ['turns' => $tooManyPower], 30000, 0, 0);
+        $this->assertFalse($badPower['valid']);
+        $this->assertSame(0, $badPower['score']);
+
+        $dupTurn = [$turns[0], $turns[0]];
+        $badDup = FamilyArcadeService::validateAndScore('kinvault', '2026-12-04', 'medium', ['turns' => $dupTurn], 30000, 0, 0);
+        $this->assertFalse($badDup['valid']);
+
+        $oob = [['r' => 9, 'c' => 0, 'power' => false]];
+        $badOob = FamilyArcadeService::validateAndScore('kinvault', '2026-12-04', 'medium', ['turns' => $oob], 30000, 0, 0);
+        $this->assertFalse($badOob['valid']);
+
+        $tooEarly = FamilyArcadeService::validateAndScore('kinvault', '2026-12-04', 'medium', ['turns' => [$turns[0]]], 30000, 0, 0);
+        $this->assertFalse($tooEarly['valid']);
+
+        // 2x GD Open Graph JPEG Card render check
+        $jpeg = FamilyArcadeCardRenderer::renderCardJpeg([
+            'game' => 'kinvault',
+            'difficulty' => 'medium',
+            'score' => $ok['score'],
+            'elapsedMs' => 42000,
+            'challengerName' => 'Tunde',
+        ]);
+        $this->assertGreaterThan(5000, strlen($jpeg));
+        $this->assertLessThan(300000, strlen($jpeg));
+        $this->assertSame("\xFF\xD8\xFF", substr($jpeg, 0, 3));
+
+        // League table bucket parity check
+        $leagues = FamilyArcadeService::getLeagueTables($this->db, $this->testFamCode, $this->userA);
+        $this->assertArrayHasKey('kinvault', $leagues['games']);
     }
 }

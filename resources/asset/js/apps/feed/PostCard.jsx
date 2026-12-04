@@ -10,6 +10,8 @@ import { formatPostTagForViewer } from './kinshipMentions';
 import CosmicOrrery from './CosmicOrrery';
 import ScenicMotionLayer, { LIVING_SCENIC_SLUGS } from './ScenicMotionLayer';
 import { createLazyModal } from '../shared/lazyIslandModal';
+import { CelebrationActions } from './CelebrationActions';
+import { getCelebration, stripCelebrationLinks } from './celebrationMeta';
 
 const LazyWeeklyFunFactsPlayer = createLazyModal(
     () => import(/* webpackChunkName: "feed-weekly-reel" */ './WeeklyFunFactsPlayer'),
@@ -187,7 +189,16 @@ export const PostCard = memo(function PostCard({
     const hasLinkPreview = Boolean(
         post.link_preview && (post.link_preview.image || post.link_preview.title || post.link_preview.url)
     );
-    const captionText = getMediaCaption(post) || (hasMedia || hasLinkPreview ? '' : stripStyleToken(post.postMessage || ''));
+    const rawCaptionText = getMediaCaption(post) || (hasMedia || hasLinkPreview ? '' : stripStyleToken(post.postMessage || ''));
+    const celebration = isHistorian ? getCelebration(post) : null;
+    const captionText = celebration ? stripCelebrationLinks(rawCaptionText) : rawCaptionText;
+    const handleCelebrationWish = (e) => {
+        const article = e?.currentTarget?.closest('article');
+        setCommentsExpanded(true);
+        window.setTimeout(() => {
+            article?.querySelector('.comment-composer__input')?.focus();
+        }, 60);
+    };
     const hasLivingArEmoji = Boolean(post.ar_emoji && /^[a-z0-9_]+_3d$/i.test(String(post.ar_emoji).trim()));
     const hasRichBody = Boolean(captionText || hasLivingArEmoji);
     const arcadeMeta = !hasMedia && !pollMeta ? getArcadeChallengeMeta(post) : null;
@@ -575,16 +586,27 @@ export const PostCard = memo(function PostCard({
                                         <span>Official Update</span>
                                     </span>
                                 )}
-                                {isHistorian && (
-                                    <span
-                                        className="badge rounded-pill text-white ms-1 px-2 py-1 d-inline-flex align-items-center gap-1 shadow-2xs"
-                                        style={{ background: 'linear-gradient(135deg, #312e81 0%, #4338ca 100%)', color: '#ffffff', fontSize: '0.72rem', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}
-                                        title="Automated Family Historian Digest"
-                                    >
-                                        <i className="bi bi-journal-richtext" style={{ color: '#fde68a', fontSize: '0.75rem' }} aria-hidden="true" />
-                                        <span>Do You Know?</span>
-                                    </span>
-                                )}
+                                {isHistorian && (() => {
+                                    const badgeCfg = celebration?.kind === 'group_card'
+                                        ? { bg: 'linear-gradient(135deg, #9f1239 0%, #b45309 100%)', title: 'Signed PartyPlatform Group Card', emoji: '💌', text: 'Group Card' }
+                                        : celebration?.kind === 'goodwill_video'
+                                            ? { bg: 'linear-gradient(135deg, #4338ca 0%, #db2777 100%)', title: 'PartyPlatform Goodwill Video Tributes', emoji: '🎬', text: 'Video Tributes' }
+                                            : celebration?.type === 'birthday'
+                                                ? { bg: 'linear-gradient(135deg, #db2777 0%, #7c3aed 100%)', title: 'Family birthday celebration', emoji: '🎈', text: 'Birthday!' }
+                                                : { bg: 'linear-gradient(135deg, #312e81 0%, #4338ca 100%)', title: 'Automated Family Historian Digest', emoji: null, text: 'Do You Know?' };
+                                    return (
+                                        <span
+                                            className="badge rounded-pill text-white ms-1 px-2 py-1 d-inline-flex align-items-center gap-1 shadow-2xs"
+                                            style={{ background: badgeCfg.bg, color: '#ffffff', fontSize: '0.72rem', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}
+                                            title={badgeCfg.title}
+                                        >
+                                            {badgeCfg.emoji
+                                                ? <span aria-hidden="true">{badgeCfg.emoji}</span>
+                                                : <i className="bi bi-journal-richtext" style={{ color: '#fde68a', fontSize: '0.75rem' }} aria-hidden="true" />}
+                                            <span>{badgeCfg.text}</span>
+                                        </span>
+                                    );
+                                })()}
                                 {(() => {
                                     const badges = Array.isArray(post.arcadeBadges)
                                         ? post.arcadeBadges
@@ -2207,6 +2229,9 @@ export const PostCard = memo(function PostCard({
                     </div>
                 </div>
             )}
+
+            {/* Family Historian celebration CTAs (wish / party card / signed card) */}
+            {celebration && <CelebrationActions celebration={celebration} onWish={handleCelebrationWish} />}
 
             {/* Instagram Inline Caption (for media posts without poll arena) */}
             {hasMedia && !pollMeta && hasRichBody && (

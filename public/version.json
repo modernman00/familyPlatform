@@ -6,6 +6,6 @@
         "Test(family): seed admin role for same-family removeProfile and verify non-admin rejection",
         "Fix(auth): restore persistent login across 2FA/session GC and release dual-family & profile timeline updates"
     ],
-    "released_at": "2026-12-02",
-    "commit": "35e1f46f"
+    "released_at": "2026-12-03",
+    "commit": "6572ddfc"
 }

@@ -634,6 +634,9 @@ final class FamilyArcadeController extends BaseController
                 'chess' => 'Family Chess',
                 'ayo' => 'Ayò Olópon',
                 'minesweeper' => 'Minesweeper',
+                'kinmaths' => 'KinMaths',
+                'kingeo' => 'KinGeo',
+                'kinvault' => 'KinVault Royale',
                 default => 'KinZip',
             };
             $secs = round(((int) $scoreRow['elapsed_ms']) / 1000, 1);

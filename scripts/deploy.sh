@@ -595,7 +595,9 @@ copy_item() {
 copy_item app
 copy_item bootstrap
 copy_item cron
+copy_item database
 copy_item migrations
+copy_item scripts
 mkdir -p "$SANDBOX/scripts"
 if [ -d "scripts" ]; then
     cp scripts/*.php "$SANDBOX/scripts/" 2>/dev/null || true

@@ -29,10 +29,18 @@ final class MilestoneSurpriseBridgeService
     private const S2S_TIMEOUT_MS = 2000;
 
     private PDO $db;
+    /** @var (callable(array<string, mixed>): array{signature_count: ?int, video_count: ?int})|null */
+    private $countsResolver;
+    private ?PDO $partyPdo = null;
+    private bool $partyPdoAttempted = false;
 
-    public function __construct(?PDO $db = null)
+    /**
+     * @param (callable(array<string, mixed>): array{signature_count: ?int, video_count: ?int})|null $countsResolver
+     */
+    public function __construct(?PDO $db = null, ?callable $countsResolver = null)
     {
         $this->db = $db ?? Db::connect2();
+        $this->countsResolver = $countsResolver;
         self::ensureSchema($this->db);
     }
 
@@ -169,6 +177,143 @@ final class MilestoneSurpriseBridgeService
         }
 
         return $map;
+    }
+
+    /**
+     * Resolve fully qualified PartyPlatform reveal and contribution URLs from a milestone link row.
+     *
+     * @param array<string, mixed> $partyRow
+     * @return array{card_view_url: string, card_sign_url: string, video_cinema_url: string, video_record_url: string}
+     */
+    public static function resolveRevealUrls(array $partyRow, ?string $partyBaseUrl = null): array
+    {
+        $base = rtrim($partyBaseUrl ?? PartyPlatformBridgeService::resolvePartyBaseUrl(), '/');
+        $cardGuest = trim((string) ($partyRow['card_guest_url'] ?? ''));
+        $goodwillGuest = trim((string) ($partyRow['goodwill_guest_url'] ?? ''));
+
+        $cardViewUrl = '';
+        $cardSignUrl = '';
+        if (
+            $cardGuest !== ''
+            && str_starts_with($cardGuest, '/card/')
+            && !str_starts_with($cardGuest, '//')
+            && preg_match('/[\r\n\0]/', $cardGuest) !== 1
+        ) {
+            $cardSignUrl = $base . $cardGuest;
+            if (preg_match('#^/card/([A-Za-z0-9_-]+)(?:/sign)?#', $cardGuest, $m) === 1) {
+                $cardViewUrl = $base . '/card/' . $m[1];
+            }
+        }
+
+        $videoCinemaUrl = '';
+        $videoRecordUrl = '';
+        if (
+            $goodwillGuest !== ''
+            && str_starts_with($goodwillGuest, '/goodwill/video')
+            && !str_starts_with($goodwillGuest, '//')
+            && preg_match('/[\r\n\0]/', $goodwillGuest) !== 1
+        ) {
+            $videoRecordUrl = $base . $goodwillGuest;
+            $query = (string) (parse_url($goodwillGuest, PHP_URL_QUERY) ?? '');
+            $videoCinemaUrl = $base . '/goodwill/cinema' . ($query !== '' ? '?' . $query : '');
+        }
+
+        return [
+            'card_view_url'    => $cardViewUrl,
+            'card_sign_url'    => $cardSignUrl,
+            'video_cinema_url' => $videoCinemaUrl,
+            'video_record_url' => $videoRecordUrl,
+        ];
+    }
+
+    /**
+     * Fetch signature and approved/featured goodwill video counts from PartyPlatform (or test overrides).
+     * Returns null for any count that cannot be determined safely.
+     *
+     * @param array<string, mixed> $partyRow
+     * @return array{signature_count: ?int, video_count: ?int}
+     */
+    public function fetchContributionCounts(array $partyRow): array
+    {
+        if ($this->countsResolver !== null) {
+            return ($this->countsResolver)($partyRow);
+        }
+
+        $sigCount = array_key_exists('signature_count', $partyRow)
+            ? (is_numeric($partyRow['signature_count']) ? max(0, (int) $partyRow['signature_count']) : null)
+            : null;
+        $vidCount = array_key_exists('video_count', $partyRow)
+            ? (is_numeric($partyRow['video_count']) ? max(0, (int) $partyRow['video_count']) : null)
+            : null;
+
+        if (array_key_exists('signature_count', $partyRow) && array_key_exists('video_count', $partyRow)) {
+            return ['signature_count' => $sigCount, 'video_count' => $vidCount];
+        }
+
+        $partyPdo = $this->openPartyVpcConnection();
+        if ($partyPdo === null) {
+            return ['signature_count' => $sigCount, 'video_count' => $vidCount];
+        }
+
+        if (!array_key_exists('signature_count', $partyRow)) {
+            $cardGuest = trim((string) ($partyRow['card_guest_url'] ?? ''));
+            if (preg_match('#^/card/([A-Za-z0-9_-]+)#', $cardGuest, $m) === 1) {
+                try {
+                    $sStmt = $partyPdo->prepare(
+                        'SELECT COUNT(*)
+                         FROM celebratory_card_signatures s
+                         INNER JOIN celebratory_cards c ON c.id = s.card_id
+                         WHERE c.share_hash = ?'
+                    );
+                    $sStmt->execute([$m[1]]);
+                    $sigCount = max(0, (int) $sStmt->fetchColumn());
+                } catch (\Throwable) {
+                    $sigCount = null;
+                }
+            }
+        }
+
+        if (!array_key_exists('video_count', $partyRow)) {
+            $eventId = trim((string) ($partyRow['party_event_id'] ?? $partyRow['event_id'] ?? ''));
+            if ($eventId !== '') {
+                try {
+                    $vStmt = $partyPdo->prepare(
+                        "SELECT COUNT(*) FROM goodwill_videos WHERE event_id = ? AND status IN ('approved', 'featured')"
+                    );
+                    $vStmt->execute([$eventId]);
+                    $vidCount = max(0, (int) $vStmt->fetchColumn());
+                } catch (\Throwable) {
+                    $vidCount = null;
+                }
+            }
+        }
+
+        return ['signature_count' => $sigCount, 'video_count' => $vidCount];
+    }
+
+    private function openPartyVpcConnection(): ?PDO
+    {
+        if ($this->partyPdoAttempted) {
+            return $this->partyPdo;
+        }
+        $this->partyPdoAttempted = true;
+
+        try {
+            $host   = (string) ($_ENV['PARTY_DB_HOST'] ?? $_ENV['DB_HOST'] ?? '127.0.0.1');
+            $port   = (string) ($_ENV['PARTY_DB_PORT'] ?? $_ENV['DB_PORT'] ?? '3306');
+            $dbName = (string) ($_ENV['PARTY_DB_NAME'] ?? 'partyplatform');
+            $user   = (string) ($_ENV['PARTY_DB_USER'] ?? $_ENV['DB_USER'] ?? $_ENV['DB_USERNAME'] ?? 'root');
+            $pass   = (string) ($_ENV['PARTY_DB_PASS'] ?? $_ENV['DB_PASS'] ?? $_ENV['DB_PASSWORD'] ?? '');
+
+            $this->partyPdo = new PDO("mysql:host={$host};port={$port};dbname={$dbName};charset=utf8mb4", $user, $pass, [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]);
+            return $this->partyPdo;
+        } catch (\Throwable) {
+            $this->partyPdo = null;
+            return null;
+        }
     }
 
     /**
@@ -615,37 +760,30 @@ final class MilestoneSurpriseBridgeService
         }
 
         // Fallback: Same-host VPC check on PartyPlatform's milestone_claims_ledger
-        try {
-            $host   = (string) ($_ENV['PARTY_DB_HOST'] ?? $_ENV['DB_HOST'] ?? '127.0.0.1');
-            $port   = (string) ($_ENV['PARTY_DB_PORT'] ?? $_ENV['DB_PORT'] ?? '3306');
-            $dbName = (string) ($_ENV['PARTY_DB_NAME'] ?? 'partyplatform');
-            $user   = (string) ($_ENV['PARTY_DB_USER'] ?? $_ENV['DB_USER'] ?? $_ENV['DB_USERNAME'] ?? 'root');
-            $pass   = (string) ($_ENV['PARTY_DB_PASS'] ?? $_ENV['DB_PASS'] ?? $_ENV['DB_PASSWORD'] ?? '');
-
-            $partyPdo = new PDO("mysql:host={$host};port={$port};dbname={$dbName};charset=utf8mb4", $user, $pass, [
-                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            ]);
-            $stmt = $partyPdo->prepare('SELECT * FROM milestone_claims_ledger WHERE milestone_key = ? LIMIT 1');
-            $stmt->execute([$milestoneKey]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (is_array($row) && !empty($row['event_id'])) {
-                return $this->recordCallbackPayload([
-                    'milestone_key'       => $milestoneKey,
-                    'family_code'         => $resolved['family_code'],
-                    'milestone_type'      => $milestoneType,
-                    'entity_id'           => $entityId,
-                    'celebration_year'    => $resolved['celebration_year'],
-                    'party_event_id'      => (string) $row['event_id'],
-                    'party_manager_id'    => (string) ($row['manager_id'] ?? ''),
-                    'claimed_by_user_id'  => '',
-                    'card_guest_url'      => (string) ($row['card_guest_url'] ?? ''),
-                    'goodwill_guest_url'  => (string) ($row['goodwill_guest_url'] ?? ''),
-                    'card_manage_url'     => (string) ($row['card_manage_url'] ?? ''),
-                    'goodwill_manage_url' => (string) ($row['goodwill_manage_url'] ?? ''),
-                ]);
+        $partyPdo = $this->openPartyVpcConnection();
+        if ($partyPdo !== null) {
+            try {
+                $stmt = $partyPdo->prepare('SELECT * FROM milestone_claims_ledger WHERE milestone_key = ? LIMIT 1');
+                $stmt->execute([$milestoneKey]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($row) && !empty($row['event_id'])) {
+                    return $this->recordCallbackPayload([
+                        'milestone_key'       => $milestoneKey,
+                        'family_code'         => $resolved['family_code'],
+                        'milestone_type'      => $milestoneType,
+                        'entity_id'           => $entityId,
+                        'celebration_year'    => $resolved['celebration_year'],
+                        'party_event_id'      => (string) $row['event_id'],
+                        'party_manager_id'    => (string) ($row['manager_id'] ?? ''),
+                        'claimed_by_user_id'  => '',
+                        'card_guest_url'      => (string) ($row['card_guest_url'] ?? ''),
+                        'goodwill_guest_url'  => (string) ($row['goodwill_guest_url'] ?? ''),
+                        'card_manage_url'     => (string) ($row['card_manage_url'] ?? ''),
+                        'goodwill_manage_url' => (string) ($row['goodwill_manage_url'] ?? ''),
+                    ]);
+                }
+            } catch (\Throwable) {
             }
-        } catch (\Throwable) {
         }
 
         return null;

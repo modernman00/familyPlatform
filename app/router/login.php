@@ -9,11 +9,16 @@ $router->map('GET', '/auth/magic', 'App\controller\login\MagicAuthController@con
 // OAuth Routes
 $router->map('GET', '/auth/google', 'App\controller\login\OAuthController@googleRedirect', 'googleAuth');
 $router->map('GET', '/auth/google/callback', 'App\controller\login\OAuthController@googleCallback', 'googleCallback');
+$router->map('GET', '/auth/callback/google', 'App\controller\login\OAuthController@googleCallback', 'googleCallbackCanonical');
 $router->map('GET', '/auth/facebook', 'App\controller\login\OAuthController@facebookRedirect', 'facebookAuth');
 $router->map('GET', '/auth/facebook/callback', 'App\controller\login\OAuthController@facebookCallback', 'facebookCallback');
+$router->map('GET', '/auth/callback/facebook', 'App\controller\login\OAuthController@facebookCallback', 'facebookCallbackCanonical');
 $router->map('GET', '/auth/apple', 'App\controller\login\OAuthController@appleRedirect', 'appleAuth');
 $router->map('POST', '/auth/apple/callback', 'App\controller\login\OAuthController@appleCallback', 'appleCallbackPost');
 $router->map('GET', '/auth/apple/callback', 'App\controller\login\OAuthController@appleCallback', 'appleCallbackGet');
+$router->map('GET', '/auth/microsoft', 'App\controller\login\OAuthController@microsoftRedirect', 'microsoftAuth');
+$router->map('GET', '/auth/microsoft/callback', 'App\controller\login\OAuthController@microsoftCallback', 'microsoftCallback');
+$router->map('GET', '/auth/callback/microsoft', 'App\controller\login\OAuthController@microsoftCallback', 'microsoftCallbackCanonical');
 
 // WebAuthn Routes
 $router->map('GET|POST', '/webauthn/status', 'Src\functionality\WebAuthnFunctionality@getPasskeyStatus', 'WebAuthn Status');

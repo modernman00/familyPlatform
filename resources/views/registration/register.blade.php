@@ -329,6 +329,10 @@
                 </svg>
                 <span>Facebook</span>
             </a>
+            <a href="/auth/microsoft{{ $oauthQueryStr }}">
+                {!! \Src\Auth\OAuth\OAuthUiHelper::buttonMeta('microsoft')['svg'] !!}
+                <span>Microsoft</span>
+            </a>
         </div>
         <div class="fpr-or" data-fpr-social><span>{{ __('reg.or_email', 'or sign up with email') }}</span></div>
         @else

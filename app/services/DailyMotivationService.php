@@ -20,67 +20,67 @@ final class DailyMotivationService
     /** @var array<int, array{title: string, body: string}> */
     private const MOTIVATION_BANK = [
         [
-            'title' => 'Morning Spark ✨',
+            'title' => '✨ Morning Spark',
             'body' => 'Small, steady steps today build the story your family will be proud of tomorrow.',
         ],
         [
-            'title' => 'Keep Going 🌟',
+            'title' => '🌟 Keep Going',
             'body' => 'You do not have to have everything figured out today — just take the next kind, courageous step.',
         ],
         [
-            'title' => 'Rooted & Rising 🌱',
+            'title' => '🌱 Rooted & Rising',
             'body' => 'Remember how far you have already come. Give yourself credit for every quiet victory.',
         ],
         [
-            'title' => 'Warmth & Connection 💛',
+            'title' => '💛 Warmth & Connection',
             'body' => 'A two-minute message to someone you love can brighten their entire week. Who comes to mind today?',
         ],
         [
-            'title' => 'Quiet Strength 💪',
+            'title' => '💪 Quiet Strength',
             'body' => 'Progress is rarely loud. Consistency in the ordinary moments is where real greatness lives.',
         ],
         [
-            'title' => 'Fresh Perspective ☀️',
+            'title' => '☀️ Fresh Perspective',
             'body' => 'Let go of yesterday’s stress. Today is a clean page full of opportunity and grace.',
         ],
         [
-            'title' => 'Gratitude Note 🙏',
+            'title' => '🙏 Gratitude Note',
             'body' => 'Pause for ten seconds and name one thing you are grateful for today — it shifts everything.',
         ],
         [
-            'title' => 'Focus & Calm 🌿',
+            'title' => '🌿 Focus & Calm',
             'body' => 'Protect your peace today. Do what matters most, and leave the noise behind.',
         ],
         [
-            'title' => 'Kindness Matters 🤝',
+            'title' => '🤝 Kindness Matters',
             'body' => 'Lead with patience and warmth today — you never know whose load you are lightening.',
         ],
         [
-            'title' => 'Family Legacy 🌳',
+            'title' => '🌳 Family Legacy',
             'body' => 'Every memory you share and every effort you make strengthens the roots of your family.',
         ],
         [
-            'title' => 'Courageous Today 🚀',
+            'title' => '🚀 Courageous Today',
             'body' => 'Do not shrink your goals to fit your doubts. You are far more capable than you realise.',
         ],
         [
-            'title' => 'Joy in the Little Things ☕',
+            'title' => '☕ Joy in the Little Things',
             'body' => 'Celebrate the small wins today — a good laugh, a finished task, a moment of calm.',
         ],
         [
-            'title' => 'Clarity & Purpose 🎯',
+            'title' => '🎯 Clarity & Purpose',
             'body' => 'Pick one meaningful priority today and give it your full heart. That is more than enough.',
         ],
         [
-            'title' => 'Resilience Reminder 🛡️',
+            'title' => '🛡️ Resilience Reminder',
             'body' => 'Tough days do not last, but the character and wisdom you gain from them stay with you.',
         ],
         [
-            'title' => 'Be Present 🕰️',
+            'title' => '🕰️ Be Present',
             'body' => 'Give the people around you your undivided attention today — presence is the greatest gift.',
         ],
         [
-            'title' => 'Steady Momentum 🔥',
+            'title' => '🔥 Steady Momentum',
             'body' => 'Even a 1% improvement today compounds into something extraordinary over time.',
         ],
     ];

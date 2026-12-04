@@ -14,6 +14,7 @@ import PWAManager from './components/pwa/pwaManager';
 import { initDarkMode } from './components/darkMode';
 import { initBackToTop } from './components/backToTop';
 import { initVisualSupremacy } from './components/vse-canvas';
+import { initPortraitFraming } from './components/portraitFraming';
 import { initFamilyTooltip } from './components/familyTooltip';
 import './components/recommendModal';
 import './components/navbar';
@@ -54,6 +55,7 @@ window.pwaManager = new PWAManager();
 initDarkMode();
 initBackToTop();
 initVisualSupremacy();
+initPortraitFraming();
 initFamilyTooltip();
 let routePromise = Promise.resolve();
 

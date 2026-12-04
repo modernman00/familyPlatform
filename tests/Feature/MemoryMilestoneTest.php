@@ -352,4 +352,193 @@ final class MemoryMilestoneTest extends SocialFeedTestCase
         $cleanRunStmt = $this->pdo->prepare("DELETE FROM family_milestone_feed_runs WHERE family_code = ?");
         $cleanRunStmt->execute([$this->famCode]);
     }
+
+    public function testResolveRevealUrlsBuildsTrustedPartyPlatformLinks(): void
+    {
+        $urls = \App\services\MilestoneSurpriseBridgeService::resolveRevealUrls([
+            'card_guest_url' => '/card/abc123def456/sign?invite=XYZ999',
+            'goodwill_guest_url' => '/goodwill/video?event_id=EVT01&token=TOK999',
+        ], 'https://mypartyplatform.com');
+
+        $this->assertSame('https://mypartyplatform.com/card/abc123def456', $urls['card_view_url']);
+        $this->assertSame('https://mypartyplatform.com/card/abc123def456/sign?invite=XYZ999', $urls['card_sign_url']);
+        $this->assertSame('https://mypartyplatform.com/goodwill/cinema?event_id=EVT01&token=TOK999', $urls['video_cinema_url']);
+        $this->assertSame('https://mypartyplatform.com/goodwill/video?event_id=EVT01&token=TOK999', $urls['video_record_url']);
+
+        $blocked = \App\services\MilestoneSurpriseBridgeService::resolveRevealUrls([
+            'card_guest_url' => '//evil.example/card/hack',
+            'goodwill_guest_url' => "javascript:alert(1)\n",
+        ], 'https://mypartyplatform.com');
+        $this->assertSame('', $blocked['card_view_url']);
+        $this->assertSame('', $blocked['card_sign_url']);
+        $this->assertSame('', $blocked['video_cinema_url']);
+        $this->assertSame('', $blocked['video_record_url']);
+    }
+
+    public function testDayZeroBirthdayPublishesSeparateTaggedGroupCardAndGoodwillVideoPosts(): void
+    {
+        $today = new \DateTimeImmutable('today');
+        $year = (int)$today->format('Y');
+        $celebrantId = 'bday_day0_' . bin2hex(random_bytes(4));
+
+        $this->pdo->prepare(
+            "INSERT INTO personal (id, firstName, lastName, famCode, day, month, year) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )->execute([
+            $celebrantId,
+            'Kemi',
+            'Olaogun',
+            $this->famCode,
+            (int)$today->format('j'),
+            $today->format('F'),
+            $year - 29,
+        ]);
+
+        $bridge = new \App\services\MilestoneSurpriseBridgeService(
+            $this->pdo,
+            static fn (array $row): array => ['signature_count' => 5, 'video_count' => 3]
+        );
+        $msKey = \App\services\MilestoneSurpriseBridgeService::buildMilestoneKey($this->famCode, 'birthday', $celebrantId, $year);
+        $bridge->recordCallbackPayload([
+            'milestone_key' => $msKey,
+            'family_code' => $this->famCode,
+            'milestone_type' => 'birthday',
+            'entity_id' => $celebrantId,
+            'celebration_year' => $year,
+            'party_event_id' => 'EVT_DAY0_' . bin2hex(random_bytes(3)),
+            'party_manager_id' => 'MGR1',
+            'claimed_by_user_id' => $this->authorId,
+            'card_guest_url' => '/card/hashdayzero123/sign?invite=CODE123',
+            'goodwill_guest_url' => '/goodwill/video?event_id=EVT_DAY0&token=TOK123',
+        ]);
+
+        $svc = new MemoryMilestoneService($this->pdo, $bridge);
+        $res = $svc->dispatchMilestoneFeedPostsForFamily($this->famCode, 7);
+
+        $kemiPosts = array_values(array_filter(
+            $res['posts'],
+            static fn (array $p): bool => str_contains((string)($p['title'] ?? ''), 'Kemi Olaogun')
+        ));
+        $this->assertCount(3, $kemiPosts);
+
+        $types = array_column($kemiPosts, 'milestone_type');
+        $this->assertSame(['birthday', 'birthday_group_card', 'birthday_goodwill_video'], $types);
+
+        $postNos = array_map(static fn (array $p): int => (int)$p['post_no'], $kemiPosts);
+        $in = implode(',', array_fill(0, count($postNos), '?'));
+
+        // Verify all 3 posts tagged the celebrant and avoided raw URLs / Remotion jargon
+        $tagStmt = $this->pdo->prepare(sprintf("SELECT post_no, user_id, tagged_by FROM post_tags WHERE post_no IN (%s)", $in));
+        $tagStmt->execute($postNos);
+        $tagRows = $tagStmt->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(3, $tagRows);
+        foreach ($tagRows as $tr) {
+            $this->assertSame($celebrantId, $tr['user_id']);
+            $this->assertSame(\App\services\FamilyHistorianService::HISTORIAN_ID, $tr['tagged_by']);
+        }
+
+        $postStmt = $this->pdo->prepare(sprintf("SELECT post_no, postMessage, media_meta FROM post WHERE post_no IN (%s)", $in));
+        $postStmt->execute($postNos);
+        $dbPosts = $postStmt->fetchAll(PDO::FETCH_ASSOC);
+        $kinds = [];
+        foreach ($dbPosts as $dp) {
+            $msg = (string)$dp['postMessage'];
+            $this->assertStringNotContainsString('Remotion', $msg);
+            $this->assertStringNotContainsString('/card/', $msg);
+            $this->assertStringNotContainsString('/goodwill/', $msg);
+            $meta = json_decode((string)$dp['media_meta'], true);
+            $rem = is_array($meta) ? ($meta['celebratory_remotion'] ?? []) : [];
+            $kinds[] = $rem['kind'] ?? '';
+            if (($rem['kind'] ?? '') === 'group_card') {
+                $this->assertStringContainsString('/card/hashdayzero123', (string)$rem['card_view_url']);
+                $this->assertStringContainsString('/card/hashdayzero123/sign?invite=CODE123', (string)$rem['card_sign_url']);
+                $this->assertSame(5, $rem['signature_count']);
+            }
+            if (($rem['kind'] ?? '') === 'goodwill_video') {
+                $this->assertStringContainsString('/goodwill/cinema?event_id=EVT_DAY0&token=TOK123', (string)$rem['video_cinema_url']);
+                $this->assertStringContainsString('/goodwill/video?event_id=EVT_DAY0&token=TOK123', (string)$rem['video_record_url']);
+                $this->assertSame(3, $rem['video_count']);
+            }
+        }
+        $this->assertEqualsCanonicalizing(['birthday', 'group_card', 'goodwill_video'], $kinds);
+
+        // Idempotent on second run
+        $secondRes = $svc->dispatchMilestoneFeedPostsForFamily($this->famCode, 7);
+        $secondKemi = array_values(array_filter(
+            $secondRes['posts'],
+            static fn (array $p): bool => str_contains((string)($p['title'] ?? ''), 'Kemi Olaogun')
+        ));
+        $this->assertCount(0, $secondKemi);
+
+        // Cleanup
+        $this->pdo->prepare(sprintf("DELETE FROM post_tags WHERE post_no IN (%s)", $in))->execute($postNos);
+        $this->pdo->prepare(sprintf("DELETE FROM post WHERE post_no IN (%s)", $in))->execute($postNos);
+        $this->pdo->prepare("DELETE FROM notification WHERE receiver_id = ?")->execute([$celebrantId]);
+        $this->pdo->prepare("DELETE FROM milestone_party_links WHERE milestone_key = ?")->execute([$msKey]);
+        $this->pdo->prepare("DELETE FROM family_milestone_feed_runs WHERE family_code = ?")->execute([$this->famCode]);
+        $this->pdo->prepare("DELETE FROM personal WHERE id = ?")->execute([$celebrantId]);
+    }
+
+    public function testDayZeroBirthdaySkipsGoodwillVideoPostWhenZeroVideosRecorded(): void
+    {
+        $today = new \DateTimeImmutable('today');
+        $year = (int)$today->format('Y');
+        $celebrantId = 'bday_novid_' . bin2hex(random_bytes(4));
+
+        $this->pdo->prepare(
+            "INSERT INTO personal (id, firstName, lastName, famCode, day, month, year) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )->execute([
+            $celebrantId,
+            'Bola',
+            'Olaogun',
+            $this->famCode,
+            (int)$today->format('j'),
+            $today->format('F'),
+            $year - 32,
+        ]);
+
+        $bridge = new \App\services\MilestoneSurpriseBridgeService(
+            $this->pdo,
+            static fn (array $row): array => ['signature_count' => 2, 'video_count' => 0]
+        );
+        $msKey = \App\services\MilestoneSurpriseBridgeService::buildMilestoneKey($this->famCode, 'birthday', $celebrantId, $year);
+        $bridge->recordCallbackPayload([
+            'milestone_key' => $msKey,
+            'family_code' => $this->famCode,
+            'milestone_type' => 'birthday',
+            'entity_id' => $celebrantId,
+            'celebration_year' => $year,
+            'party_event_id' => 'EVT_NOVID_' . bin2hex(random_bytes(3)),
+            'party_manager_id' => 'MGR2',
+            'claimed_by_user_id' => $this->authorId,
+            'card_guest_url' => '/card/hashnovid999/sign?invite=CODE999',
+            'goodwill_guest_url' => '/goodwill/video?event_id=EVT_NOVID&token=TOK999',
+        ]);
+
+        $svc = new MemoryMilestoneService($this->pdo, $bridge);
+        $res = $svc->dispatchMilestoneFeedPostsForFamily($this->famCode, 7);
+
+        $bolaPosts = array_values(array_filter(
+            $res['posts'],
+            static fn (array $p): bool => str_contains((string)($p['title'] ?? ''), 'Bola Olaogun')
+        ));
+        $this->assertCount(2, $bolaPosts);
+        $this->assertSame(['birthday', 'birthday_group_card'], array_column($bolaPosts, 'milestone_type'));
+
+        // Main post must not leak goodwill_video_url when video_count === 0
+        $mainPostNo = (int)$bolaPosts[0]['post_no'];
+        $mStmt = $this->pdo->prepare("SELECT media_meta FROM post WHERE post_no = ?");
+        $mStmt->execute([$mainPostNo]);
+        $mainMeta = json_decode((string)$mStmt->fetchColumn(), true);
+        $this->assertSame('', (string)($mainMeta['celebratory_remotion']['goodwill_video_url'] ?? ''));
+
+        // Cleanup
+        $postNos = array_map(static fn (array $p): int => (int)$p['post_no'], $bolaPosts);
+        $in = implode(',', array_fill(0, count($postNos), '?'));
+        $this->pdo->prepare(sprintf("DELETE FROM post_tags WHERE post_no IN (%s)", $in))->execute($postNos);
+        $this->pdo->prepare(sprintf("DELETE FROM post WHERE post_no IN (%s)", $in))->execute($postNos);
+        $this->pdo->prepare("DELETE FROM notification WHERE receiver_id = ?")->execute([$celebrantId]);
+        $this->pdo->prepare("DELETE FROM milestone_party_links WHERE milestone_key = ?")->execute([$msKey]);
+        $this->pdo->prepare("DELETE FROM family_milestone_feed_runs WHERE family_code = ?")->execute([$this->famCode]);
+        $this->pdo->prepare("DELETE FROM personal WHERE id = ?")->execute([$celebrantId]);
+    }
 }

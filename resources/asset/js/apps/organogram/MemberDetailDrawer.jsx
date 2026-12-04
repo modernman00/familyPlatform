@@ -57,6 +57,9 @@ export function MemberDetailDrawer({
         try {
             const fd = new FormData();
             fd.append('node_id', String(node.id));
+            if (bootstrap && bootstrap.familyCode) {
+                fd.append('family_code', String(bootstrap.familyCode));
+            }
             await apiFetch('/member/organogram/editor/delete', { method: 'POST', body: fd }, bootstrap);
             notifyToast('Relative removed from tree.', 'success');
             onNodeDeleted(String(node.id));

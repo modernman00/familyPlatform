@@ -52,6 +52,7 @@
                 <div class="position-relative d-inline-block">
                     @php
                         $rawLeftAvatar = (string) ($data['img'] ?? $data['profilePics'] ?? 'avatarM.png');
+                        $isCustomLeftAvatar = $rawLeftAvatar !== '' && !str_contains($rawLeftAvatar, 'avatarM.png') && !str_contains($rawLeftAvatar, 'avatarF.png');
                         $leftAvatarSrc = optimiseLocalImageUrl(
                             str_starts_with($rawLeftAvatar, '/') || str_starts_with($rawLeftAvatar, 'http')
                                 ? $rawLeftAvatar
@@ -66,11 +67,12 @@
                          width="105"
                          height="105"
                          fetchpriority="high"
+                         @if($isCustomLeftAvatar) data-smart-portrait="1" @endif
                          data-profile-expand="true"
                          data-profile-name="{{ ucwords(strtolower($data['firstName'] ?? '')) }} {{ ucwords(strtolower($data['lastName'] ?? '')) }}"
                          data-profile-subtitle="{{ $leftAvatarSubtitle }}"
                          data-can-edit="true"
-                         style="width: 105px; height: 105px; border-radius: 50%; border: 4px solid var(--card-bg); object-fit: cover; background: var(--card-bg); margin: 0 auto; display: block;">
+                         style="width: 105px; height: 105px; border-radius: 50%; border: 4px solid var(--card-bg); object-fit: cover; object-position: {{ $isCustomLeftAvatar ? 'center 35%' : 'center center' }}; transition: object-position 0.25s ease-out; background: var(--card-bg); margin: 0 auto; display: block;">
                     
                     <!-- Zoom Cue (subtle on hover only) -->
                     <div class="avatar-zoom-cue" aria-hidden="true" title="Enlarge photo">

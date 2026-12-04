@@ -304,6 +304,16 @@ $wId = $widgetId ?? 'memoriesWidgetDesktop';
                                                         <span>Signed PartyPlatform Card</span>
                                                     </a>
                                                 </template>
+                                                <template x-if="milestone.goodwill_video_url">
+                                                    <a :href="milestone.goodwill_video_url"
+                                                       target="_blank"
+                                                       rel="noopener noreferrer"
+                                                       class="ms-btn-3d-secondary"
+                                                       :aria-label="'Watch Goodwill Videos — ' + (milestone.full_name || milestone.title)">
+                                                        <i class="bi bi-camera-reels-fill" aria-hidden="true"></i>
+                                                        <span>Watch Goodwill Videos</span>
+                                                    </a>
+                                                </template>
                                             </div>
                                         </div>
                                     </template>

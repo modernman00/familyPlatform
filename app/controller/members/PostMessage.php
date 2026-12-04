@@ -784,7 +784,7 @@ final class PostMessage
         };
         $notificationMsg = "{$sharerName} {$channelLabel}";
         $inAppTitle = "Your post was shared";
-        $pushTitle = "🔗 {$sharerName} shared your post";
+        $pushTitle = "🔗 {$sharerName}";
         $pushTag = "post-share-{$postNo}-{$sharerId}";
 
         try {
@@ -826,7 +826,7 @@ final class PostMessage
                 if ($cleanTargetUid !== '') {
                     $pusher->trigger("private-user-{$cleanTargetUid}", 'new-notification', [
                         'title' => $pushTitle,
-                        'body' => $notificationMsg,
+                        'body' => PushNotificationClass::deduplicateTitlePrefix($pushTitle, $notificationMsg),
                         'action_url' => $actionUrl ?: '/profilePage',
                         'type' => 'PostShare',
                         'sender_name' => $sharerName,
@@ -1396,7 +1396,7 @@ final class PostMessage
     ): void {
         $restrictionScope = strtolower($notificationType) === 'comment' ? 'comments' : 'posts';
         $results = \App\services\MemberRestrictionService::filterRecipientRows(\Src\Db::connect2(), $postId, $results, $restrictionScope);
-        $pushTitle = $pushTitle ?? 'Family Platform Update';
+        $pushTitle = $pushTitle ?? ('✨ ' . ($postOriginName !== '' ? $postOriginName : 'New Update'));
         $pushTag = $pushTag ?? ('post-' . $postId);
         $inAppTitle = $inAppTitle ?? "New update from {$postOriginName}";
         $getPostProfilePics = self::getProfilePicsForPostAndComment($postId);
@@ -1440,7 +1440,7 @@ final class PostMessage
                     $cleanTargetUid = preg_replace('/[^A-Za-z0-9_-]/', '', $targetUserId);
                     $pusher->trigger("private-user-{$cleanTargetUid}", 'new-notification', [
                         'title' => $pushTitle,
-                        'body' => $notificationMsg,
+                        'body' => PushNotificationClass::deduplicateTitlePrefix($pushTitle, $notificationMsg),
                         'action_url' => $url ?: '/profilePage',
                         'type' => $notificationType,
                         'sender_name' => $postOriginName,

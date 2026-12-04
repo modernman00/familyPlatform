@@ -139,15 +139,22 @@ final class Login
             } catch (RecaptchaException $recaptchaEx) {
                 throw new ValidationException('Security verification failed. Please refresh the page and try again.');
             } catch (\Throwable $loginEx) {
-                // In non-production or for automated E2E tests, catch SMTP delivery failures
-                // where the 2FA code was already generated and saved into the DB code_mgt table,
-                // but the remote SMTP server rejected the test email address (e.g. 550 No Such User Here).
-                $isTestOrDev = in_array((string) ($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: ''), ['local', 'development', 'testing'], true)
-                    || (($_POST['email'] ?? '') === 'cypress_test@myfamilyplatform.com');
+                error_log('[Login.php] Login/2FA exception: ' . $loginEx->getMessage());
+
+                // Only swallow SMTP delivery failures for synthetic/E2E test addresses
+                // (where the 2FA code was saved to code_mgt, but SMTP rejects @test.local / @example.com
+                // or cypress_test@myfamilyplatform.com). Real addresses on local dev must surface
+                // the SMTP error instead of silently redirecting to /login/code with no email.
+                $loginEmail = strtolower(trim((string) ($_POST['email'] ?? '')));
+                $isSyntheticTestEmail = $loginEmail === 'cypress_test@myfamilyplatform.com'
+                    || str_ends_with($loginEmail, '.test')
+                    || str_ends_with($loginEmail, '.local')
+                    || str_ends_with($loginEmail, '@example.com')
+                    || (function_exists('isTestEnv') && \isTestEnv());
                 $isSmtpError = str_contains(strtolower($loginEx->getMessage()), 'smtp')
                     || str_contains(strtolower($loginEx->getMessage()), 'recipient');
 
-                if ($isTestOrDev && $isSmtpError && !empty($_SESSION['auth']['pendingUser'])) {
+                if ($isSyntheticTestEmail && $isSmtpError && !empty($_SESSION['auth']['pendingUser'])) {
                     $pendingUser = $_SESSION['auth']['pendingUser'];
                     $result = [
                         'message' => 'Verification code sent to your email successfully',

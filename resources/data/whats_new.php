@@ -22,40 +22,40 @@
  * }
  */
 return [
-    'version_key' => '2026_12_w3',
+    'version_key' => '2026_12_w5',
     'badge' => 'What’s New',
-    'title' => 'Living Family Tree: Living Portraits, Consent Controls & Before/After Studio',
-    'summary' => 'Bring family photographs gently to life with consent-first Living Portraits — pairing eased calm-neutral and warm-smile expressions, lazy 478-point facial landmark calibration, and instant before-and-after comparison.',
+    'title' => 'Meet KinVault Royale: 2× Power Shots, Diamond Words & Physics Vault Drop',
+    'summary' => 'Our brand-new Family Arcade flagship blends tactical coordinate radar picks, 2× Power Shots, Crown Collection Columns, a glowing 7×7 Diamond Word Vault, and a 60fps physics orb-drop bonus for big Family Cup hauls.',
     'primary_cta' => [
-        'label' => 'Explore Family Tree',
-        'url' => '/organogram',
-        'icon' => 'bi-diagram-3-fill',
+        'label' => 'Play KinVault Royale',
+        'url' => '/arcade?game=kinvault',
+        'icon' => 'bi-gem',
     ],
     'playbook_url' => '/playbook',
     'items' => [
         [
-            'title' => 'Strict Consent & Non-Destructive Originals',
-            'description' => 'Only you can enable or revoke Living Portraits on your own photograph (and only family owners or managers for deceased ancestors), keeping every original image untouched.',
-            'icon' => 'bi-shield-lock-fill',
-            'color' => '#10b981',
-        ],
-        [
-            'title' => 'Calm Smile, Neutral Presets & Gentle Blinks',
-            'description' => 'Authorised portraits subtly respond to hover, Apple Pencil hover, or tap with smooth 350–500ms expressions and a natural blink, automatically respecting reduced motion.',
-            'icon' => 'bi-stars',
+            'title' => '2× Power Shots & Radar Picks',
+            'description' => 'Read the Row & Column radar clues on the 6×6 Vault Grid or tap LAUNCH SHOT, and arm 2× Power Shots to double tokens, Keys, Stars, and splash-reveal adjacent tiles.',
+            'icon' => 'bi-lightning-charge-fill',
             'color' => '#d97706',
         ],
         [
-            'title' => 'Studio Slider & 478-Point Landmarks',
-            'description' => 'Tune the Neutral-to-Smile balance inside the Living Portrait Studio with lazy on-device facial landmark calibration cached cleanly for instant tree playback.',
-            'icon' => 'bi-sliders',
-            'color' => '#0284c7',
+            'title' => '7×7 Diamond Word Vault & Mega Lock',
+            'description' => 'Every revealed coordinate stamps its Golden Letter onto intersecting British heritage words to climb the multiplier ladder, while 3 Golden Keys unlatch the Mega Lock Vault.',
+            'icon' => 'bi-gem',
+            'color' => '#059669',
         ],
         [
-            'title' => 'Side-by-Side Original Comparison',
-            'description' => 'Look for the subtle Enhanced badge and compare your original archival photograph against the living preset anytime inside the comparison viewer.',
-            'icon' => 'bi-layout-split',
-            'color' => '#7c3aed',
+            'title' => '5 Crown Columns & Row Chains',
+            'description' => 'Fill vertical heritage columns and horizontal rows simultaneously to trigger automatic +180 pt Row Bonuses and +1 Extra Shot cascades.',
+            'icon' => 'bi-bar-chart-steps',
+            'color' => '#2563eb',
+        ],
+        [
+            'title' => '60fps Physics Vault Drop Bonus',
+            'description' => 'Collect 4 Star Emblems to unlock the interactive pegboard bonus round — drop 3 golden orbs into multiplier buckets for up to +4,200 extra Family Cup points.',
+            'icon' => 'bi-stars',
+            'color' => '#db2777',
         ],
     ],
 ];

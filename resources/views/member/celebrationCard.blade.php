@@ -7,7 +7,7 @@
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
         <div>
             <span class="badge rounded-pill px-3 py-2 fw-bold mb-2" style="background: #a31621; color: #ffffff;">
-                <i class="bi bi-stars me-1"></i> Remotion Celebratory Release
+                <i class="bi bi-stars me-1"></i> Animated Celebration Card
             </span>
             <h1 class="h3 fw-bold mb-1">{{ $celebrationTitle }}</h1>
             <p class="text-muted small mb-0">
@@ -29,7 +29,7 @@
                 <i class="bi bi-play-fill me-1"></i> Replay Celebration
             </button>
             <span class="text-white-50 small fw-semibold">
-                <i class="bi bi-film me-1"></i> Powered by Sovereign Remotion Engine
+                <i class="bi bi-film me-1"></i> FamilyPlatform Celebration Studio
             </span>
         </div>
     </div>
@@ -62,6 +62,39 @@
                    class="btn btn-danger fw-bold rounded-3 px-4"
                    style="min-height: 44px; display: inline-flex; align-items: center; background: #a31621; border-color: #a31621; color: #ffffff; white-space: nowrap;">
                     <i class="bi bi-box-arrow-up-right me-2"></i> Open Signed Card
+                </a>
+            @endif
+        </div>
+    </div>
+
+    <!-- PartyPlatform Goodwill Videos Showcase -->
+    <div class="card border shadow-sm rounded-4 p-4 mb-4">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+            <div class="d-flex align-items-start gap-3">
+                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 52px; height: 52px; background: rgba(124, 58, 237, 0.12); color: #6d28d9;">
+                    <i class="bi bi-camera-video-fill fs-4"></i>
+                </div>
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Goodwill Videos from PartyPlatform</h2>
+                    @if(!empty($goodwillVideoUrl))
+                        <p class="text-muted small mb-0">
+                            Family and friends have recorded goodwill video messages on PartyPlatform. Watch the video tributes or add your own below.
+                        </p>
+                    @else
+                        <p class="text-muted small mb-0">
+                            No PartyPlatform goodwill video link has been created for this milestone yet.
+                        </p>
+                    @endif
+                </div>
+            </div>
+
+            @if(!empty($goodwillVideoUrl))
+                <a href="{{ $goodwillVideoUrl }}"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="btn fw-bold rounded-3 px-4"
+                   style="min-height: 44px; display: inline-flex; align-items: center; background: #6d28d9; border-color: #6d28d9; color: #ffffff; white-space: nowrap;">
+                    <i class="bi bi-play-circle-fill me-2"></i> Open Goodwill Videos
                 </a>
             @endif
         </div>

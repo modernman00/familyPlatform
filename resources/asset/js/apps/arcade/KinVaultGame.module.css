@@ -1,0 +1,662 @@
+.vaultWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    color: #f8fafc;
+    max-width: 100%;
+    overflow-x: clip;
+    box-sizing: border-box;
+}
+
+/* Top Status Strip */
+.hudStrip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 10px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #3b0764 100%);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    border-radius: 16px;
+    padding: 12px 14px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+}
+
+.hudCell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.hudLabel {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #cbd5e1;
+}
+
+.hudValue {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: #fef3c7;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.tierPill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fde68a;
+    font-size: 0.78rem;
+    font-weight: 800;
+    width: fit-content;
+    white-space: nowrap;
+}
+
+.comboBanner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #111827;
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    color: #fef3c7;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.comboBannerHot {
+    background: linear-gradient(90deg, #7f1d1d 0%, #9a3412 50%, #78350f 100%);
+    border-color: #fbbf24;
+    color: #ffffff;
+}
+
+/* 2-Row Responsive Console: Top row (Diamond + Coordinate Vault), Bottom full-span (Crown Columns + Mega Lock) */
+.consoleGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 14px;
+    align-items: start;
+}
+
+.columnsZone {
+    grid-column: 1 / -1;
+}
+
+.columnsMegaSplit {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+}
+
+@media (max-width: 720px) {
+    .consoleGrid {
+        grid-template-columns: 1fr;
+    }
+    .columnsMegaSplit {
+        grid-template-columns: 1fr;
+    }
+}
+
+.zoneCard {
+    background: linear-gradient(180deg, #0f172a 0%, #162038 100%);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+}
+
+.zoneHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.zoneTitle {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #fef3c7;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.zoneSub {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #cbd5e1;
+}
+
+/* Zone 1: Crown Collection Columns & Word Ladder */
+.columnsBoard {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr) auto;
+    gap: 6px;
+    align-items: end;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(251, 191, 36, 0.22);
+    border-radius: 12px;
+    padding: 10px 8px;
+}
+
+.tokenCol {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 5px;
+    align-items: stretch;
+}
+
+.tokenColHead {
+    order: 99;
+    text-align: center;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    padding-bottom: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.tokenSlot {
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(30, 41, 59, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    transition: transform 0.22s ease, background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.tokenSlotFilled {
+    border-color: #fde68a;
+    color: #0f172a;
+    font-weight: 800;
+    transform: scale(1.03);
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+}
+
+.rowBonusCol {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 5px;
+}
+
+.rowBonusHead {
+    order: 99;
+    font-size: 0.62rem;
+    font-weight: 800;
+    color: #fbbf24;
+    text-align: center;
+    padding-bottom: 6px;
+}
+
+.rowBonusPill {
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px dashed rgba(251, 191, 36, 0.4);
+    color: #cbd5e1;
+    font-size: 0.64rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.rowBonusDone {
+    background: #065f46;
+    border-style: solid;
+    border-color: #34d399;
+    color: #ffffff;
+}
+
+.megaLockBox {
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(251, 191, 36, 0.32);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.megaLockUnlocked {
+    background: linear-gradient(135deg, rgba(120, 53, 15, 0.85), rgba(6, 78, 59, 0.75));
+    border-color: #fbbf24;
+}
+
+.megaWordRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.megaLetters {
+    display: flex;
+    gap: 4px;
+}
+
+.megaChar {
+    width: 24px;
+    height: 26px;
+    border-radius: 6px;
+    background: #1e293b;
+    border: 1px solid #475569;
+    color: #cbd5e1;
+    font-size: 0.76rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.megaCharHit {
+    background: #fbbf24;
+    border-color: #fef3c7;
+    color: #0f172a;
+}
+
+.wordStatusTag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #cbd5e1;
+    white-space: nowrap;
+}
+
+.wordStatusComplete {
+    color: #6ee7b7;
+}
+
+/* Zone 2: 3D Gem Stage + 7x7 Diamond Crossword */
+.gemStageRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(251, 191, 36, 0.25);
+    border-radius: 12px;
+    padding: 8px 10px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 74px;
+}
+
+.gemMount {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: radial-gradient(circle, rgba(251, 191, 36, 0.24) 0%, rgba(15, 23, 42, 0.9) 75%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.diamondBoard {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    padding: 10px;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 45%, rgba(217, 119, 6, 0.22) 0%, rgba(15, 23, 42, 0.92) 72%);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.diamondVoid {
+    aspect-ratio: 1;
+}
+
+.diamondShell {
+    aspect-ratio: 1;
+    border-radius: 6px;
+    background: rgba(251, 191, 36, 0.08);
+    border: 1px solid rgba(251, 191, 36, 0.14);
+}
+
+.diamondLetter {
+    aspect-ratio: 1;
+    border-radius: 7px;
+    background: #1e293b;
+    border: 1px solid #64748b;
+    color: #e2e8f0;
+    font-weight: 800;
+    font-size: clamp(0.75rem, 1.4vw, 0.96rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.diamondLetterHit {
+    background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+    border-color: #fffbeb;
+    color: #0f172a;
+    transform: scale(1.04);
+    box-shadow: 0 2px 10px rgba(245, 158, 11, 0.45);
+}
+
+.diamondLetterWordComplete {
+    background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+    border-color: #ecfdf5;
+    color: #064e3b;
+}
+
+.diamondWordChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.diamondWordChip {
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #1e293b;
+    border: 1px solid #475569;
+    color: #cbd5e1;
+}
+
+.diamondWordChipDone {
+    background: #065f46;
+    border-color: #34d399;
+    color: #ffffff;
+}
+
+/* Zone 3: 6x6 Coordinate Vault Grid + Radar */
+.vaultGridWrap {
+    display: grid;
+    grid-template-columns: 28px repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    align-items: center;
+}
+
+@media (max-width: 480px) {
+    .zoneCard {
+        padding: 12px 10px;
+    }
+    .vaultGridWrap {
+        grid-template-columns: 24px repeat(6, minmax(0, 1fr));
+        gap: 3px;
+    }
+    .vaultTile {
+        min-width: 0;
+        width: 100%;
+        min-height: 44px;
+    }
+}
+
+.radarHeader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    border-radius: 8px;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: #e2e8f0;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1.1;
+    padding: 2px;
+}
+
+.radarMeta {
+    font-size: 0.6rem;
+    color: #fbbf24;
+    font-weight: 700;
+}
+
+.vaultTile {
+    min-width: 0;
+    width: 100%;
+    min-height: 46px;
+    border-radius: 10px;
+    border: 1px solid #475569;
+    background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 3px;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.vaultTile:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: #fbbf24;
+    box-shadow: 0 4px 12px rgba(251, 191, 36, 0.28);
+}
+
+.vaultTile:focus-visible {
+    outline: 3px solid #fbbf24;
+    outline-offset: 2px;
+}
+
+.vaultTileSweeping {
+    border-color: #38bdf8;
+    background: #0c4a6e;
+    transform: scale(1.06);
+}
+
+.vaultTileRevealed {
+    cursor: default;
+    background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+    border-color: #fbbf24;
+}
+
+.vaultTilePowerHit {
+    background: linear-gradient(180deg, #991b1b 0%, #450a0a 100%);
+    border-color: #fde68a;
+    box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+}
+
+.tileCoord {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #cbd5e1;
+}
+
+.tileLetter {
+    font-size: 0.96rem;
+    font-weight: 900;
+    color: #fef3c7;
+    line-height: 1;
+}
+
+.tileIcons {
+    font-size: 0.72rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+/* Action Controls */
+.actionBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.powerBtn {
+    min-height: 46px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 2px solid #f59e0b;
+    background: #1e293b;
+    color: #fef3c7;
+    font-weight: 800;
+    font-size: 0.86rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+}
+
+.powerBtnArmed {
+    background: linear-gradient(135deg, #b91c1c 0%, #d97706 100%);
+    border-color: #fef3c7;
+    color: #ffffff;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.55);
+}
+
+.powerBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.launchBtn {
+    min-height: 46px;
+    flex: 1;
+    padding: 10px 18px;
+    border-radius: 12px;
+    border: 2px solid #6ee7b7;
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    color: #ffffff;
+    font-weight: 900;
+    font-size: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 8px 20px rgba(5, 150, 105, 0.35);
+}
+
+.launchBtn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.bonusCtaBtn {
+    min-height: 48px;
+    width: 100%;
+    padding: 12px 18px;
+    border-radius: 14px;
+    border: 2px solid #fef3c7;
+    background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
+    color: #0f172a;
+    font-weight: 900;
+    font-size: 0.98rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 10px 24px rgba(245, 158, 11, 0.45);
+}
+
+/* Native <dialog> for Interactive Physics Vault Drop */
+.vaultDialog {
+    margin: auto;
+    max-width: 500px;
+    width: calc(100% - 24px);
+    border-radius: 20px;
+    border: 2px solid #fbbf24;
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 18px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.vaultDialog:modal {
+    overscroll-behavior: contain;
+}
+
+.vaultDialog::backdrop {
+    background: rgba(2, 6, 23, 0.78);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.physicsCanvas {
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #090e1c 100%);
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    touch-action: none;
+}
+
+.dropLanesRow {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.dropLaneBtn {
+    min-width: 48px;
+    min-height: 44px;
+    flex: 1 1 56px;
+    border-radius: 8px;
+    border: 1px solid #fbbf24;
+    background: #1e293b;
+    color: #fef3c7;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+
+.dropLaneBtn:hover:not(:disabled) {
+    background: #b45309;
+    color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tokenSlot,
+    .tokenSlotFilled,
+    .diamondLetter,
+    .diamondLetterHit,
+    .vaultTile,
+    .vaultTile:hover,
+    .vaultTileSweeping,
+    .powerBtn {
+        transition: none;
+        transform: none !important;
+    }
+}

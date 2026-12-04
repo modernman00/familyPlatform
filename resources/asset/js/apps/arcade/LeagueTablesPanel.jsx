@@ -15,6 +15,7 @@ const TABS = [
     { key: 'minesweeper', label: 'Minesweeper' },
     { key: 'kinmaths', label: 'KinMaths' },
     { key: 'kingeo', label: 'KinGeo' },
+    { key: 'kinvault', label: 'KinVault Royale' },
 ];
 
 export function LeagueTablesPanel({

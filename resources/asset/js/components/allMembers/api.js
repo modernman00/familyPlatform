@@ -2,6 +2,7 @@
 import { renderHtml } from "./html";
 import { createSearchHandler } from "./handleInput";
 import { getApiData, id, showError } from "@modernman00/shared-js-lib";
+import { framePortraitsIn } from "../portraitFraming";
 
 const allMembersContainer = id("allMembers");
 const memberCountBadge = id("memberCount");
@@ -41,6 +42,7 @@ export const renderMembers = (members = []) => {
 
   // Render each member card
   members.forEach(renderHtml);
+  framePortraitsIn(allMembersContainer);
 
   // Update member count badges
   const countStr = members.length.toLocaleString();
@@ -97,6 +99,8 @@ export function applyFilter(filterVal = "all") {
       privacyBanner.classList.remove("d-flex");
     }
   }
+
+  framePortraitsIn(allMembersContainer);
 
   return visibleCount;
 }

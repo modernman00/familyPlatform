@@ -1,6 +1,7 @@
 import { format } from "timeago.js"
 import { id, showError } from "@shared"
 import { esc } from "../global"
+import { isDefaultAvatarSrc, getCachedPortraitData, computeObjectPosition } from "../portraitFraming"
 
 const toSentenceCase = (str) => {
   if (!str || typeof str !== 'string') return '';
@@ -56,6 +57,24 @@ export const renderHtml = (el) => {
     const famCode = showFamCode ? esc(String(el.famCode).trim().toUpperCase()) : '';
     const emailSafe = esc(el.email || 'Email not provided');
     const imgSafe = esc(theImg);
+    const isDefaultAvatar = isDefaultAvatarSrc(theImg);
+    let imgPortraitAttrs = '';
+    if (isDefaultAvatar) {
+      imgPortraitAttrs = 'class="is-default-avatar"';
+    } else {
+      imgPortraitAttrs = 'data-smart-portrait="1"';
+      const cached = getCachedPortraitData(theImg);
+      if (cached) {
+        const target = cached.box || cached.focal;
+        const estW = 300;
+        const estH = 260;
+        // For cached box/focal before image natural dimensions are read, use center-estimate or exact 9:16 portrait estimate if focal
+        const cachedPos = cached.box
+          ? `${Math.round((cached.box.x + cached.box.w * 0.5) * 1000) / 10}% ${Math.round(Math.min(100, Math.max(0, (cached.box.y + cached.box.h * 0.45) * 1000)) / 10)}%`
+          : computeObjectPosition(target, 900, 1200, estW, estH);
+        imgPortraitAttrs += ` style="object-position: ${esc(cachedPos)};"`;
+      }
+    }
 
     const migrationButtonsHtml = `
                 <button class="btn-stitch-tonal btn-nudge-family w-100 mt-2" 
@@ -83,7 +102,7 @@ export const renderHtml = (el) => {
         <div class="card-cover"></div>
 
         <div class="avatar-wrapper">
-             <img src="${imgSafe}" alt="${fullName}" loading="lazy">
+             <img src="${imgSafe}" alt="${fullName}" loading="lazy" ${imgPortraitAttrs}>
              <span class="avatar-online-dot"></span>
         </div>
 

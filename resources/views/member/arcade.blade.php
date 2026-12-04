@@ -1,6 +1,6 @@
 @extends('layouts.profileBase')
 
-@section('title', 'Family Arcade — 7 Daily Brain Games & Family Cup | FamilyPlatform')
+@section('title', 'Family Arcade — 12 Daily Brain & Vault Games & Family Cup | FamilyPlatform')
 @section('meta_description', 'Play daily family puzzles, race the algorithm or your relatives live, climb the Family Cup league table, and earn your family crown.')
 
 @section('content')

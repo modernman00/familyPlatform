@@ -62,7 +62,7 @@ function optimiseLocalImageUrl(string $url, int $maxWidth = 960): string
     $safeW = max(80, min(1280, $maxWidth));
     $useWebp = function_exists('imagewebp');
     $ext = $useWebp ? 'webp' : 'jpg';
-    $thumbName = $safeW . '_' . pathinfo($fileName, PATHINFO_FILENAME) . '.' . $ext;
+    $thumbName = $safeW . '_o2_' . pathinfo($fileName, PATHINFO_FILENAME) . '.' . $ext;
     $thumbDir = $base . '/resources/images/profile/_thumbs';
     $thumbPath = $thumbDir . '/' . $thumbName;
     $thumbUrl = '/resources/images/profile/_thumbs/' . $thumbName;
@@ -91,6 +91,23 @@ function optimiseLocalImageUrl(string $url, int $maxWidth = 960): string
     };
     if (!$srcImg) {
         return $trimmed;
+    }
+
+    if ($mime === 'image/jpeg' && function_exists('exif_read_data') && function_exists('imagerotate')) {
+        $exif = @exif_read_data($srcPath);
+        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+        $rotated = match ($orientation) {
+            3 => @imagerotate($srcImg, 180, 0),
+            6 => @imagerotate($srcImg, -90, 0),
+            8 => @imagerotate($srcImg, 90, 0),
+            default => null,
+        };
+        if ($rotated) {
+            imagedestroy($srcImg);
+            $srcImg = $rotated;
+            $origW = imagesx($srcImg);
+            $origH = imagesy($srcImg);
+        }
     }
 
     if (!is_dir($thumbDir)) {

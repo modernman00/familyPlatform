@@ -19,7 +19,7 @@ use Throwable;
  */
 final class FamilyArcadeService
 {
-    public const VALID_GAMES = ['kinzip', 'kingrid', 'kinword', 'kinpulse', 'wordie', 'cheeseboard', 'chess', 'ayo', 'minesweeper', 'kinmaths', 'kingeo'];
+    public const VALID_GAMES = ['kinzip', 'kingrid', 'kinword', 'kinpulse', 'wordie', 'cheeseboard', 'chess', 'ayo', 'minesweeper', 'kinmaths', 'kingeo', 'kinvault'];
     public const VALID_DIFFICULTIES = ['easy', 'medium', 'hard'];
     public const VALID_MODES = ['daily', 'practice', 'ghost', 'live_race'];
 
@@ -79,6 +79,11 @@ final class FamilyArcadeService
             'key' => 'kingeo_champion',
             'title' => 'KinGeo Global Envoy',
             'icon' => 'bi-globe-europe-africa',
+        ],
+        'kinvault' => [
+            'key' => 'kinvault_champion',
+            'title' => 'KinVault Sovereign',
+            'icon' => 'bi-gem',
         ],
         'family_cup' => [
             'key' => 'family_cup_champion',
@@ -192,6 +197,7 @@ final class FamilyArcadeService
             'minesweeper' => self::generateMinesweeperPuzzle($seedKey, $diff, false),
             'kinmaths' => self::generateKinMathsPuzzle($seedKey, $diff, false),
             'kingeo' => self::generateKinGeoPuzzle($seedKey, $diff, false),
+            'kinvault' => self::generateKinVaultPuzzle($seedKey, $diff, false),
             default => self::generateKinZipPuzzle($seedKey, $diff, false),
         };
     }
@@ -1332,6 +1338,8 @@ final class FamilyArcadeService
             $bonusRounds = $correctCount;
             $valid = true;
             $reason = "Verified KinGeo World Affairs ({$correctCount}/" . count($expected) . " correct).";
+        } elseif ($game === 'kinvault') {
+            return self::validateAndScoreKinVault($seedKey, $diff, $submission, $elapsedMs);
         }
 
         $score = self::computeAuthoritativeScore($diff, $elapsedMs, $hintsUsed, $mistakesCount, $bonusRounds);
@@ -1605,6 +1613,493 @@ final class FamilyArcadeService
     }
 
     /**
+     * Curated 7x7 interlocking diamond crossword templates for KinVault Royale.
+     *
+     * @return list<array{
+     *   themeName: string,
+     *   specs: list<array{id: string, word: string, dir: string, r: int, c: int}>,
+     *   megaLockWords: list<string>
+     * }>
+     */
+    private static function getKinVaultDiamondBank(): array
+    {
+        return [
+            [
+                'themeName' => 'Royal Crown Vault',
+                'specs' => [
+                    ['id' => 'w1', 'word' => 'CUP',   'dir' => 'H', 'r' => 1, 'c' => 2],
+                    ['id' => 'w2', 'word' => 'ROYAL', 'dir' => 'H', 'r' => 3, 'c' => 1],
+                    ['id' => 'w3', 'word' => 'NET',   'dir' => 'H', 'r' => 5, 'c' => 2],
+                    ['id' => 'w4', 'word' => 'CROWN', 'dir' => 'V', 'r' => 1, 'c' => 2],
+                    ['id' => 'w5', 'word' => 'PLANT', 'dir' => 'V', 'r' => 1, 'c' => 4],
+                    ['id' => 'w6', 'word' => 'RUBY',  'dir' => 'V', 'r' => 0, 'c' => 3],
+                    ['id' => 'w7', 'word' => 'GEM',   'dir' => 'V', 'r' => 4, 'c' => 3],
+                ],
+                'megaLockWords' => ['GOLD', 'HEIR', 'STAR'],
+            ],
+            [
+                'themeName' => 'Festive Reign Vault',
+                'specs' => [
+                    ['id' => 'w1', 'word' => 'FIR',   'dir' => 'H', 'r' => 1, 'c' => 2],
+                    ['id' => 'w2', 'word' => 'MAGIC', 'dir' => 'H', 'r' => 3, 'c' => 1],
+                    ['id' => 'w3', 'word' => 'TEN',   'dir' => 'H', 'r' => 5, 'c' => 2],
+                    ['id' => 'w4', 'word' => 'FEAST', 'dir' => 'V', 'r' => 1, 'c' => 2],
+                    ['id' => 'w5', 'word' => 'REIGN', 'dir' => 'V', 'r' => 1, 'c' => 4],
+                    ['id' => 'w6', 'word' => 'KING',  'dir' => 'V', 'r' => 0, 'c' => 3],
+                    ['id' => 'w7', 'word' => 'GEM',   'dir' => 'V', 'r' => 4, 'c' => 3],
+                ],
+                'megaLockWords' => ['ARTS', 'TIME', 'MINT'],
+            ],
+            [
+                'themeName' => 'Sovereign Manor Vault',
+                'specs' => [
+                    ['id' => 'w1', 'word' => 'FOG',   'dir' => 'H', 'r' => 1, 'c' => 2],
+                    ['id' => 'w2', 'word' => 'MANOR', 'dir' => 'H', 'r' => 3, 'c' => 1],
+                    ['id' => 'w3', 'word' => 'TRY',   'dir' => 'H', 'r' => 5, 'c' => 2],
+                    ['id' => 'w4', 'word' => 'FEAST', 'dir' => 'V', 'r' => 1, 'c' => 2],
+                    ['id' => 'w5', 'word' => 'GLORY', 'dir' => 'V', 'r' => 1, 'c' => 4],
+                    ['id' => 'w6', 'word' => 'TOWN',  'dir' => 'V', 'r' => 0, 'c' => 3],
+                    ['id' => 'w7', 'word' => 'ART',   'dir' => 'V', 'r' => 4, 'c' => 3],
+                ],
+                'megaLockWords' => ['EARN', 'TONE', 'WARM'],
+            ],
+            [
+                'themeName' => 'Heart & Trove Vault',
+                'specs' => [
+                    ['id' => 'w1', 'word' => 'HAT',   'dir' => 'H', 'r' => 1, 'c' => 2],
+                    ['id' => 'w2', 'word' => 'TALON', 'dir' => 'H', 'r' => 3, 'c' => 1],
+                    ['id' => 'w3', 'word' => 'TIE',   'dir' => 'H', 'r' => 5, 'c' => 2],
+                    ['id' => 'w4', 'word' => 'HEART', 'dir' => 'V', 'r' => 1, 'c' => 2],
+                    ['id' => 'w5', 'word' => 'TROVE', 'dir' => 'V', 'r' => 1, 'c' => 4],
+                    ['id' => 'w6', 'word' => 'HALL',  'dir' => 'V', 'r' => 0, 'c' => 3],
+                    ['id' => 'w7', 'word' => 'KIN',   'dir' => 'V', 'r' => 4, 'c' => 3],
+                ],
+                'megaLockWords' => ['LOVE', 'HERO', 'LIVE'],
+            ],
+            [
+                'themeName' => 'Heritage Hearth Vault',
+                'specs' => [
+                    ['id' => 'w1', 'word' => 'HIS',   'dir' => 'H', 'r' => 1, 'c' => 2],
+                    ['id' => 'w2', 'word' => 'MANOR', 'dir' => 'H', 'r' => 3, 'c' => 1],
+                    ['id' => 'w3', 'word' => 'TOE',   'dir' => 'H', 'r' => 5, 'c' => 2],
+                    ['id' => 'w4', 'word' => 'HEART', 'dir' => 'V', 'r' => 1, 'c' => 2],
+                    ['id' => 'w5', 'word' => 'STONE', 'dir' => 'V', 'r' => 1, 'c' => 4],
+                    ['id' => 'w6', 'word' => 'LION',  'dir' => 'V', 'r' => 0, 'c' => 3],
+                    ['id' => 'w7', 'word' => 'JOY',   'dir' => 'V', 'r' => 4, 'c' => 3],
+                ],
+                'megaLockWords' => ['HOME', 'ROSE', 'STAR'],
+            ],
+            [
+                'themeName' => 'Elder Grove Vault',
+                'specs' => [
+                    ['id' => 'w1', 'word' => 'HUE',   'dir' => 'H', 'r' => 1, 'c' => 2],
+                    ['id' => 'w2', 'word' => 'CARDS', 'dir' => 'H', 'r' => 3, 'c' => 1],
+                    ['id' => 'w3', 'word' => 'TAR',   'dir' => 'H', 'r' => 5, 'c' => 2],
+                    ['id' => 'w4', 'word' => 'HEART', 'dir' => 'V', 'r' => 1, 'c' => 2],
+                    ['id' => 'w5', 'word' => 'ELDER', 'dir' => 'V', 'r' => 1, 'c' => 4],
+                    ['id' => 'w6', 'word' => 'PURR',  'dir' => 'V', 'r' => 0, 'c' => 3],
+                    ['id' => 'w7', 'word' => 'OAK',   'dir' => 'V', 'r' => 4, 'c' => 3],
+                ],
+                'megaLockWords' => ['CARD', 'DEAR', 'TREE'],
+            ],
+        ];
+    }
+
+    /**
+     * Generate a deterministic KinVault Royale hybrid puzzle.
+     *
+     * @return array<string, mixed>
+     */
+    private static function generateKinVaultPuzzle(string $seedKey, string $difficulty, bool $includeSolution): array
+    {
+        $rng = self::createRng("kinvault:{$seedKey}:{$difficulty}");
+        $bank = self::getKinVaultDiamondBank();
+        $tpl = $bank[(int) floor($rng() * count($bank))];
+
+        $grid = array_fill(0, 7, array_fill(0, 7, null));
+        $words = [];
+        $letterCounts = [];
+
+        foreach ($tpl['specs'] as $spec) {
+            $w = $spec['word'];
+            $cells = [];
+            $len = strlen($w);
+            for ($i = 0; $i < $len; $i++) {
+                $r = $spec['r'] + ($spec['dir'] === 'V' ? $i : 0);
+                $c = $spec['c'] + ($spec['dir'] === 'H' ? $i : 0);
+                $ch = $w[$i];
+                $grid[$r][$c] = $ch;
+                $cells[] = [$r, $c];
+                $letterCounts[$ch] = ($letterCounts[$ch] ?? 0) + 1;
+            }
+            $words[] = [
+                'id' => $spec['id'],
+                'word' => $w,
+                'dir' => $spec['dir'],
+                'cells' => $cells,
+            ];
+        }
+
+        // Include Mega Lock letters in the distribution weighting
+        foreach ($tpl['megaLockWords'] as $mw) {
+            $mlen = strlen($mw);
+            for ($i = 0; $i < $mlen; $i++) {
+                $ch = $mw[$i];
+                $letterCounts[$ch] = ($letterCounts[$ch] ?? 0) + 1;
+            }
+        }
+
+        // Build 36 letters for the 6x6 Coordinate Vault Grid:
+        // Guarantee every needed letter appears at least once, then double-seed top frequency letters
+        $neededUnique = array_keys($letterCounts);
+        $lettersPool = $neededUnique;
+        arsort($letterCounts);
+        foreach (array_keys($letterCounts) as $ch) {
+            if (count($lettersPool) >= 32) {
+                break;
+            }
+            $lettersPool[] = $ch;
+        }
+        $fillers = ['E', 'A', 'R', 'T', 'O', 'N', 'S', 'L', 'C', 'M', 'G', 'H'];
+        $fIdx = 0;
+        while (count($lettersPool) < 36) {
+            $lettersPool[] = $fillers[$fIdx % count($fillers)];
+            $fIdx++;
+        }
+        $lettersPool = self::seededShuffle($lettersPool, $rng);
+
+        // Balanced 5 Heritage Token types across 36 cells
+        $tokenKeys = ['crown', 'emerald', 'compass', 'lantern', 'harp'];
+        $tokenPool = [];
+        for ($i = 0; $i < 36; $i++) {
+            $tokenPool[] = $tokenKeys[$i % count($tokenKeys)];
+        }
+        $tokenPool = self::seededShuffle($tokenPool, $rng);
+
+        // Specials pool (4 Keys, 6 Stars, 3 Extra +1, 1 Extra +2, rest none)
+        $specialPool = array_merge(
+            array_fill(0, 4, 'key'),
+            array_fill(0, 6, 'star'),
+            array_fill(0, 3, 'extra_1'),
+            ['extra_2'],
+            array_fill(0, 22, 'none')
+        );
+        $specialPool = self::seededShuffle($specialPool, $rng);
+
+        $rowLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
+        $neededSet = array_flip($neededUnique);
+        $boardCells = [];
+        $rowClues = array_fill(0, 6, ['specials' => 0, 'wordLetters' => 0]);
+        $colClues = array_fill(0, 6, ['specials' => 0, 'wordLetters' => 0]);
+
+        $idx = 0;
+        for ($r = 0; $r < 6; $r++) {
+            for ($c = 0; $c < 6; $c++) {
+                $letter = $lettersPool[$idx];
+                $token = $tokenPool[$idx];
+                $special = $specialPool[$idx];
+                $coord = $rowLabels[$r] . ($c + 1);
+                $boardCells[] = [
+                    'r' => $r,
+                    'c' => $c,
+                    'coord' => $coord,
+                    'letter' => $letter,
+                    'token' => $token,
+                    'special' => $special,
+                ];
+                if ($special !== 'none') {
+                    $rowClues[$r]['specials']++;
+                    $colClues[$c]['specials']++;
+                }
+                if (isset($neededSet[$letter])) {
+                    $rowClues[$r]['wordLetters']++;
+                    $colClues[$c]['wordLetters']++;
+                }
+                $idx++;
+            }
+        }
+
+        $baseShots = match ($difficulty) {
+            'easy' => 12,
+            'hard' => 9,
+            default => 10,
+        };
+        $maxPowerShots = match ($difficulty) {
+            'easy' => 3,
+            default => 2,
+        };
+
+        $payload = [
+            'game' => 'kinvault',
+            'seedKey' => $seedKey,
+            'difficulty' => $difficulty,
+            'gridSize' => 6,
+            'baseShots' => $baseShots,
+            'maxPowerShots' => $maxPowerShots,
+            'columnHeight' => 4,
+            'keysRequired' => 3,
+            'starsRequired' => 4,
+            'tokens' => [
+                ['key' => 'crown',   'label' => 'Crown',   'icon' => '👑', 'colour' => '#fbbf24'],
+                ['key' => 'emerald', 'label' => 'Emerald', 'icon' => '💎', 'colour' => '#10b981'],
+                ['key' => 'compass', 'label' => 'Compass', 'icon' => '🧭', 'colour' => '#38bdf8'],
+                ['key' => 'lantern', 'label' => 'Lantern', 'icon' => '🏮', 'colour' => '#fb7185'],
+                ['key' => 'harp',    'label' => 'Harp',    'icon' => '🎵', 'colour' => '#c084fc'],
+            ],
+            'diamond' => [
+                'themeName' => $tpl['themeName'],
+                'grid' => $grid,
+                'words' => $words,
+                'megaLockWords' => $tpl['megaLockWords'],
+            ],
+            'boardCells' => $boardCells,
+            'rowClues' => $rowClues,
+            'colClues' => $colClues,
+            'bonusDropBuckets' => [300, 500, 850, 1400, 850, 500, 300],
+            'parMs' => match ($difficulty) {
+                'easy' => 65000,
+                'hard' => 105000,
+                default => 85000,
+            },
+        ];
+
+        if ($includeSolution) {
+            $payload['neededUnique'] = $neededUnique;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * Server-authoritative turn-by-turn replay validator and scorer for KinVault Royale.
+     *
+     * @param array<string, mixed> $submission
+     * @return array{valid: bool, reason: string, score: int}
+     */
+    private static function validateAndScoreKinVault(
+        string $seedKey,
+        string $difficulty,
+        array $submission,
+        int $elapsedMs
+    ): array {
+        $puzzle = self::generateKinVaultPuzzle($seedKey, $difficulty, true);
+        $turns = $submission['turns'] ?? null;
+        if (!is_array($turns) || empty($turns) || count($turns) > 36) {
+            return ['valid' => false, 'reason' => 'Invalid turn sequence submitted.', 'score' => 0];
+        }
+
+        $cellMap = [];
+        foreach ($puzzle['boardCells'] as $cell) {
+            $cellMap["{$cell['r']},{$cell['c']}"] = $cell;
+        }
+
+        $shotsRemaining = (int) $puzzle['baseShots'];
+        $maxPowerShots = (int) $puzzle['maxPowerShots'];
+        $powerUsed = 0;
+        $keys = 0;
+        $stars = 0;
+        $megaUnlocked = false;
+        $revealed = [];
+        $revealedLetters = [];
+        $overflowPts = 0;
+        $columnCounts = [
+            'crown' => 0,
+            'emerald' => 0,
+            'compass' => 0,
+            'lantern' => 0,
+            'harp' => 0,
+        ];
+
+        $applyCell = static function (array $cell, int $mult) use (
+            &$revealed,
+            &$revealedLetters,
+            &$columnCounts,
+            &$overflowPts,
+            &$keys,
+            &$stars,
+            &$shotsRemaining
+        ): void {
+            $key = "{$cell['r']},{$cell['c']}";
+            $revealed[$key] = true;
+            $revealedLetters[$cell['letter']] = true;
+
+            $tKey = (string) $cell['token'];
+            if (isset($columnCounts[$tKey])) {
+                $before = $columnCounts[$tKey];
+                $after = $before + $mult;
+                $columnCounts[$tKey] = min(4, $after);
+                if ($after > 4) {
+                    $overflowPts += ($after - 4) * 40;
+                }
+            }
+
+            $sp = (string) $cell['special'];
+            if ($sp === 'key') {
+                $keys += $mult;
+            } elseif ($sp === 'star') {
+                $stars += $mult;
+            } elseif ($sp === 'extra_1') {
+                $shotsRemaining += ($mult > 1 ? 2 : 1);
+            } elseif ($sp === 'extra_2') {
+                $shotsRemaining += ($mult > 1 ? 3 : 2);
+            }
+        };
+
+        $splashDirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+        $prevRowsDone = 0;
+
+        foreach ($turns as $turn) {
+            if (!is_array($turn) || !isset($turn['r'], $turn['c'])) {
+                return ['valid' => false, 'reason' => 'Malformed turn coordinate.', 'score' => 0];
+            }
+            if ($shotsRemaining <= 0) {
+                return ['valid' => false, 'reason' => 'Shot budget exceeded.', 'score' => 0];
+            }
+
+            $r = (int) $turn['r'];
+            $c = (int) $turn['c'];
+            $isPower = !empty($turn['power']);
+
+            if ($r < 0 || $r >= 6 || $c < 0 || $c >= 6) {
+                return ['valid' => false, 'reason' => 'Vault coordinate out of bounds.', 'score' => 0];
+            }
+            $coordKey = "{$r},{$c}";
+            if (isset($revealed[$coordKey])) {
+                return ['valid' => false, 'reason' => 'Coordinate already revealed.', 'score' => 0];
+            }
+
+            if ($isPower) {
+                $powerUsed++;
+                if ($powerUsed > $maxPowerShots) {
+                    return ['valid' => false, 'reason' => 'Power Shot allowance exceeded.', 'score' => 0];
+                }
+            }
+
+            $shotsRemaining--;
+            $applyCell($cellMap[$coordKey], $isPower ? 2 : 1);
+
+            // Deterministic orthogonal splash reveal on Power Shot
+            if ($isPower) {
+                foreach ($splashDirs as [$dr, $dc]) {
+                    $nr = $r + $dr;
+                    $nc = $c + $dc;
+                    $nk = "{$nr},{$nc}";
+                    if ($nr >= 0 && $nr < 6 && $nc >= 0 && $nc < 6 && !isset($revealed[$nk])) {
+                        $applyCell($cellMap[$nk], 1);
+                        break;
+                    }
+                }
+            }
+
+            if (!$megaUnlocked && $keys >= 3) {
+                $megaUnlocked = true;
+                $shotsRemaining += 2;
+            }
+
+            // Horizontal Row Bonus (? ROW BONUS) grants +1 extra shot per newly completed row across all 5 columns
+            $currRowsDone = min($columnCounts);
+            if ($currRowsDone > $prevRowsDone) {
+                $shotsRemaining += ($currRowsDone - $prevRowsDone);
+                $prevRowsDone = $currRowsDone;
+            }
+        }
+
+        if ($shotsRemaining > 0 && count($revealed) < 36) {
+            return ['valid' => false, 'reason' => 'Play all remaining shots to seal your vault haul.', 'score' => 0];
+        }
+
+        // Validate Physics Vault Drop bonus slots
+        $bonusSlots = $submission['bonusDropSlots'] ?? [];
+        if (!is_array($bonusSlots)) {
+            return ['valid' => false, 'reason' => 'Invalid bonus drop payload.', 'score' => 0];
+        }
+        if ($stars < 4 && !empty($bonusSlots)) {
+            return ['valid' => false, 'reason' => 'Physics Vault Drop requires at least 4 Star Emblems.', 'score' => 0];
+        }
+        $buckets = $puzzle['bonusDropBuckets'];
+        $bonusDropPts = 0;
+        if ($stars >= 4) {
+            if (count($bonusSlots) > 3) {
+                return ['valid' => false, 'reason' => 'At most 3 bonus orbs can be dropped.', 'score' => 0];
+            }
+            foreach ($bonusSlots as $slot) {
+                $sIdx = (int) $slot;
+                if ($sIdx < 0 || $sIdx >= count($buckets)) {
+                    return ['valid' => false, 'reason' => 'Invalid bonus drop bucket index.', 'score' => 0];
+                }
+                $bonusDropPts += (int) $buckets[$sIdx];
+            }
+            $bonusDropPts = min(4200, $bonusDropPts);
+        }
+
+        // Tally completed Diamond Crossword words
+        $wordsDone = 0;
+        foreach ($puzzle['diamond']['words'] as $wSpec) {
+            $w = (string) $wSpec['word'];
+            $allMatched = true;
+            for ($i = 0; $i < strlen($w); $i++) {
+                if (!isset($revealedLetters[$w[$i]])) {
+                    $allMatched = false;
+                    break;
+                }
+            }
+            if ($allMatched) {
+                $wordsDone++;
+            }
+        }
+
+        // Tally Mega Lock bonus words (only scored when unlocked via 3 Keys)
+        $megaWordsDone = 0;
+        if ($megaUnlocked) {
+            foreach ($puzzle['diamond']['megaLockWords'] as $mw) {
+                $allMatched = true;
+                for ($i = 0; $i < strlen($mw); $i++) {
+                    if (!isset($revealedLetters[$mw[$i]])) {
+                        $allMatched = false;
+                        break;
+                    }
+                }
+                if ($allMatched) {
+                    $megaWordsDone++;
+                }
+            }
+        }
+
+        $colsDone = 0;
+        foreach ($columnCounts as $cnt) {
+            if ($cnt >= 4) {
+                $colsDone++;
+            }
+        }
+        $rowsDone = min($columnCounts);
+
+        $wordLadder = [0, 140, 320, 560, 860, 1220, 1650, 2200];
+        $wordLadderPts = $wordLadder[min($wordsDone, count($wordLadder) - 1)];
+
+        $baseFloor = match ($difficulty) {
+            'easy' => 300,
+            'hard' => 500,
+            default => 400,
+        };
+        $speedBonus = max(0, 300 - ((int) floor($elapsedMs / 1000) * 2));
+
+        $totalScore = $baseFloor
+            + $wordLadderPts
+            + ($colsDone * 220)
+            + ($rowsDone * 180)
+            + ($megaUnlocked ? (200 + $megaWordsDone * 180) : 0)
+            + $bonusDropPts
+            + $overflowPts
+            + $speedBonus;
+
+        return [
+            'valid' => true,
+            'reason' => "Verified KinVault Royale ({$wordsDone} words, {$colsDone} columns, {$rowsDone} rows).",
+            'score' => max(300, $totalScore),
+        ];
+    }
+
+    /**
      * Authoritative score calculation.
      */
     public static function computeAuthoritativeScore(
@@ -1719,12 +2214,10 @@ final class FamilyArcadeService
         $stmt->execute($famCodes);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-        $games = [
-            'kinzip' => [],
-            'kingrid' => [],
-            'kinword' => [],
-            'kinpulse' => [],
-        ];
+        $games = [];
+        foreach (self::VALID_GAMES as $validSlug) {
+            $games[$validSlug] = [];
+        }
         $cupMap = [];
 
         foreach ($rows as $row) {
@@ -1859,7 +2352,20 @@ final class FamilyArcadeService
 
         // Trigger "Score Beaten!" in-app + push notification if another family member was overtaken
         if ($overtookUserId !== null) {
-            $gameLabel = strtoupper($gameSlug === 'kinzip' ? 'KinZip' : ($gameSlug === 'kingrid' ? 'KinGrid' : ($gameSlug === 'kinword' ? 'KinWord' : 'KinPulse')));
+            $gameLabel = strtoupper(match ($gameSlug) {
+                'kingrid' => 'KinGrid',
+                'kinword' => 'KinWord',
+                'kinpulse' => 'KinPulse',
+                'wordie' => 'Wordie',
+                'cheeseboard' => 'Cheeseboard',
+                'chess' => 'Family Chess',
+                'ayo' => 'Ayò Olópon',
+                'minesweeper' => 'Minesweeper',
+                'kinmaths' => 'KinMaths',
+                'kingeo' => 'KinGeo',
+                'kinvault' => 'KinVault Royale',
+                default => 'KinZip',
+            });
             $msg = "{$playerName} just overtook your {$gameLabel} family record with {$newScore} pts! Can you reclaim your crown?";
             $actionUrl = "/arcade?game={$gameSlug}&challenge={$challengeToken}";
 

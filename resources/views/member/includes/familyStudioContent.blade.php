@@ -2028,17 +2028,29 @@
         }
 
         const performDelete = () => {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const formData = new FormData();
             formData.append('node_id', nodeId);
+            if (csrfToken) {
+                formData.append('token', csrfToken);
+            }
+
+            const headers = {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            };
+            if (csrfToken) {
+                headers['X-CSRF-TOKEN'] = csrfToken;
+            }
 
             fetch('/member/organogram/editor/delete', {
                 method: 'POST',
                 body: formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                headers: headers
             })
-            .then(res => res.json())
-            .then(data => {
-                const isOk = (data.ok === true || data.status === 200 || data.status === 'success' || data.statusCode === 200);
+            .then(async res => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
+            .then(({ ok, data }) => {
+                const isOk = ok && (data.ok === true || data.status === 200 || data.status === 'success' || data.statusCode === 200);
                 if (isOk) {
                     // Close edit modal if open
                     const modalEl = document.getElementById('studioEditModal');
@@ -2061,6 +2073,10 @@
                     if (statTotal) {
                         const cur = parseInt(statTotal.textContent) || 1;
                         statTotal.textContent = Math.max(1, cur - 1);
+                    }
+
+                    if (typeof window.removeNodeFromTreeInPlace === 'function') {
+                        window.removeNodeFromTreeInPlace(nodeId, { skipStudioDom: true });
                     }
 
                     if (typeof window.showAppToast === 'function') {

@@ -53,11 +53,17 @@
     </a>
 
     <!-- Facebook OAuth Button -->
-    <a href="/auth/facebook" class="btn btn-outline-social mb-3" style="background-color: rgba(24, 119, 242, 0.12) !important; border-color: rgba(24, 119, 242, 0.35) !important;">
+    <a href="/auth/facebook" class="btn btn-outline-social mb-2 btn-spin-on-click" data-spin="true" style="min-height: 44px; white-space: nowrap; flex-shrink: 0; background-color: rgba(24, 119, 242, 0.12) !important; border-color: rgba(24, 119, 242, 0.35) !important;">
         <svg class="me-2 flex-shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="#1877F2">
             <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
         </svg>
         <span>{{ __('auth.continue_facebook', 'Continue with Facebook') }}</span>
+    </a>
+
+    <!-- Microsoft OAuth Button -->
+    <a href="/auth/microsoft" class="btn btn-outline-social mb-3 btn-spin-on-click" data-spin="true" style="min-height: 44px; white-space: nowrap; flex-shrink: 0; background-color: rgba(0, 164, 239, 0.10) !important; border-color: rgba(0, 164, 239, 0.32) !important;">
+        {!! \Src\Auth\OAuth\OAuthUiHelper::buttonMeta('microsoft')['svg'] !!}
+        <span class="ms-2">{{ __('auth.continue_microsoft', 'Continue with Microsoft') }}</span>
     </a>
 
     <!-- Biometric WebAuthn Button -->

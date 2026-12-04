@@ -123,20 +123,7 @@ final class NotificationOrchestrator
             error_log('[NotificationOrchestrator] In-app table sync failed: ' . $e->getMessage());
         }
 
-        // Guarantee OS WebPush dispatch across all registered push endpoints
-        try {
-            \App\classes\PushNotificationClass::sendPushNotification(
-                userId: $userId,
-                message: $body,
-                url: $actionUrl,
-                title: $title,
-                tag: $tag,
-                targetNotificationId: $notifId !== '' ? $notifId : null
-            );
-        } catch (\Throwable $e) {
-            error_log('[NotificationOrchestrator] WebPush dispatch failed: ' . $e->getMessage());
-        }
-
+        // OS WebPush is already dispatched by CentralOrchestrator::dispatch() via PushNotificationService::sendPush().
         // Broadcast real-time notification badge event to user private channel
         try {
             $pusher = \App\classes\Pusher::pusher();
