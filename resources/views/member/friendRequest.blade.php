@@ -175,9 +175,9 @@
 
             <!-- Friend Request 2 -->
             <div class="friend-request-card">
-                <img src="https://randomuser.me/api/portraits/women/2.jpg" alt="Joy Olaogun" class="friend-request-image">
+                <img src="https://randomuser.me/api/portraits/women/2.jpg" alt="Ngozi Adeyemi" class="friend-request-image">
                 <div class="friend-request-content">
-                    <div class="friend-request-name">Joy Olaogun</div>
+                    <div class="friend-request-name">Ngozi Adeyemi</div>
                     <div class="friend-request-mutual">6 mutual friends</div>
                     <div class="friend-request-actions">
                         <button class="btn-confirm">Confirm</button>
@@ -214,9 +214,9 @@
 
             <!-- Friend Request 5 -->
             <div class="friend-request-card">
-                <img src="https://randomuser.me/api/portraits/men/5.jpg" alt="Olaogun Monsuru Adisa" class="friend-request-image">
+                <img src="https://randomuser.me/api/portraits/men/5.jpg" alt="Babatunde Adeyemi" class="friend-request-image">
                 <div class="friend-request-content">
-                    <div class="friend-request-name">Olaogun Monsuru Adisa</div>
+                    <div class="friend-request-name">Babatunde Adeyemi</div>
                     <div class="friend-request-mutual">8 mutual friends</div>
                     <div class="friend-request-actions">
                         <button class="btn-confirm">Confirm</button>

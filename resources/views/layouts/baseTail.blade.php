@@ -186,7 +186,7 @@
                                 src="https://lh3.googleusercontent.com/aida-public/AB6AXuC0j6xnj8gzYrhvornNpsXaw3X53D2OgBTX9lkExf5g9jmFzHUWmnbGNziEH1koChef3PTwZHQsTtSD-xpUvEDbtpFhP3L0pQWZ-EVX7UZdMrv564c_yzPxaOIAkAaIFp6ReA06BTZCAzVbQc76OD56raIEMWgqL4qWLEkUBMuAuxNkPW9WBg2UCNkRgyqrJbJNALRE1DYVaGvUGwqpojGPi-kXSiSSdRI4JZaAsSr-u-no11a2Tr-CLZKm9TmaCD-DjvNbRYW5kRLX" />
                         </div>
                         <div>
-                            <h4 class="font-bold text-sm text-gray-900 dark:text-white">Femi Olaogun</h4>
+                            <h4 class="font-bold text-sm text-gray-900 dark:text-white">Chidi Adeyemi</h4>
                             <p class="text-xs text-gray-500 dark:text-gray-400">5 hours ago</p>
                         </div>
                     </div>
@@ -225,7 +225,7 @@
                         <div class="flex-grow">
                             <div
                                 class="bg-white dark:bg-gray-800 p-3 rounded-tr-xl rounded-br-xl rounded-bl-xl shadow-sm border border-border-light dark:border-border-dark">
-                                <p class="text-xs font-bold text-gray-900 dark:text-white mb-0.5">Femi Olaogun</p>
+                                <p class="text-xs font-bold text-gray-900 dark:text-white mb-0.5">Chidi Adeyemi</p>
                                 <p class="text-sm text-gray-700 dark:text-gray-300">are you sure? We agreed on 2 PM last
                                     week.</p>
                             </div>

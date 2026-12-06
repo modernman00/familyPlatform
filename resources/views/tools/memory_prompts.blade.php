@@ -451,7 +451,7 @@
       "name": "Chronicle Your Elders: Oral History Prompt Studio",
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "All",
-      "url": "https://myfamilyplatform.com/tools/family-memory-prompts",
+      "url": "https://myfamilyplatform.com/memory-prompts",
       "description": "Interactive oral history and sensory memory prompt generator for chronicling grandparents and family elders before memories fade.",
       "offers": {
         "@type": "Offer",

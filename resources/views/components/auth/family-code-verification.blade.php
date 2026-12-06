@@ -28,7 +28,7 @@
                 name="inviter_first_name"
                 x-model="inviterFirstName"
                 class="form-control"
-                placeholder="e.g., Wale"
+                placeholder="e.g. Amara"
                 :required="showInviterModal && !codeVerified"
             >
         </div>
@@ -42,7 +42,7 @@
                 name="inviter_last_name"
                 x-model="inviterLastName"
                 class="form-control"
-                placeholder="e.g., Olaogun"
+                placeholder="e.g. Adeyemi"
                 :required="showInviterModal && !codeVerified"
             >
         </div>

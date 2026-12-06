@@ -689,7 +689,7 @@
         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}';
     @endphp
     <script type="application/json" id="see-profile-bootstrap">{!! $seeProfileBootstrapJson !!}</script>
-    @push('scripts')
+    @push('pre_alpine_scripts')
         <script type="module" src="/public/js/profile-app.js?v={{ assetVersion('js/profile-app.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
     @endpush
 

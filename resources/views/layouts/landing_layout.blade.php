@@ -14,7 +14,7 @@
     window.trans = window.__;
   </script>
   <title>@yield('title', 'FamilyPlatform | Private Family Social Network')</title>
-  <link rel="canonical" href="{{ rtrim($_ENV['APP_URL'] ?? 'https://myfamilyplatform.com', '/') . ($_SERVER['REQUEST_URI'] ?? '/') }}">
+  <link rel="canonical" href="{{ rtrim($_ENV['APP_URL'] ?? 'https://myfamilyplatform.com', '/') . ($canonicalPath ?? $_SERVER['REQUEST_URI'] ?? '/') }}">
   
   <!-- JSON-LD Structured Data Schema (Google Sitelinks) -->
   <script type="application/ld+json">
@@ -66,7 +66,7 @@
   @php
     $appUrl = rtrim($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '', '/');
     $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
-    $ogUrl = $appUrl . $requestUri;
+    $ogUrl = $appUrl . ($canonicalPath ?? $requestUri);
     $defaultOgImage = $appUrl . '/public/img/og-invite.jpg';
   @endphp
   <!-- OpenGraph & Social Sharing Meta Tags -->
@@ -110,9 +110,11 @@
   <link href="/public/css/landing.css" rel="stylesheet">
   <link href="/public/css/standards-v21.css?v={{ assetVersion('css/standards-v21.css') }}" rel="stylesheet">
   @include('partials.seasonal-theme-head')
-  <script defer src="https://use.fontawesome.com/releases/v5.3.1/js/all.js" integrity="sha384-kW+oWsYx3YpxvjtZjFXqazFpA7UP/MbiY4jvs+RWZo2+N94PFZ36T6TFkc9O3qoB" crossorigin="anonymous"></script>
+  @if($this->yieldContent('legacy_icons') !== 'off')
+    <script defer src="https://use.fontawesome.com/releases/v5.3.1/js/all.js" integrity="sha384-kW+oWsYx3YpxvjtZjFXqazFpA7UP/MbiY4jvs+RWZo2+N94PFZ36T6TFkc9O3qoB" crossorigin="anonymous"></script>
+  @endif
   
-@if(($_ENV['APP_ENV'] ?? '') !== 'local')
+@if($this->yieldContent('recaptcha') === 'on' && ($_ENV['APP_ENV'] ?? '') !== 'local' && !empty($_ENV['RECAPTCHA_SITE_KEY']))
 <script nonce="{{ csp_nonce($nonce ?? null) }}" src="https://www.google.com/recaptcha/enterprise.js?render={{ $_ENV['RECAPTCHA_SITE_KEY'] }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">window.RECAPTCHA_SITE_KEY = "{{ $_ENV['RECAPTCHA_SITE_KEY'] }}";</script>
 @endif
@@ -259,10 +261,5 @@
   @include('partials.pwa-install')
   @include('partials.pwa-register')
   @include('partials.social-share')
-@if(($_ENV['APP_ENV'] ?? '') !== 'local')
-   <script nonce="{{ csp_nonce($nonce ?? null) }}">
-        window.RECAPTCHA_SITE_KEY = "{{ $_ENV['RECAPTCHA_SITE_KEY'] }}";
-    </script>
-@endif
 </body>
 </html>

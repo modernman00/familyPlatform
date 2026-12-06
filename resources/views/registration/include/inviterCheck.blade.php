@@ -15,11 +15,11 @@
     <div class="fpr-row-2">
         <div class="fpr-field">
             <label class="fpr-label" for="inviter_first_name">{{ __('reg.inv_first', 'Their first name') }}</label>
-            <input class="fpr-input" type="text" id="inviter_first_name" name="inviter_first_name" x-model="inviterFirstName" placeholder="e.g. Wale" autocomplete="off" :required="showInviterModal && !codeVerified">
+            <input class="fpr-input" type="text" id="inviter_first_name" name="inviter_first_name" x-model="inviterFirstName" placeholder="e.g. Amara" autocomplete="off" :required="showInviterModal && !codeVerified">
         </div>
         <div class="fpr-field">
             <label class="fpr-label" for="inviter_last_name">{{ __('reg.inv_last', 'Their last name') }}</label>
-            <input class="fpr-input" type="text" id="inviter_last_name" name="inviter_last_name" x-model="inviterLastName" placeholder="e.g. Olaogun" autocomplete="off" :required="showInviterModal && !codeVerified">
+            <input class="fpr-input" type="text" id="inviter_last_name" name="inviter_last_name" x-model="inviterLastName" placeholder="e.g. Adeyemi" autocomplete="off" :required="showInviterModal && !codeVerified">
         </div>
     </div>
 

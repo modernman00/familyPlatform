@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use App\services\ActivityProximityService;
 use App\controller\members\ActivityDiscoveryController;
 use Src\Db;
 
+#[RunTestsInSeparateProcesses]
 final class ActivityProximityAndDiscoveryTest extends TestCase
 {
     private string $testUserId1 = 'test-prox-user-001';

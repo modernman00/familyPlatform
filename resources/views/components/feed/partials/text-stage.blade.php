@@ -392,7 +392,7 @@
   <!-- Direct Chronicle Read CTA (When not already embedded in the 3D Stage Card) -->
   <template x-if="post.postMessage && post.postMessage.includes('/familyJournal/') && (!getPostStageMeta(post) || hasPollArena(post) || (post.images && post.images.length > 0))">
     <div class="px-1 mb-3">
-      <a :href="((post.postMessage.match(/(?:https?:\/\/[^\s<>&\"']+)?\/familyJournal\/\d+/) || ['/familyJournal'])[0])" 
+      <a :href="((post.postMessage.match(/(?:https?:\/\/[^\s<>&\x22']+)?\/familyJournal\/\d+/) || ['/familyJournal'])[0])" 
          class="btn btn-sm text-white d-inline-flex align-items-center gap-2 px-3 py-2 fw-semibold shadow-xs" 
          style="background: linear-gradient(135deg, #a31621 0%, #8a1019 100%); border-radius: 12px; font-size: 0.88rem; min-height: 44px; text-decoration: none;">
         <i class="bi bi-book-half"></i>

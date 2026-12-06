@@ -13,7 +13,7 @@
     <div class="container">
       <div class="d-flex justify-content-center align-items-center gap-2 mb-3">
         <a href="/prompts" class="text-decoration-none small d-inline-flex align-items-center gap-1 transition-colors" style="color: rgba(255,255,255,0.85); min-height: 44px; display: inline-flex; align-items: center;">
-          <i class="bi bi-arrow-left"></i> All Prompt Studios
+          <i class="bi bi-arrow-left"></i> Family Archive Guides
         </a>
         <span style="color: rgba(255,255,255,0.6);">/</span>
         <span class="badge rounded-pill px-3 py-1.5 fw-bold text-uppercase" style="background: rgba(255,255,255,0.22); color: #ffffff; font-size: 0.75rem; letter-spacing: 0.05em;">

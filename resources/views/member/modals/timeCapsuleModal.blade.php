@@ -145,7 +145,7 @@ html.dark-mode #timeCapsuleModal .tc-capsule-card--sealed {
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-dark mb-1">Recipient Name (Child / Relative)</label>
-                                <input type="text" id="capsuleRecipient" name="recipient_name" class="form-control rounded-3" placeholder="e.g. Seyi Olaogun (Grandson)" required>
+                                <input type="text" id="capsuleRecipient" name="recipient_name" class="form-control rounded-3" placeholder="e.g. Dami Adeyemi (Grandson)" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-dark mb-1">Unlock Milestone / Date</label>

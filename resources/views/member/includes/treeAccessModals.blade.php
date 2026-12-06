@@ -198,7 +198,7 @@
                                     Cultural Respect: Show Initial Only for Parent First Names
                                 </label>
                                 <p class="text-white-50 small mb-0" style="font-size: 0.8rem; line-height: 1.45;">
-                                    In many cultural traditions, displaying or addressing elders' first names is avoided. When enabled, your parents will appear on the family tree and dossiers with their initial only (e.g. <em>A. Olaogun</em> instead of <em>Adeola Olaogun</em>).
+                                    In many cultural traditions, displaying or addressing elders' first names is avoided. When enabled, your parents will appear on the family tree and dossiers with their initial only (e.g. <em>A. Adeyemi</em> instead of <em>Adeola Adeyemi</em>).
                                 </p>
                             </div>
                         </div>

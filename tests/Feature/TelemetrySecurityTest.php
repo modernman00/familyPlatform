@@ -102,6 +102,12 @@ final class TelemetrySecurityTest extends SocialFeedTestCase
      */
     public function testGetStatsReturnsAggregatedTelemetryMetrics(): void
     {
+        $_SESSION['auth'] = [
+            'type' => 'super_admin',
+            '2fa_passed' => true,
+            'id' => 'phpunit-admin-1',
+        ];
+
         ob_start();
         $this->controller->getStats();
         $output = ob_get_clean();
@@ -143,6 +149,12 @@ final class TelemetrySecurityTest extends SocialFeedTestCase
         $ingestOut = ob_get_clean();
         $ingestJson = json_decode((string)$ingestOut, true);
         $this->assertSame('success', $ingestJson['status'] ?? null);
+
+        $_SESSION['auth'] = [
+            'type' => 'super_admin',
+            '2fa_passed' => true,
+            'id' => 'phpunit-admin-1',
+        ];
 
         ob_start();
         $this->controller->getStats();

@@ -68,7 +68,10 @@ final class FamilyAiHubTest extends TestCase
         $this->assertNotFalse($content);
 
         // Standard 1: Universal CSRF
-        $this->assertStringContainsString('@csrf', $content, 'Form in familyAiHub must contain @csrf tag');
+        $this->assertTrue(
+            str_contains($content, "@include('csrf')") || str_contains($content, '@csrf'),
+            'Form in familyAiHub must contain @include(\'csrf\') or @csrf tag'
+        );
 
         // Standard 2: Universal Button Spinner & 44px hit areas
         $this->assertStringContainsString('min-height: 44px;', $content);

@@ -2862,7 +2862,7 @@
             if (!isReadOnlyTree) {
                 const nodeFamCode = (node.raw && node.raw.family_code) ? String(node.raw.family_code).toUpperCase() : '';
                 const birthFamCode = (window.__BIRTH_FAMILY_CODE__ || '').toUpperCase();
-                const primaryFamCode = (window.__PRIMARY_FAMILY_CODE__ || window.__FAMILY_CODE__ || 'OLAOGUN').toUpperCase();
+                const primaryFamCode = (window.__PRIMARY_FAMILY_CODE__ || window.__FAMILY_CODE__ || '').toUpperCase();
                 const motherBirthCode = (window.__MOTHER_BIRTH_FAMILY_CODE__ || '').toUpperCase();
                 const paternalSurname = (window.__PATERNAL_SURNAME__ || window.__MARITAL_SURNAME__ || primaryFamCode);
                 const roleLower = String(node.title || node.ego_relation || '').toLowerCase();

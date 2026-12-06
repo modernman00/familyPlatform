@@ -270,14 +270,7 @@
                     if (empty($authorName)) {
                         $authorName = 'FamilyPlatform Team';
                     }
-                    $coverImage = !empty($blog['cover_image']) ? $blog['cover_image'] : '';
-                    if (!empty($coverImage) && !str_starts_with($coverImage, 'http')) {
-                        $imgSrc = $appBase . $coverImage;
-                    } elseif (!empty($coverImage)) {
-                        $imgSrc = $coverImage;
-                    } else {
-                        $imgSrc = $appBase . '/public/img/og-invite.jpg';
-                    }
+                    $imgSrc = \App\model\BlogData::resolveCoverImageUrl($blog, $appBase);
                 @endphp
 
                 <div class="col-12 col-md-6 col-lg-4" id="blog-{{ $blog['id'] }}">

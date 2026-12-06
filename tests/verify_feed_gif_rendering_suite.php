@@ -177,10 +177,13 @@ assertTest(file_exists($indexBundle), "public/js/index.js exists", "public/js/in
 assertTest(file_exists($feedAppBundle), "public/js/feed-app.js exists", "public/js/feed-app.js missing", $errors);
 
 $bundleContent = (file_get_contents($indexBundle) ?: '') . "\n" . (file_get_contents($feedAppBundle) ?: '');
+foreach (glob(__DIR__ . '/../public/js/*.js') ?: [] as $chunkFile) {
+    $bundleContent .= "\n" . (file_get_contents($chunkFile) ?: '');
+}
 assertTest(
     str_contains($bundleContent, 'isGifMedia') || str_contains($bundleContent, 'image/gif'),
-    "Compiled Webpack bundles contain GIF media handling logic",
-    "Compiled Webpack bundles missing GIF media logic",
+    "Compiled bundles contain GIF media handling logic",
+    "Compiled bundles missing GIF media logic",
     $errors
 );
 

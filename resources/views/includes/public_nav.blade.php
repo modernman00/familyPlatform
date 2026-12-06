@@ -17,34 +17,34 @@
         </li>
         <li class="nav-item">
           <a class="nav-link {{ str_starts_with($_SERVER['REQUEST_URI'] ?? '', '/why-familyplatform') ? 'active' : '' }}" href="/why-familyplatform">
-            <i class="fas fa-shield-alt me-1" style="color: var(--brand-primary, #a31621);"></i>{{ __('nav.why_us', 'Why Us vs WhatsApp') }}
+            <i aria-hidden="true" class="bi bi-shield-check me-1" style="color: var(--brand-primary, #a31621);"></i>{{ __('nav.why_us', 'Why Us vs WhatsApp') }}
           </a>
         </li>
         <li class="nav-item">
           <a class="nav-link {{ str_starts_with($_SERVER['REQUEST_URI'] ?? '', '/blog') ? 'active' : '' }}" href="/blogs">
-            <i class="fas fa-newspaper me-1" style="color: var(--brand-primary, #a31621);"></i>{{ __('nav.blog', 'Blog') }}
+            <i aria-hidden="true" class="bi bi-newspaper me-1" style="color: var(--brand-primary, #a31621);"></i>{{ __('nav.blog', 'Blog') }}
           </a>
         </li>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle @if(str_contains($_SERVER['REQUEST_URI'] ?? '', 'calculator') || str_contains($_SERVER['REQUEST_URI'] ?? '', 'prompts')) active @endif" href="#" id="publicToolsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="fas fa-toolbox me-1" style="color: var(--brand-primary, #a31621);"></i>Free Tools
+            <i aria-hidden="true" class="bi bi-tools me-1" style="color: var(--brand-primary, #a31621);"></i>Free Tools
           </a>
           <ul class="dropdown-menu shadow-lg border-0 py-2 rounded-3" aria-labelledby="publicToolsDropdown">
             <li>
               <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="/kinship-calculator">
-                <i class="fas fa-sitemap text-danger"></i>
+                <i aria-hidden="true" class="bi bi-diagram-3 text-danger"></i>
                 <span>Kinship Calculator</span>
               </a>
             </li>
             <li>
               <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="/memory-prompts">
-                <i class="fas fa-microphone text-danger"></i>
+                <i aria-hidden="true" class="bi bi-mic text-danger"></i>
                 <span>Oral History Studio</span>
               </a>
             </li>
             <li>
               <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="/prompts">
-                <i class="fas fa-book-reader text-danger"></i>
+                <i aria-hidden="true" class="bi bi-journal-text text-danger"></i>
                 <span>Family Archive Guides</span>
               </a>
             </li>

@@ -1494,7 +1494,7 @@
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label small text-muted">Marital FamCode (Optional)</label>
-                                    <input type="text" name="marital_famcode" id="studioUncleMaritalFamCode" class="form-control form-control-sm text-uppercase" placeholder="e.g. {{ $primaryFamCode ?? ($data['famCode'] ?? 'OLAOGUN') }}" value="{{ $primaryFamCode ?? ($data['famCode'] ?? '') }}">
+                                    <input type="text" name="marital_famcode" id="studioUncleMaritalFamCode" class="form-control form-control-sm text-uppercase" placeholder="e.g. {{ $primaryFamCode ?? ($data['famCode'] ?? 'FAM1234') }}" value="{{ $primaryFamCode ?? ($data['famCode'] ?? '') }}">
                                 </div>
                             </div>
                         </div>
@@ -1569,7 +1569,7 @@
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label small text-muted">Marital FamCode (Optional)</label>
-                                    <input type="text" name="marital_famcode" id="studioInlawMaritalFamCode" class="form-control form-control-sm text-uppercase" placeholder="e.g. {{ $primaryFamCode ?? ($data['famCode'] ?? 'OLAOGUN') }}" value="{{ $primaryFamCode ?? ($data['famCode'] ?? '') }}">
+                                    <input type="text" name="marital_famcode" id="studioInlawMaritalFamCode" class="form-control form-control-sm text-uppercase" placeholder="e.g. {{ $primaryFamCode ?? ($data['famCode'] ?? 'FAM1234') }}" value="{{ $primaryFamCode ?? ($data['famCode'] ?? '') }}">
                                 </div>
                             </div>
                         </div>

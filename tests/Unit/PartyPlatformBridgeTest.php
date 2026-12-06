@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use App\services\PartyPlatformBridgeService;
 use App\controller\members\Event;
 use Src\Db;
 
+#[RunTestsInSeparateProcesses]
 final class PartyPlatformBridgeTest extends TestCase
 {
     private string $testFamCode = 'TEST_PARTY_BRIDGE_FAM';

@@ -393,7 +393,7 @@
                 <section class="ps-step" x-show="mobileStep === 'details'">
                     <div class="ps-step__head"><span class="ps-step__num">IV</span><h2 class="ps-step__title">The details</h2></div>
                     <div class="ps-fields">
-                        <div class="ps-span"><label class="ps-label" for="psBadge">Top line</label><input id="psBadge" class="ps-input" x-model="d.badge" @input="changed()" placeholder="e.g. The Olaogun Family invites you to"></div>
+                        <div class="ps-span"><label class="ps-label" for="psBadge">Top line</label><input id="psBadge" class="ps-input" x-model="d.badge" @input="changed()" placeholder="e.g. The Adeyemi Family invites you to"></div>
                         <div><label class="ps-label" for="psKicker">Script line</label><input id="psKicker" class="ps-input" x-model="d.kicker" @input="changed()" placeholder="e.g. Golden 50th"></div>
                         <div><label class="ps-label" for="psTitle">Main headline</label><input id="psTitle" class="ps-input" x-model="d.title" @input="changed()" placeholder="e.g. ANNIVERSARY"></div>
                         <div><label class="ps-label" for="psTitle2">Second headline</label><input id="psTitle2" class="ps-input" x-model="d.titleSecondary" @input="changed()" placeholder="e.g. Thanksgiving & Dinner"></div>

@@ -442,11 +442,12 @@
                 </div>
 
                 <!-- Footer (Inside the Right Pane) -->
-                <div class="text-center w-100 pt-4 border-top border-secondary border-opacity-10">
+                <footer class="text-center w-100 pt-4 border-top border-secondary border-opacity-10">
                     <p class="small text-secondary mb-0" style="color: #94a3b8 !important; font-size: 0.8rem;">
                         By continuing, you agree to our <a href="/terms" class="text-secondary text-decoration-underline hover-white">Terms of Service</a> and <a href="/privacy" class="text-secondary text-decoration-underline hover-white">Privacy Policy</a>
                     </p>
-                </div>
+                    <a href="/help" class="d-inline-flex align-items-center text-white text-decoration-underline" style="min-height: 44px;">Help Centre</a>
+                </footer>
             </div>
         </div>
     </div>

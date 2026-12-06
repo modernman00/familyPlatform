@@ -25,7 +25,7 @@
             <i class="bi bi-bell-fill fs-4" style="line-height: 1;"></i>
         </div>
         <div class="flex-grow-1 pe-2">
-            <h6 class="push-banner-title mb-1">Stay Connected with Your Family</h6>
+            <h2 class="push-banner-title mb-1">Stay Connected with Your Family</h2>
             <p class="push-banner-text mb-0">
                 Enable push notifications to receive instant alerts when family members post updates, celebrate milestones, or share memories.
             </p>

@@ -46,37 +46,37 @@ class AutonomousBlogService
             'category' => 'Kinship & Lineage',
             'theme'    => 'Preserving Multi-Generational Heritage: How to Document Oral Family Histories',
             'angle'    => 'Interview techniques for elders, recording audio memories, and cataloguing family tree lineages.',
-            'image'    => 'family_history.jpg',
+            'image'    => '/public/images/blog/family_history.jpg',
         ],
         [
             'category' => 'Reunions & Gatherings',
             'theme'    => 'The 90-Day Family Reunion Playbook: Budgeting, Accommodation and Activity Choreography',
             'angle'    => 'Step-by-step coordination for multi-generational families from initial headcount surveys to keepsake photos.',
-            'image'    => 'family_reunion.jpg',
+            'image'    => '/public/images/blog/family_reunion.jpg',
         ],
         [
             'category' => 'Parenting & Keepsakes',
             'theme'    => 'Digital Time Capsules: Creating Living Keepsakes for Your Children\'s 18th Birthday',
             'angle'    => 'How capturing annual voice memos, milestone photos, and letters builds an emotional legacy for children.',
-            'image'    => 'time_capsule.jpg',
+            'image'    => '/public/images/blog/time_capsule.jpg',
         ],
         [
             'category' => 'Elder Care & Connection',
             'theme'    => 'Bridging Generational Gaps: Engaging Grandparents with Interactive Family Trivia and Storytelling',
             'angle'    => 'Overcoming digital friction to connect grandchildren with older relatives through guided family quizzes.',
-            'image'    => 'grandparents_trivia.jpg',
+            'image'    => '/public/images/blog/grandparents_trivia.jpg',
         ],
         [
             'category' => 'Living Traditions',
             'theme'    => 'The Living Heirloom Cookbook: Archiving Secret Family Recipes for Posterity',
             'angle'    => 'How preserving handwritten heritage recipes and kitchen stories connects generations across dining tables.',
-            'image'    => 'family_recipes.jpg',
+            'image'    => '/public/images/blog/family_recipes.jpg',
         ],
         [
             'category' => 'Family Governance',
             'theme'    => 'The Family Council: How Structured Monthly Check-Ins Strengthen Bonds and Resolve Friction',
             'angle'    => 'Empowering kids and teens through transparent family roundtables, holiday planning, and shared decision-making.',
-            'image'    => 'family_roundtable.jpg',
+            'image'    => '/public/images/blog/family_roundtable.jpg',
         ],
     ];
 
@@ -198,7 +198,7 @@ class AutonomousBlogService
                 'category' => 'Family Playbook',
                 'theme'    => $customTopic,
                 'angle'    => 'Practical family coordination guidance and heirloom storytelling.',
-                'image'    => 'family_history.jpg',
+                'image'    => '/public/images/blog/family_history.jpg',
             ];
         }
 

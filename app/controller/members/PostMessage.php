@@ -99,7 +99,7 @@ final class PostMessage
                 return;
             }
 
-            $posts = self::hydrateCommentsOnPosts($posts, $id);
+            $posts = self::hydrateCommentsOnPosts($posts, $id, $famCodes);
 
             msgSuccess(
                 code: 200,
@@ -124,15 +124,95 @@ final class PostMessage
      *
      * @param array<int, array<string, mixed>> $posts
      * @param string $viewerId
+     * @param array<int, string>|null $viewerFamCodes
      * @return array<int, array<string, mixed>>
      */
-    public static function hydrateCommentsOnPosts(array $posts, string $viewerId): array
+    public static function hydrateCommentsOnPosts(array $posts, string $viewerId, ?array $viewerFamCodes = null): array
     {
         if ($posts === []) {
             return $posts;
         }
 
         $commentsByPost = AllMembersData::commentProfilePicByPostNos(array_column($posts, 'post_no'), $viewerId);
+
+        // Global PLATFORM broadcasts are visible across families, so scope their
+        // comment stream to comments authored by the viewer, official accounts,
+        // or verified members of the viewer's own family code(s).
+        $platformPostNos = [];
+        $platformCommenterIds = [];
+        foreach ($posts as $postRow) {
+            $pNo = (string) ($postRow['post_no'] ?? '');
+            if ($pNo === '' || empty($commentsByPost[$pNo])) {
+                continue;
+            }
+            $isPlatformPost = strtoupper(trim((string) ($postRow['postFamCode'] ?? ''))) === 'PLATFORM'
+                || in_array((string) ($postRow['id'] ?? ''), ['FAMILY_PLATFORM_OFFICIAL', 'FAM_PLATFORM_OFFICIAL'], true);
+            if (!$isPlatformPost) {
+                continue;
+            }
+            $platformPostNos[$pNo] = true;
+            foreach ($commentsByPost[$pNo] as $cRow) {
+                $cid = trim((string) ($cRow['id'] ?? ''));
+                if ($cid !== '') {
+                    $platformCommenterIds[$cid] = true;
+                }
+            }
+        }
+
+        if ($platformPostNos !== []) {
+            $sessionCodes = is_array($_SESSION['famCodes'] ?? null)
+                ? $_SESSION['famCodes']
+                : [(string) ($_SESSION['famCode'] ?? '')];
+            $rawCodes = $viewerFamCodes ?? $sessionCodes;
+            $allowedFamCodes = [];
+            foreach ($rawCodes as $code) {
+                $norm = strtoupper(ltrim(trim((string) $code), '#'));
+                if ($norm !== '' && $norm !== 'PLATFORM') {
+                    $allowedFamCodes[$norm] = true;
+                }
+            }
+            $allowedFamList = array_keys($allowedFamCodes);
+
+            $allowedAuthorIds = [
+                'FAMILY_PLATFORM_OFFICIAL' => true,
+                'FAM_PLATFORM_OFFICIAL'    => true,
+            ];
+            if ($viewerId !== '') {
+                $allowedAuthorIds[$viewerId] = true;
+            }
+
+            $candidateIds = array_values(array_diff(array_keys($platformCommenterIds), array_keys($allowedAuthorIds)));
+            if ($allowedFamList !== [] && $candidateIds !== []) {
+                $idPlaceholders = implode(',', array_fill(0, count($candidateIds), '?'));
+                $famPlaceholders = implode(',', array_fill(0, count($allowedFamList), '?'));
+                $authSql = sprintf(
+                    "SELECT DISTINCT id FROM personal
+                     WHERE id IN (%s)
+                       AND UPPER(TRIM(REPLACE(famCode, '#', ''))) IN (%s)
+                     UNION
+                     SELECT DISTINCT user_id AS id FROM user_families
+                     WHERE user_id IN (%s)
+                       AND status = 'approved'
+                       AND UPPER(TRIM(REPLACE(family_code, '#', ''))) IN (%s)",
+                    $idPlaceholders,
+                    $famPlaceholders,
+                    $idPlaceholders,
+                    $famPlaceholders
+                );
+                $authStmt = \Src\Db::connect2()->prepare($authSql);
+                $authStmt->execute([...$candidateIds, ...$allowedFamList, ...$candidateIds, ...$allowedFamList]);
+                foreach ($authStmt->fetchAll(\PDO::FETCH_COLUMN) as $matchedId) {
+                    $allowedAuthorIds[(string) $matchedId] = true;
+                }
+            }
+
+            foreach (array_keys($platformPostNos) as $pNo) {
+                $commentsByPost[$pNo] = array_values(array_filter(
+                    $commentsByPost[$pNo],
+                    static fn (array $c): bool => isset($allowedAuthorIds[trim((string) ($c['id'] ?? ''))])
+                ));
+            }
+        }
 
         $allCommentNos = [];
         foreach ($commentsByPost as $postComments) {
@@ -161,7 +241,14 @@ final class PostMessage
         }
 
         foreach ($posts as &$post) {
-            $comments = $commentsByPost[(string) ($post['post_no'] ?? '')] ?? [];
+            $pNo = (string) ($post['post_no'] ?? '');
+            $comments = $commentsByPost[$pNo] ?? [];
+            if (isset($platformPostNos[$pNo])) {
+                $post['comments'] = $comments;
+                if (array_key_exists('comments_count', $post)) {
+                    $post['comments_count'] = count($comments);
+                }
+            }
             if (!$comments) {
                 continue;
             }

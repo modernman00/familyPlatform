@@ -147,6 +147,27 @@ describe('Register v2 — guided sign-up', () => {
       });
     });
 
+    it('clears welcome banner, surname, and tree label when switching to Start a new family or clicking Start fresh', () => {
+      cy.request('/api/test/get-valid-family-code').then(({ body }) => {
+        visitRegister(`/register?famCode=${body.code}`);
+        cy.get('.fpr-welcome').should('be.visible');
+        cy.get('#familySurname').should('have.value', '');
+
+        cy.get('input[name="account_type"][value="create"]').check({ force: true });
+        cy.get('.fpr-welcome').should('not.be.visible');
+        cy.get('#familySurname').should('be.visible').and('have.value', '');
+        cy.get('[data-fpr-tree="family"]').should('have.text', 'Your family');
+
+        cy.get('input[name="account_type"][value="join"]').check({ force: true });
+        cy.get('.fpr-welcome').should('be.visible');
+        cy.contains('.fpr-welcome-reset', 'Start fresh').click();
+        cy.location('pathname').should('eq', '/register');
+        cy.location('search').should('eq', '');
+        cy.get('.fpr-welcome').should('not.exist');
+        cy.get('input[name="account_type"][value="create"]').should('be.checked');
+      });
+    });
+
     it('an existing code typed by hand needs the inviter check before Continue', () => {
       cy.request('/api/test/get-valid-family-code').then(({ body }) => {
         visitRegister();

@@ -1600,6 +1600,7 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
 
                         <form id="family-outings-form" onsubmit="handleScoutFamilyOutings(event)">
                             @include('csrf')
+                            @include('csrf')
                             <div class="mb-3.5">
                                 <label class="form-label fw-semibold small text-dark d-flex align-items-center justify-content-between" for="outings-city" style="font-size: 0.82rem;">
                                     <span><i class="bi bi-geo-alt-fill text-danger me-1"></i> Town, City or Outward Postcode</span>
@@ -1719,6 +1720,7 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
                             </p>
 
                             <form id="inline-roundtable-peacemaker-form" onsubmit="handleInlineArbitrate(event)">
+                                @include('csrf')
                                 @include('csrf')
                                 <div class="row g-2 mb-2.5">
                                     <div class="col-6">
@@ -2993,6 +2995,7 @@ Maya won the school spelling bee with the word 'onomatopoeia'</textarea>
             </div>
             <div class="modal-body pt-3">
                 <form id="formCreateTwoTruths" onsubmit="event.preventDefault(); submitNewTwoTruthsGame(document.getElementById('btn-submit-two-truths'));">
+                    @include('csrf')
                     @include('csrf')
                     <div class="mb-3">
                         <label class="form-label fw-bold small text-dark">Challenge Title</label>

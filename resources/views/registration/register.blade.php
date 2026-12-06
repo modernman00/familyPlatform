@@ -1,4 +1,5 @@
 @extends('layouts.landing_layout')
+@section('recaptcha', 'on')
 
 @section('title', 'Register')
 @section('data-page-id', 'register')
@@ -262,7 +263,7 @@
         </ol>
 
         @if ($hasInvitation)
-        <div class="fpr-welcome" role="status">
+        <div class="fpr-welcome" role="status" data-fpr-mode="join">
             <span class="fpr-welcome-icon" aria-hidden="true"><span class="fpr-ic"><i class="fas fa-tree"></i></span></span>
             <div class="fpr-welcome-body">
                 <p class="fpr-welcome-eyebrow">{{ __('reg.welcome_eyebrow', 'Family invitation') }}</p>
@@ -271,6 +272,9 @@
                 @if($inviteFamCode !== '')
                 <p class="fpr-welcome-chip"><span class="fpr-ic"><i class="fas fa-check-circle"></i></span> {{ __('reg.family_code', 'Family code') }} <strong>{{ $inviteFamCode }}</strong></p>
                 @endif
+                <p style="margin-top:8px; margin-bottom:0;">
+                    <a href="/register?fresh=1" class="fpr-welcome-reset" style="display:inline-flex; align-items:center; min-height:44px; font-weight:600; text-decoration:underline;">{{ __('reg.not_this_family', 'Not joining this family? Start fresh') }}</a>
+                </p>
             </div>
         </div>
         @endif
@@ -381,7 +385,7 @@
                 <div class="fpr-grid" data-fpr-mode="join">
                     <div class="fpr-field" id="famCode_div">
                         <label class="fpr-label" for="famCode">{{ __('reg.family_code', 'Family code') }}</label>
-                        <input class="fpr-input fpr-code" type="text" name="famCode" id="famCode" value="{{ $fv('famCode') }}" placeholder="e.g. OLA1234" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="famCode_hint famCode_error">
+                        <input class="fpr-input fpr-code" type="text" name="famCode" id="famCode" value="{{ $fv('famCode') }}" placeholder="e.g. FAM1234" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="famCode_hint famCode_error">
                         <p class="fpr-hint" id="famCode_hint">{{ __('reg.family_code_hint', 'Ask the relative who invited you. It\'s in their invite message too.') }}</p>
                         <div class="fpr-status fpr-status--busy" x-show="checkingCode" x-cloak><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> {{ __('reg.checking', 'Checking code…') }}</div>
                         <div class="fpr-status fpr-status--ok" x-show="!checkingCode && codeExists && codeVerified" x-cloak><span class="fpr-ic"><i class="fas fa-check-circle"></i></span> {{ __('reg.code_found', 'Family found') }}</div>
@@ -396,7 +400,7 @@
                 <div class="fpr-grid" data-fpr-mode="create">
                     <div class="fpr-field" id="familySurname_div">
                         <label class="fpr-label" for="familySurname">{{ __('reg.family_surname', 'Family surname') }}</label>
-                        <input class="fpr-input" type="text" name="familySurname" id="familySurname" value="{{ $fv('familySurname') }}" placeholder="e.g. Olaogun" maxlength="30" autocomplete="family-name" aria-describedby="familySurname_hint familySurname_error">
+                        <input class="fpr-input" type="text" name="familySurname" id="familySurname" value="{{ $hasInvitation ? '' : $fv('familySurname') }}" placeholder="e.g. Adeyemi" maxlength="30" autocomplete="family-name" aria-describedby="familySurname_hint familySurname_error">
                         <p class="fpr-hint" id="familySurname_hint">{{ __('reg.family_surname_hint', 'This names your family space. We\'ll create a family code from it after you sign up.') }}</p>
                         <p class="fpr-err" id="familySurname_error" role="alert"></p>
                     </div>
@@ -412,7 +416,7 @@
                     <div class="fpr-row-2">
                         <div class="fpr-field">
                             <label class="fpr-label" for="firstName">{{ __('reg.first_name', 'First name') }}</label>
-                            <input class="fpr-input" type="text" name="firstName" id="firstName" value="{{ $fv('firstName') }}" placeholder="Toyin" maxlength="35" autocomplete="given-name" aria-describedby="firstName_error">
+                            <input class="fpr-input" type="text" name="firstName" id="firstName" value="{{ $fv('firstName') }}" placeholder="Amara" maxlength="35" autocomplete="given-name" aria-describedby="firstName_error">
                             <p class="fpr-err" id="firstName_error" role="alert"></p><span id="firstName_help" hidden></span>
                         </div>
                         <div class="fpr-field">

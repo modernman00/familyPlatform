@@ -2478,7 +2478,7 @@ mark.kw-highlight { background: #fef08a; color: #000; border-radius: 2px; paddin
               <template x-if="displayedKin.length === 0">
                 <div class="kw-empty" style="padding:16px;">
                   <div class="kw-empty__icon" style="width:40px; height:40px; font-size:1.125rem; margin-bottom:8px;"><i class="bi bi-person-x"></i></div>
-                  <p style="font-size:0.8125rem; margin:0;" x-text="kinSearchQuery ? ('No relatives matching \"' + kinSearchQuery + '\".') : 'No other relatives in directory yet.'"></p>
+                  <p style="font-size:0.8125rem; margin:0;" x-text="kinSearchQuery ? ('No relatives matching \u201c' + kinSearchQuery + '\u201d.') : 'No other relatives in directory yet.'"></p>
                 </div>
               </template>
             </div>
@@ -2517,7 +2517,7 @@ mark.kw-highlight { background: #fef08a; color: #000; border-radius: 2px; paddin
         @include('csrf')
         <div class="kw-field">
           <label for="kw_group_title">Group Name / Title</label>
-          <input id="kw_group_title" type="text" class="kw-input" maxlength="100" x-model="newGroupTitle" placeholder="e.g. Olaogun Siblings, Family Reunion 2026, Holiday Planning" required>
+          <input id="kw_group_title" type="text" class="kw-input" maxlength="100" x-model="newGroupTitle" placeholder="e.g. Adeyemi Siblings, Family Reunion 2026, Holiday Planning" required>
         </div>
 
         <div class="kw-field">

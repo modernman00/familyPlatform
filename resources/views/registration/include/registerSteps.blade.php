@@ -101,11 +101,13 @@
     /* ---------- mode (join / create) ---------- */
     const applyMode = () => {
         const m = mode();
-        $$('[data-fpr-mode]', form).forEach((el) => { el.hidden = el.dataset.fprMode !== m; });
+        $$('[data-fpr-mode]', root).forEach((el) => { el.hidden = el.dataset.fprMode !== m; });
         const code = document.getElementById('famCode');
         // A new family must not post a code: the server only generates one
         // when famCode is empty. Disabled inputs are left out of FormData.
         if (code) code.disabled = m === 'create';
+        const claimNode = $('input[name="claim_node"]', form);
+        if (claimNode) claimNode.disabled = m === 'create';
         setError('famCode', '');
         setError('familySurname', '');
         updateTree();
@@ -350,8 +352,11 @@
     function updateTree() {
         if (treeYou) treeYou.textContent = clip(val('firstName') || MSG.you, 12);
         if (treeFamily) {
-            const fam = mode() === 'create' ? val('familySurname') : '';
-            treeFamily.textContent = clip(fam || initialFamily, 16);
+            if (mode() === 'create') {
+                treeFamily.textContent = clip(val('familySurname') || MSG.family, 16);
+            } else {
+                treeFamily.textContent = clip(initialFamily || MSG.family, 16);
+            }
         }
     }
 

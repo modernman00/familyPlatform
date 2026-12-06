@@ -65,6 +65,8 @@ final class LogoutController extends BaseController
             session_name(),                                 // PHP session cookie
         ];
 
+        PostShareController::clearShareIntentCookie();
+
         // Get cookie parameters for proper clearing
         $params = session_get_cookie_params();
         $domain = parse_url($_ENV['APP_URL'] ?? '', PHP_URL_HOST) ?: '';

@@ -10,7 +10,7 @@
     $inviterName = trim((string)($data['inviterName'] ?? '')) ?: 'A family member';
     $familyCode = (string)($data['familyCode'] ?? '');
     $treeLabel = trim((string)($data['treeLabel'] ?? '')) ?: 'family';
-    // "Olaogun Family" -> "the Olaogun Family tree"; empty -> "the family tree"
+    // "Adeyemi Family" -> "the Adeyemi Family tree"; empty -> "the family tree"
     $treePhrase = 'the ' . $treeLabel . ' tree';
 
     // Friendly greeting: drop honorifics ("Master", "Mrs", "Chief"...) and use the first given name.

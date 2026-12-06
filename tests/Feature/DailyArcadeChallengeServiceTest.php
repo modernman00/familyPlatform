@@ -14,11 +14,12 @@ final class DailyArcadeChallengeServiceTest extends SocialFeedTestCase
     private array $seededIds = [];
 
     private string $playedUserId = '';
-    private string $testDate = '2026-12-04';
+    private string $testDate = '';
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->testDate = date('Y-m-d');
 
         $this->playedUserId = 'arcade_played_' . bin2hex(random_bytes(4));
         $this->seededIds = [$this->authorId, $this->playedUserId];

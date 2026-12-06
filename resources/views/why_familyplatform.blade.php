@@ -356,19 +356,19 @@
 
           <div class="wa-stream-box">
             <div class="wa-bubble in">
-              <div class="sender">Uncle Wale</div>
+              <div class="sender">Uncle Bayo</div>
               Can everyone upload their photos from Grandma's 80th birthday? Please don't forget!
               <span class="time">10:14</span>
             </div>
 
             <div class="wa-bubble in">
-              <div class="sender">Auntie Bimbo</div>
+              <div class="sender">Auntie Funke</div>
               [Blurry compressed photo] Grandma cutting cake! 🎉🎂
               <span class="time">10:18</span>
             </div>
 
             <div class="wa-bubble in">
-              <div class="sender">Cousin Segun</div>
+              <div class="sender">Cousin Dami</div>
               [Good Morning Blessed Thursday GIF] 🙏✨
               <span class="time">10:22</span>
             </div>
@@ -378,13 +378,13 @@
             </div>
 
             <div class="wa-bubble in">
-              <div class="sender">Cousin Tolu</div>
+              <div class="sender">Cousin Kemi</div>
               Wait, what time are we meeting on Saturday? And who has Grandma's secret spiced beef recipe? I can't find it anywhere in this chat!
               <span class="time">18:45</span>
             </div>
 
             <div class="wa-bubble in">
-              <div class="sender">Auntie Toyin</div>
+              <div class="sender">Auntie Lola</div>
               I posted the recipe in June! Now it says "Media expired from device". Someone please repost! 🤦‍♀️
               <span class="time">18:49</span>
             </div>
@@ -434,7 +434,7 @@
             <div class="vault-card-sample">
               <div class="vault-avatar"></div>
               <div>
-                <h4 class="h6 fw-bold mb-1 text-dark">Grandma Abigail's 80th Jubilee</h4>
+                <h4 class="h6 fw-bold mb-1 text-dark">Grandma Grace's 80th Jubilee</h4>
                 <p class="text-danger small mb-0 fw-semibold">32 Full-Resolution Photos • 18 Relatives Tagged</p>
               </div>
             </div>
@@ -474,9 +474,9 @@
                 <div class="progress-bar bg-success" role="progressbar" style="width: 78%;" aria-valuenow="78" aria-valuemin="0" aria-valuemax="100"></div>
               </div>
               <div class="d-flex gap-2 flex-wrap">
-                <span class="badge bg-success-subtle text-success border border-success-subtle">Drinks: Uncle Wale</span>
-                <span class="badge bg-success-subtle text-success border border-success-subtle">Jollof Rice: Auntie Bimbo</span>
-                <span class="badge bg-secondary-subtle text-secondary border">Music &amp; Games: Segun</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">Drinks: Uncle Bayo</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">Jollof Rice: Auntie Funke</span>
+                <span class="badge bg-secondary-subtle text-secondary border">Music &amp; Games: Dami</span>
               </div>
             </div>
           </div>
@@ -590,7 +590,7 @@
           toast: true,
           position: 'top-end',
           icon: 'info',
-          title: 'Playing Grandma Abigail (1968 Oral History)...',
+          title: 'Playing Grandma Grace (1968 Oral History)...',
           showConfirmButton: false,
           timer: 3000
         });

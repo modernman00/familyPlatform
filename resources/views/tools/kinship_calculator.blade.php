@@ -33,22 +33,22 @@
             </div>
             <h2 id="kinship-faq" class="fw-bold fs-4 text-dark mb-3">What does "second cousin once removed" mean in a family tree?</h2>
             <p class="lead text-dark mb-3" style="line-height: 1.7; font-size: 1.05rem;">
-              <strong class="text-dark">"Second cousins" share the same great-grandparents. The term "once removed" means there is a one-generation difference between you: they are either the child of your second cousin, or the second cousin of your parent. They share approximately 3.125% of your DNA.</strong>
+              Second cousins share great-grandparents. A second cousin once removed is the child of your second cousin or the second cousin of your parent. With one shared ancestral couple and no other shared ancestors, the expected shared DNA is 3.125% for second cousins and 1.5625% for second cousins once removed. Actual shared DNA varies.
             </p>
             <div class="row g-2 pt-2">
               <div class="col-sm-4">
                 <div class="p-2 px-3 rounded-3 bg-light border small text-dark">
-                  <strong class="text-dark">First Cousins:</strong> Share Grandparents (12.5% DNA)
+                  <strong class="text-dark">First cousins:</strong> Share grandparents (12.5% expected DNA)
                 </div>
               </div>
               <div class="col-sm-4">
                 <div class="p-2 px-3 rounded-3 bg-light border small text-dark">
-                  <strong class="text-dark">Second Cousins:</strong> Share Great-Grandparents (3.125% DNA)
+                  <strong class="text-dark">Second cousins:</strong> Share great-grandparents (3.125% expected DNA)
                 </div>
               </div>
               <div class="col-sm-4">
                 <div class="p-2 px-3 rounded-3 bg-light border small text-dark">
-                  <strong class="text-dark">Removed:</strong> Difference in generations (+1 or -1)
+                  <strong class="text-dark">Once removed:</strong> One generation apart
                 </div>
               </div>
             </div>
@@ -58,9 +58,9 @@
         <!-- Interactive Kinship Calculator Card -->
         <div class="card border-0 shadow-sm rounded-4 mb-5 overflow-hidden bg-white">
           <div class="card-body p-4 p-md-5">
-            <h3 class="fw-bold text-dark mb-4 d-flex align-items-center gap-2">
+            <h2 class="fw-bold text-dark mb-4 d-flex align-items-center gap-2">
               <i class="bi bi-diagram-3 text-danger"></i> Calculate Your Relationship
-            </h3>
+            </h2>
 
             <div class="row g-4 mb-4">
               <!-- Common Ancestor -->
@@ -85,6 +85,7 @@
                   <option value="3">Great-Grandchild (3rd generation down)</option>
                   <option value="4">2nd Great-Grandchild (4th generation)</option>
                   <option value="5">3rd Great-Grandchild (5th generation)</option>
+                  <option value="6">4th Great-Grandchild (6th generation)</option>
                 </select>
               </div>
 
@@ -97,16 +98,18 @@
                   <option value="3" selected>Great-Grandchild (3rd generation down)</option>
                   <option value="4">2nd Great-Grandchild (4th generation)</option>
                   <option value="5">3rd Great-Grandchild (5th generation)</option>
+                  <option value="6">4th Great-Grandchild (6th generation)</option>
                 </select>
               </div>
             </div>
 
             <!-- Calculation Result Surface -->
             <div id="resultBox" class="p-4 p-md-5 rounded-4 border bg-light text-center">
+              <div aria-live="polite" aria-atomic="true">
               <div class="badge bg-danger text-white px-3 py-1 mb-2 text-uppercase fw-bold" style="font-size: 0.75rem;">
                 Relationship Output
               </div>
-              <h2 id="relationshipTitle" class="display-6 fw-bold text-dark mb-2">First Cousin Once Removed</h2>
+              <h3 id="relationshipTitle" class="display-6 fw-bold text-dark mb-2">First Cousin Once Removed</h3>
               <p id="relationshipExplanation" class="fs-5 text-secondary mb-3 max-w-600 mx-auto">
                 You and this relative share common grandparents. You are a grandchild, and they are a great-grandchild (one generation apart).
               </p>
@@ -121,14 +124,15 @@
                   <div id="canonDegree" class="fs-4 fw-bold text-dark">3rd Degree</div>
                 </div>
                 <div>
-                  <div class="text-muted small text-uppercase fw-semibold">Estimated Shared DNA</div>
+                  <div class="text-muted small text-uppercase fw-semibold">Expected Shared DNA</div>
                   <div id="dnaShare" class="fs-4 fw-bold text-danger">~6.25%</div>
                 </div>
+              </div>
               </div>
 
               <!-- Share Calculation Bar -->
               <div class="mt-4 pt-4 border-top">
-                <div class="d-flex flex-column flex-sm-row justify-content-center align-items-center gap-2">
+                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2">
                   <button type="button" id="shareWhatsAppBtn" class="btn btn-success btn-lg px-4 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" style="min-height: 44px; white-space: nowrap; flex-shrink: 0; background-color: #25D366; border-color: #25D366; color: #ffffff;" aria-label="Share calculation via WhatsApp">
                     <i class="bi bi-whatsapp"></i> Share on WhatsApp
                   </button>
@@ -181,68 +185,91 @@
     (function() {
       const TABLE = {
         // [g1, g2] relative to common ancestor
-        "1,1": { title: "Siblings (Brother / Sister)", civil: 2, canon: 1, dna: "~50.0%", expl: "You share the exact same parents (1st generation down)." },
-        "1,2": { title: "Aunt / Uncle or Niece / Nephew", civil: 3, canon: 2, dna: "~25.0%", expl: "One is a child of the common ancestor, and the other is a grandchild (1 generation apart)." },
-        "1,3": { title: "Great-Aunt / Great-Uncle or Grandniece / Grandnephew", civil: 4, canon: 3, dna: "~12.5%", expl: "Two generations separation from the common ancestor." },
-        "1,4": { title: "Great-Great-Aunt / Uncle", civil: 5, canon: 4, dna: "~6.25%", expl: "Three generations separation from the common ancestor." },
-        "1,5": { title: "3rd Great-Aunt / Uncle", civil: 6, canon: 5, dna: "~3.125%", expl: "Four generations separation from the common ancestor." },
+        "1,1": { title: "Siblings (Brother / Sister)", civil: 2, canon: 1, expl: "You share the exact same parents (1st generation down)." },
+        "1,2": { title: "Aunt / Uncle or Niece / Nephew", civil: 3, canon: 2, expl: "One is a child of the common ancestor, and the other is a grandchild (1 generation apart)." },
+        "1,3": { title: "Great-Aunt / Great-Uncle or Grandniece / Grandnephew", civil: 4, canon: 3, expl: "Two generations separation from the common ancestor." },
+        "1,4": { title: "Great-Great-Aunt / Uncle", civil: 5, canon: 4, expl: "Three generations separation from the common ancestor." },
+        "1,5": { title: "3rd Great-Aunt / Uncle", civil: 6, canon: 5, expl: "Four generations separation from the common ancestor." },
         
-        "2,1": { title: "Aunt / Uncle or Niece / Nephew", civil: 3, canon: 2, dna: "~25.0%", expl: "One is a child of the common ancestor, and the other is a grandchild." },
-        "2,2": { title: "First Cousins", civil: 4, canon: 2, dna: "~12.5%", expl: "You both share the same grandparents (2nd generation down from common ancestor)." },
-        "2,3": { title: "First Cousin Once Removed", civil: 5, canon: 3, dna: "~6.25%", expl: "One is a grandchild and the other is a great-grandchild of the common grandparents." },
-        "2,4": { title: "First Cousin Twice Removed", civil: 6, canon: 4, dna: "~3.125%", expl: "Two generations separation between first cousins." },
-        "2,5": { title: "First Cousin Thrice Removed", civil: 7, canon: 5, dna: "~1.56%", expl: "Three generations separation between first cousins." },
+        "2,1": { title: "Aunt / Uncle or Niece / Nephew", civil: 3, canon: 2, expl: "One is a child of the common ancestor, and the other is a grandchild." },
+        "2,2": { title: "First Cousins", civil: 4, canon: 2, expl: "You both share the same grandparents (2nd generation down from common ancestor)." },
+        "2,3": { title: "First Cousin Once Removed", civil: 5, canon: 3, expl: "One is a grandchild and the other is a great-grandchild of the common grandparents." },
+        "2,4": { title: "First Cousin Twice Removed", civil: 6, canon: 4, expl: "Two generations separation between first cousins." },
+        "2,5": { title: "First Cousin Thrice Removed", civil: 7, canon: 5, expl: "Three generations separation between first cousins." },
 
-        "3,1": { title: "Great-Aunt / Great-Uncle", civil: 4, canon: 3, dna: "~12.5%", expl: "Two generations separation from the common ancestor." },
-        "3,2": { title: "First Cousin Once Removed", civil: 5, canon: 3, dna: "~6.25%", expl: "One is a grandchild and the other is a great-grandchild." },
-        "3,3": { title: "Second Cousins", civil: 6, canon: 3, dna: "~3.125%", expl: "You both share the same great-grandparents (3rd generation down)." },
-        "3,4": { title: "Second Cousin Once Removed", civil: 7, canon: 4, dna: "~1.56%", expl: "One is a great-grandchild and the other is a 2nd great-grandchild." },
-        "3,5": { title: "Second Cousin Twice Removed", civil: 8, canon: 5, dna: "~0.78%", expl: "Two generations separation between second cousins." },
+        "3,1": { title: "Great-Aunt / Great-Uncle", civil: 4, canon: 3, expl: "Two generations separation from the common ancestor." },
+        "3,2": { title: "First Cousin Once Removed", civil: 5, canon: 3, expl: "One is a grandchild and the other is a great-grandchild." },
+        "3,3": { title: "Second Cousins", civil: 6, canon: 3, expl: "You both share the same great-grandparents (3rd generation down)." },
+        "3,4": { title: "Second Cousin Once Removed", civil: 7, canon: 4, expl: "One is a great-grandchild and the other is a 2nd great-grandchild." },
+        "3,5": { title: "Second Cousin Twice Removed", civil: 8, canon: 5, expl: "Two generations separation between second cousins." },
 
-        "4,1": { title: "Great-Great-Aunt / Uncle", civil: 5, canon: 4, dna: "~6.25%", expl: "Three generations separation from the common ancestor." },
-        "4,2": { title: "First Cousin Twice Removed", civil: 6, canon: 4, dna: "~3.125%", expl: "Two generations separation between first cousins." },
-        "4,3": { title: "Second Cousin Once Removed", civil: 7, canon: 4, dna: "~1.56%", expl: "One is a great-grandchild and the other is a 2nd great-grandchild." },
-        "4,4": { title: "Third Cousins", civil: 8, canon: 4, dna: "~0.78%", expl: "You both share the same 2nd great-grandparents (4th generation down)." },
-        "4,5": { title: "Third Cousin Once Removed", civil: 9, canon: 5, dna: "~0.39%", expl: "One is a 2nd great-grandchild and the other is a 3rd great-grandchild." },
+        "4,1": { title: "Great-Great-Aunt / Uncle", civil: 5, canon: 4, expl: "Three generations separation from the common ancestor." },
+        "4,2": { title: "First Cousin Twice Removed", civil: 6, canon: 4, expl: "Two generations separation between first cousins." },
+        "4,3": { title: "Second Cousin Once Removed", civil: 7, canon: 4, expl: "One is a great-grandchild and the other is a 2nd great-grandchild." },
+        "4,4": { title: "Third Cousins", civil: 8, canon: 4, expl: "You both share the same 2nd great-grandparents (4th generation down)." },
+        "4,5": { title: "Third Cousin Once Removed", civil: 9, canon: 5, expl: "One is a 2nd great-grandchild and the other is a 3rd great-grandchild." },
 
-        "5,1": { title: "3rd Great-Aunt / Uncle", civil: 6, canon: 5, dna: "~3.125%", expl: "Four generations separation from common ancestor." },
-        "5,2": { title: "First Cousin Thrice Removed", civil: 7, canon: 5, dna: "~1.56%", expl: "Three generations separation between first cousins." },
-        "5,3": { title: "Second Cousin Twice Removed", civil: 8, canon: 5, dna: "~0.78%", expl: "Two generations separation between second cousins." },
-        "5,4": { title: "Third Cousin Once Removed", civil: 9, canon: 5, dna: "~0.39%", expl: "One is a 2nd great-grandchild and the other is a 3rd great-grandchild." },
-        "5,5": { title: "Fourth Cousins", civil: 10, canon: 5, dna: "~0.20%", expl: "You both share the same 3rd great-grandparents (5th generation down)." }
+        "5,1": { title: "3rd Great-Aunt / Uncle", civil: 6, canon: 5, expl: "Four generations separation from common ancestor." },
+        "5,2": { title: "First Cousin Thrice Removed", civil: 7, canon: 5, expl: "Three generations separation between first cousins." },
+        "5,3": { title: "Second Cousin Twice Removed", civil: 8, canon: 5, expl: "Two generations separation between second cousins." },
+        "5,4": { title: "Third Cousin Once Removed", civil: 9, canon: 5, expl: "One is a 2nd great-grandchild and the other is a 3rd great-grandchild." },
+        "5,5": { title: "Fourth Cousins", civil: 10, canon: 5, expl: "You both share the same 3rd great-grandparents (5th generation down)." }
       };
 
+      const ancestors = document.getElementById('ancestorSelect');
+      const firstDistance = document.getElementById('person1Gen');
+      const secondDistance = document.getElementById('person2Gen');
+      const degreeOrdinals = new Intl.PluralRules('en-GB', { type: 'ordinal' });
+      const degreeSuffixes = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
       let currentCalculationData = null;
+
+      function ordinal(value) {
+        return `${value}${degreeSuffixes[degreeOrdinals.select(value)]}`;
+      }
 
       function getSharePayload() {
         const title = currentCalculationData ? currentCalculationData.title : 'Genealogical Kinship';
         const dna = currentCalculationData ? currentCalculationData.dna : '';
         const expl = currentCalculationData ? currentCalculationData.expl : '';
-        const shareUrl = window.location.href;
-        const text = `Did you know we are ${title} (${dna} shared DNA)? ${expl}\n\nCalculate your exact family relationship path on FamilyPlatform: ${shareUrl}`;
-        return { title: `${title} | Kinship Calculator`, text, url: shareUrl };
+        const shareUrl = new URL(window.location.pathname, window.location.origin);
+        shareUrl.search = new URLSearchParams({ ancestor: ancestors.value, p1: firstDistance.value, p2: secondDistance.value });
+        const text = `Did you know we are ${title} (${dna} expected shared DNA)? ${expl}`;
+        return { title: `${title} | Kinship Calculator`, text, url: shareUrl.href };
       }
 
       function updateCalculation() {
-        const g1 = document.getElementById('person1Gen').value;
-        const g2 = document.getElementById('person2Gen').value;
-        const ancestor = document.getElementById('ancestorSelect').value;
+        const g1 = Number(firstDistance.value);
+        const g2 = Number(secondDistance.value);
+        const closestDistance = Math.min(g1, g2);
+        const removal = Math.abs(g1 - g2);
+        ancestors.selectedIndex = closestDistance - 1;
+        const ancestor = ancestors.value;
         const key = `${g1},${g2}`;
 
         const data = TABLE[key] || {
-          title: "Distant Relatives",
-          civil: parseInt(g1) + parseInt(g2),
-          canon: Math.max(parseInt(g1), parseInt(g2)),
-          dna: "< 0.1%",
-          expl: `Generational distance of ${g1} and ${g2} steps from the common ancestor.`
+          title: [
+            '4th Great-Aunt / Uncle or 4th Great-Niece / Nephew',
+            'First Cousin Four Times Removed',
+            'Second Cousin Thrice Removed',
+            'Third Cousin Twice Removed',
+            'Fourth Cousin Once Removed',
+            'Fifth Cousins'
+          ][closestDistance - 1],
+          civil: g1 + g2,
+          canon: Math.max(g1, g2),
+          expl: removal === 0
+            ? `You each descend ${g1} generations from the common ancestors.`
+            : `Your generational distances from the common ancestors are ${g1} and ${g2}.`
         };
-        currentCalculationData = data;
+        const expectedDna = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 5 });
+        const dna = `~${expectedDna.format(200 / 2 ** (g1 + g2))}%`;
+        currentCalculationData = { ...data, dna };
 
         document.getElementById('relationshipTitle').innerText = data.title;
         document.getElementById('relationshipExplanation').innerText = data.expl;
-        document.getElementById('civilDegree').innerText = `${data.civil}th Degree`;
-        document.getElementById('canonDegree').innerText = `${data.canon}th Degree`;
-        document.getElementById('dnaShare').innerText = data.dna;
+        document.getElementById('civilDegree').innerText = `${ordinal(data.civil)} Degree`;
+        document.getElementById('canonDegree').innerText = `${ordinal(data.canon)} Degree`;
+        document.getElementById('dnaShare').innerText = dna;
 
         // Persist state in URL without full page reload
         try {
@@ -256,54 +283,29 @@
         }
       }
 
-      // Initialise from URL query parameters if present
-      try {
-        const params = new URLSearchParams(window.location.search);
-        if (params.has('ancestor')) {
-          const validAncestors = ['parent', 'grandparent', 'great_grandparent', '2nd_great_grandparent', '3rd_great_grandparent', '4th_great_grandparent'];
-          const aVal = params.get('ancestor');
-          if (validAncestors.includes(aVal)) {
-            document.getElementById('ancestorSelect').value = aVal;
-          }
+      const params = new URLSearchParams(window.location.search);
+      const storedAncestor = Array.from(ancestors.options).findIndex(option => option.value === params.get('ancestor'));
+      [[firstDistance, 'p1'], [secondDistance, 'p2']].forEach(([select, key]) => {
+        const distance = params.get(key);
+        if (Array.from(select.options).some(option => option.value === distance)) {
+          select.value = distance;
+        } else if (storedAncestor >= 0) {
+          select.selectedIndex = storedAncestor;
         }
-        if (params.has('p1')) {
-          const p1Val = parseInt(params.get('p1'), 10);
-          if (p1Val >= 1 && p1Val <= 5) {
-            document.getElementById('person1Gen').value = String(p1Val);
-          }
-        }
-        if (params.has('p2')) {
-          const p2Val = parseInt(params.get('p2'), 10);
-          if (p2Val >= 1 && p2Val <= 5) {
-            document.getElementById('person2Gen').value = String(p2Val);
-          }
-        }
-      } catch (e) {
-        // Fallback to default
-      }
+      });
 
-      document.getElementById('person1Gen').addEventListener('change', updateCalculation);
-      document.getElementById('person2Gen').addEventListener('change', updateCalculation);
-      document.getElementById('ancestorSelect').addEventListener('change', function() {
-        // Auto adjust suggestions
-        const val = this.value;
-        if (val === 'parent') {
-          document.getElementById('person1Gen').value = '1';
-          document.getElementById('person2Gen').value = '1';
-        } else if (val === 'grandparent') {
-          document.getElementById('person1Gen').value = '2';
-          document.getElementById('person2Gen').value = '2';
-        } else if (val === 'great_grandparent') {
-          document.getElementById('person1Gen').value = '3';
-          document.getElementById('person2Gen').value = '3';
-        }
+      firstDistance.addEventListener('change', updateCalculation);
+      secondDistance.addEventListener('change', updateCalculation);
+      ancestors.addEventListener('change', function() {
+        firstDistance.selectedIndex = ancestors.selectedIndex;
+        secondDistance.selectedIndex = ancestors.selectedIndex;
         updateCalculation();
       });
 
       // 1-Click WhatsApp Share
       document.getElementById('shareWhatsAppBtn').addEventListener('click', function() {
         const payload = getSharePayload();
-        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(payload.text)}`;
+        const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`${payload.text}\n\n${payload.url}`)}`;
         window.open(waUrl, '_blank');
       });
 
@@ -325,14 +327,15 @@
       // Copy Result & Link
       function copyCalculationToClipboard(triggerBtn) {
         const payload = getSharePayload();
+        const text = `${payload.text}\n\n${payload.url}`;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(payload.text).then(() => {
+          navigator.clipboard.writeText(text).then(() => {
             showCopiedFeedback(triggerBtn || document.getElementById('copyResultBtn'));
           }).catch(() => {
-            promptFallback(payload.text);
+            promptFallback(text);
           });
         } else {
-          promptFallback(payload.text);
+          promptFallback(text);
         }
       }
 
@@ -369,7 +372,7 @@
       "name": "7-Generation Kinship & Consanguinity Calculator",
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "All",
-      "url": "https://myfamilyplatform.com/tools/kinship-calculator",
+      "url": "https://myfamilyplatform.com/kinship-calculator",
       "description": "Calculate exact genealogical relationship titles, civil/canon law degrees of kinship, and shared DNA percentages.",
       "offers": {
         "@type": "Offer",

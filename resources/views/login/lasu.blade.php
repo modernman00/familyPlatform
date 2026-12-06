@@ -1,4 +1,5 @@
 @extends('layouts.landing_layout')
+@section('recaptcha', 'on')
 @section('title', 'Admin Portal Login')
 @section('content')
 

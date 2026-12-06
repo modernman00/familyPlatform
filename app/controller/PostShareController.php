@@ -598,12 +598,30 @@ final class PostShareController
 
         $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
         setcookie('fp_share_intent', $cookieVal, [
-            'expires'  => time() + (7 * 86400),
+            'expires'  => time() + 86400,
             'path'     => '/',
             'secure'   => $isSecure,
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
+    }
+
+    /**
+     * Expires the fp_share_intent cookie on the client and clears $_COOKIE.
+     */
+    public static function clearShareIntentCookie(): void
+    {
+        if (!headers_sent()) {
+            $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+            setcookie('fp_share_intent', '', [
+                'expires'  => time() - 3600,
+                'path'     => '/',
+                'secure'   => $isSecure,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+        unset($_COOKIE['fp_share_intent']);
     }
 
     /**
@@ -632,6 +650,10 @@ final class PostShareController
 
         $data = json_decode($payload, true);
         if (!is_array($data) || empty($data['post_no'])) {
+            return null;
+        }
+
+        if (empty($data['t']) || (time() - (int)$data['t']) > 86400) {
             return null;
         }
 

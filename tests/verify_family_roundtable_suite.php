@@ -57,14 +57,17 @@ if (!str_contains($leftColContent, '/family/roundtable')) {
     exit(1);
 }
 
-// Confirm order: Family Journal appears before Family RoundTable in left column
-$posJournal = strpos($leftColContent, 'Family Journal');
+// Confirm order: Family Hub (or Family Journal) appears before Family RoundTable in left column
+$posJournal = strpos($leftColContent, 'Family Hub');
+if ($posJournal === false) {
+    $posJournal = strpos($leftColContent, 'Family Journal');
+}
 $posRoundTable = strpos($leftColContent, 'Family RoundTable');
 if ($posJournal === false || $posRoundTable === false || $posRoundTable < $posJournal) {
-    echo "❌ FAILED: 'Family RoundTable' button must be positioned under 'Family Journal'.\n";
+    echo "❌ FAILED: 'Family RoundTable' button must be positioned under 'Family Hub'.\n";
     exit(1);
 }
-echo "  ✅ PASSED: 'Family RoundTable' button is positioned directly under 'Family Journal'.\n";
+echo "  ✅ PASSED: 'Family RoundTable' button is positioned directly under 'Family Hub'.\n";
 
 // [TEST 2] Dedicated View Verification
 echo "[TEST 2] Verifying dedicated 'familyRoundTable.blade.php' view...\n";

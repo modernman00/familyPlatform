@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\controller;
 
+use App\services\PromptGuideService;
 use Src\Utility;
 
 /**
@@ -23,9 +24,19 @@ final class PublicToolsController
     {
         try {
             Utility::view('tools/memory_prompts', [
+                'canonicalPath' => '/memory-prompts',
                 'pageTitle' => 'Chronicle Your Elders: Oral History & Family Journal Prompt Studio',
                 'metaDescription' => 'Generate sensory storytelling prompts to chronicle grandparent memories, childhood origins, and heirloom recipes before they fade. Free interactive family archive tool.',
             ]);
+        } catch (\Throwable $th) {
+            Utility::showError($th);
+        }
+    }
+
+    public function archiveGuides(): void
+    {
+        try {
+            Utility::view('tools/archive_guides', ['guides' => PromptGuideService::all(), 'canonicalPath' => '/prompts']);
         } catch (\Throwable $th) {
             Utility::showError($th);
         }
@@ -38,6 +49,7 @@ final class PublicToolsController
     {
         try {
             Utility::view('tools/kinship_calculator', [
+                'canonicalPath' => '/kinship-calculator',
                 'pageTitle' => '7-Generation Kinship Degree & Consanguinity Calculator',
                 'metaDescription' => 'Determine exact genealogical relationships, degrees of kinship, and shared ancestry across your family tree. Free visual kinship calculator by FamilyPlatform.',
             ]);
@@ -59,13 +71,13 @@ final class PublicToolsController
                 $slugStr = (string) ($_GET['slug'] ?? '');
             }
 
-            $guide = \App\services\PromptGuideService::findBySlug($slugStr);
+            $guide = PromptGuideService::findBySlug($slugStr);
             if ($guide === null) {
                 header('Location: /prompts', true, 302);
                 exit;
             }
 
-            $all = \App\services\PromptGuideService::all();
+            $all = PromptGuideService::all();
             $related = [];
             foreach ($guide['related_slugs'] as $relSlug) {
                 if (isset($all[$relSlug])) {

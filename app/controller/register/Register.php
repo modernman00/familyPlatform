@@ -29,10 +29,20 @@ final class Register extends Db
 
             $_SESSION['register'] = true;
 
+            if (($_GET['fresh'] ?? '') === '1') {
+                \App\controller\PostShareController::clearShareIntentCookie();
+                unset($_SESSION['invite_token']);
+                $_SESSION['register_fresh'] = true;
+                header('Location: /register', true, 302);
+                return;
+            }
+            $skipLocalDemo = !empty($_SESSION['register_fresh']);
+            unset($_SESSION['register_fresh']);
+
             // to retain values in the input 
             if (isset($_POST['submit'])) {
                 $registerPostData = $_POST;
-                view('registration/register', ['registerPostData' => $registerPostData]);
+                \Src\Utility::view('registration/register', ['registerPostData' => $registerPostData]);
             } elseif (isset($_SESSION['oauth_pending'])) {
                 $oauth = $_SESSION['oauth_pending'];
                 $randomPass = bin2hex(random_bytes(8)) . 'A1!'; // Meets complexity
@@ -113,7 +123,7 @@ final class Register extends Db
                 if (empty($registerPostData['familySurname']) && !empty($registerPostData['lastName'])) {
                     $registerPostData['familySurname'] = $registerPostData['lastName'];
                 }
-                view('registration/register', ['registerPostData' => $registerPostData, 'inviteTokenError' => $inviteTokenError]);
+                \Src\Utility::view('registration/register', ['registerPostData' => $registerPostData, 'inviteTokenError' => $inviteTokenError]);
             } else {
                 $registerPostData = [];
                 $inviteTokenError = null;
@@ -126,7 +136,7 @@ final class Register extends Db
                         Limiter::limit('invite_token_' . $clientIp);
                     } catch (\Src\Exceptions\TooManyRequestsException $e) {
                         $inviteTokenError = 'Too many invite link attempts. Please try again later.';
-                        view('registration/register', [
+                        \Src\Utility::view('registration/register', [
                             'registerPostData' => [],
                             'inviteTokenError' => $inviteTokenError
                         ]);
@@ -222,7 +232,7 @@ final class Register extends Db
                 }
 
                 $env = getenv('APP_ENV');
-                if (($env === 'development' || $env === 'local') && empty($registerPostData) && empty($_GET)) {
+                if (($env === 'development' || $env === 'local') && !$skipLocalDemo && empty($registerPostData) && empty($_GET)) {
                     $registerPostData = [
                         'firstName' => 'John',
                         'lastName' => 'Doe',
@@ -237,7 +247,7 @@ final class Register extends Db
                         'gender' => 'Male',
                     ];
                 }
-                view('registration/register', ['registerPostData' => $registerPostData, 'inviteTokenError' => $inviteTokenError]);
+                \Src\Utility::view('registration/register', ['registerPostData' => $registerPostData, 'inviteTokenError' => $inviteTokenError]);
             }
         } catch (\Throwable $e) {
 
@@ -253,7 +263,7 @@ final class Register extends Db
                 redirect('/login');
                 return;
             }
-            view('registration/nextStep');
+            \Src\Utility::view('registration/nextStep');
         } catch (\Throwable $e) {
             showError($e);
         }
@@ -381,14 +391,15 @@ final class Register extends Db
             $joiningViaInvitation = $isExistingFamily;
             $cleanData['familyStatus'] = $joiningViaInvitation ? 'pending' : 'approved';
 
+            // Rate-limit before probing email existence to throttle enumeration
+            Limiter::limit($cleanData['email']);
+
             // check if the email already exists
             if (checkEmailExist($cleanData['email'])) {
                 throw new ValidationException("Your email ({$cleanData['email']}) is already registered. Please sign in or reset your password.");
             }
 
             $firstName = $cleanData['firstName'];
-
-            Limiter::limit($cleanData['email']);
             // time to submit the input data to database
 
             $getTableData = RegisterTableData::createRegisterTable($cleanData);
@@ -417,6 +428,8 @@ final class Register extends Db
                 }
 
                 $dbConnection->commit();
+
+                \App\controller\PostShareController::clearShareIntentCookie();
 
                 // Consume single-use invite token if registration used one
                 $inviteTokenToConsume = $_SESSION['invite_token'] ?? ($input['invite'] ?? ($_GET['invite'] ?? null));

@@ -14,14 +14,7 @@
     if (empty($authorName)) {
         $authorName = 'FamilyPlatform Editorial Team';
     }
-    $coverImage = !empty($blog['cover_image']) ? $blog['cover_image'] : '';
-    if (!empty($coverImage) && !str_starts_with($coverImage, 'http')) {
-        $imgSrc = $appBase . $coverImage;
-    } elseif (!empty($coverImage)) {
-        $imgSrc = $coverImage;
-    } else {
-        $imgSrc = $appBase . '/public/img/og-invite.jpg';
-    }
+    $imgSrc = \App\model\BlogData::resolveCoverImageUrl($blog, $appBase);
 @endphp
 
 @section('title', htmlspecialchars($blog['title'], ENT_QUOTES, 'UTF-8') . ' — FamilyPlatform Journal')
@@ -364,14 +357,7 @@
                         $recentRaw = $recent['content'] ?? '';
                         $recentExcerpt = !empty($recent['summary']) ? $recent['summary'] : strip_tags($recentRaw);
                         $recentClean = function_exists('mb_substr') ? mb_substr(trim($recentExcerpt), 0, 95) : substr(trim($recentExcerpt), 0, 95);
-                        $recentCover = !empty($recent['cover_image']) ? $recent['cover_image'] : '';
-                        if (!empty($recentCover) && !str_starts_with($recentCover, 'http')) {
-                            $recentImg = $appBase . $recentCover;
-                        } elseif (!empty($recentCover)) {
-                            $recentImg = $recentCover;
-                        } else {
-                            $recentImg = $appBase . '/public/img/og-invite.jpg';
-                        }
+                        $recentImg = \App\model\BlogData::resolveCoverImageUrl($recent, $appBase);
                     @endphp
                     <div class="col-12 col-md-4">
                         <article class="recent-article-card">

@@ -26,19 +26,19 @@ if (!file_exists($leftColPath)) {
     $leftCol = file_get_contents($leftColPath);
     
     $requiredButtons = [
-        'quickLinkThenNow' => 'Then & Now',
-        'quickLinkUpcomingEvents' => 'Upcoming Events',
-        'quickLinkFamilyHeritage' => 'Family Rituals & Quests',
+        'profileQuickActionsToggle' => 'Quick actions',
+        'profileQuickActions' => 'Family Hub',
+        'profileTourCardBtn' => 'Profile Tour',
     ];
-    
+
     foreach ($requiredButtons as $btnId => $label) {
         if (!str_contains($leftCol, "id=\"{$btnId}\"")) {
-            $failures[] = "Missing button with id '{$btnId}' in leftColumn.blade.php";
+            $failures[] = "Missing element with id '{$btnId}' in leftColumn.blade.php";
         }
     }
 
-    if (!str_contains($leftCol, 'scrollToProfileWidget')) {
-        $failures[] = "Missing scrollToProfileWidget JavaScript function in leftColumn.blade.php";
+    if (!str_contains($leftCol, '/family/hub') || !str_contains($leftCol, '/family/roundtable')) {
+        $failures[] = "Missing /family/hub or /family/roundtable quick action links in leftColumn.blade.php";
     }
 
     if (!str_contains($leftCol, 'min-height: 44px')) {
@@ -129,19 +129,16 @@ if (empty($failures)) {
 }
 
 // [TEST 4] Navigation Order & Layout Regression Check
-echo "[TEST 4] Verifying navigation hierarchy preserves RoundTable and Journal ordering...\n";
-$posJournal = strpos($leftCol, 'familyJournal');
+echo "[TEST 4] Verifying navigation hierarchy preserves Family Hub and RoundTable ordering...\n";
+$posHub = strpos($leftCol, 'family/hub');
 $posRoundTable = strpos($leftCol, 'family/roundtable');
-$posGallery = strpos($leftCol, 'Photo Gallery');
-$posThenNow = strpos($leftCol, 'quickLinkThenNow');
-$posUpcoming = strpos($leftCol, 'quickLinkUpcomingEvents');
-$posHeritage = strpos($leftCol, 'quickLinkFamilyHeritage');
+$posConnections = strpos($leftCol, 'accountSetting#family-connections');
 
-if ($posJournal === false || $posRoundTable === false || $posJournal >= $posRoundTable) {
-    $failures[] = "Family Journal must precede Family RoundTable";
+if ($posHub === false || $posRoundTable === false || $posHub >= $posRoundTable) {
+    $failures[] = "Family Hub must precede Family RoundTable";
 }
 
-if ($posGallery === false || $posThenNow === false || $posGallery >= $posThenNow) {
+if ($posConnections === false || $posRoundTable >= $posConnections) {
     $failures[] = "Quick action links must appear logically positioned in left column";
 }
 

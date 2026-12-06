@@ -10,6 +10,9 @@ $router->map('GET', '/about', 'App\controller\About@index', 'About_Alias');
 $router->map('GET', '/why-familyplatform', 'App\controller\Index@whyFamilyPlatform', 'why_familyplatform');
 $router->map('GET', '/playbook', 'App\controller\PlaybookController@index', 'playbook');
 $router->map('GET', '/how-to-use', 'App\controller\PlaybookController@howToUse', 'how_to_use');
+$router->map('GET|HEAD', '/help', static function (): void {
+    header('Location: /how-to-use', true, 301);
+}, 'help_centre');
 
 $router->map('GET|HEAD', '/privacy', 'App\controller\Index@privacy', 'privacy');
 
@@ -20,7 +23,7 @@ $router->map('GET', '/contact', 'App\controller\Index@contact', 'Contact');
 // --- PUBLIC ACQUISITION & INTERACTIVE TOOLS ("Engineering as Marketing") ---
 $router->map('GET|HEAD', '/tools/family-memory-prompts', 'App\controller\PublicToolsController@memoryPrompts', 'tools_memory_prompts');
 $router->map('GET|HEAD', '/memory-prompts', 'App\controller\PublicToolsController@memoryPrompts', 'tools_memory_prompts_short_alias');
-$router->map('GET|HEAD', '/prompts', 'App\controller\PublicToolsController@memoryPrompts', 'tools_memory_prompts_alias');
+$router->map('GET|HEAD', '/prompts', 'App\controller\PublicToolsController@archiveGuides', 'tools_archive_guides');
 $router->map('GET|HEAD', '/prompts/[*:slug]', 'App\controller\PublicToolsController@promptGuide', 'tools_prompt_guide');
 $router->map('GET|HEAD', '/tools/kinship-calculator', 'App\controller\PublicToolsController@kinshipCalculator', 'tools_kinship_calculator');
 $router->map('GET|HEAD', '/kinship-calculator', 'App\controller\PublicToolsController@kinshipCalculator', 'tools_kinship_calculator_alias');

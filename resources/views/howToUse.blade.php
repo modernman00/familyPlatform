@@ -8,7 +8,7 @@
   <!-- Header Banner -->
   <header class="doc-center-header" style="background: #a31621 linear-gradient(135deg, #7a0e16 0%, #a31621 100%); padding: 60px 0; color: #ffffff; text-align: center;">
     <div class="container">
-      <h1 class="display-5 fw-bold mb-2">Living Product Guide</h1>
+      <h1 class="display-5 fw-bold mb-2">Help Centre</h1>
       <p class="fs-5 mb-0" style="color: #fff7ed;">Master your family tree, preserve oral heirlooms, and connect generations.</p>
     </div>
   </header>
@@ -17,6 +17,11 @@
   <main class="container py-5">
     <div class="row justify-content-center">
       <div class="col-lg-10">
+        <nav aria-label="Help Centre resources" class="d-flex flex-wrap gap-3 mb-4">
+          <a class="d-inline-flex align-items-center" style="min-height: 44px;" href="/prompts">Family Archive Guides</a>
+          <a class="d-inline-flex align-items-center" style="min-height: 44px;" href="/memory-prompts">Oral History Studio</a>
+          <a class="d-inline-flex align-items-center" style="min-height: 44px;" href="/contact">Contact support</a>
+        </nav>
 
         <!-- GEO Generative Engine Optimization Answer Capsule -->
         <section class="card border border-light-subtle shadow-sm rounded-4 mb-5 overflow-hidden bg-white" aria-labelledby="geo-quick-answers-heading">
@@ -147,8 +152,8 @@
             <div class="alert alert-info border-0 rounded-3 mb-4" style="background: rgba(163,22,33, 0.08);">
               <h6 class="fw-bold text-primary mb-1"><i class="bi bi-magic me-2"></i>How the Auto-Matching Engine Works:</h6>
               <ul class="mb-0 small text-dark ps-3">
-                <li><strong>Yoruba & Anglo Diminutive AI:</strong> Recognises nicknames like <em>Femi &harr; Olufemi</em>, <em>Wale &harr; Adewale</em>, <em>Segun &harr; Olusegun</em>, and <em>Kenny &harr; Kehinde</em>.</li>
-                <li><strong>Kinship Context Prompt:</strong> Displays the exact family relation: <em>"We found Femi Olaogun (Brother of Wale • Son of Adesanya & Iyabo). Is this you?"</em></li>
+                <li><strong>Yoruba & Anglo Diminutive AI:</strong> Recognises nicknames like <em>Tunde &harr; Babatunde</em>, <em>Kemi &harr; Oluwakemi</em>, <em>Bola &harr; Adebola</em>, and <em>Dami &harr; Damilola</em>.</li>
+                <li><strong>Kinship Context Prompt:</strong> Displays the exact family relation: <em>"We found Tunde Adeyemi (Brother of Kemi • Son of Kunle &amp; Folake). Is this you?"</em></li>
                 <li><strong>Single-Click Grafting:</strong> If you already added children or a spouse, clicking <strong>"Yes, Connect My Account"</strong> automatically grafts your entire subtree onto the family tree without duplication.</li>
                 <li><strong>Kinship Radar &amp; Customisable Discovery:</strong> Tapping the settings slider icon beside <strong>Radar Active</strong> opens your preferences modal to toggle In-Law suggestions, maternal maiden lineage signals, adjust match sensitivity (50%+, 70%+, 80%+), or pause radar discovery with instant state restoration.</li>
                 <li><strong>Adversarial IDOR & Concurrency Guards:</strong> Row-level pessimistic locks (<code>FOR UPDATE</code>) and tenant isolation guarantee zero duplicate claims or cross-family access.</li>
@@ -964,7 +969,7 @@
                 <div class="p-3 border rounded-3 bg-light h-100">
                   <span class="badge text-white mb-2" style="background: #c9a24b;">✨ Dynasty Synthesiser</span>
                   <h6 class="fw-bold text-dark">Dynamic Customised GIFs</h6>
-                  <p class="small text-muted mb-0">Generate a custom animated GIF stamped with your exact family surname (e.g. <em>The Olaogun Family</em>), custom motto, and choice of royal crimson, midnight, or emerald palettes in under a second.</p>
+                  <p class="small text-muted mb-0">Generate a custom animated GIF stamped with your exact family surname (e.g. <em>The Adeyemi Family</em>), custom motto, and choice of royal crimson, midnight, or emerald palettes in under a second.</p>
                 </div>
               </div>
               <div class="col-md-4">
@@ -1124,7 +1129,7 @@
                 <div class="p-3 border rounded-3 bg-light">
                   <h6 class="fw-bold text-dark"><i class="bi bi-at me-1 text-danger"></i> Respectful Kinship Titles on @Mentions &amp; Post Tags</h6>
                   <p class="small text-muted mb-0">
-                    Type <strong>@First Last</strong> in any post, comment, Family Reel, or Daily Family Spark reply and FamilyPlatform automatically displays the respectful elder title matching <em>each reader's own relationship</em> on the Family Tree — so a grandchild sees <strong>@Grandpa Oluyomi Olaogun</strong>, a son or daughter sees <strong>@Dad Oluyomi Olaogun</strong>, a niece or nephew sees <strong>@Uncle Oluyomi Olaogun</strong>, and peers or spouses see <strong>@Oluyomi Olaogun</strong>. Tap any mention chip to visit that relative's profile, or switch between <em>Respectful Kinship Titles</em> and <em>Full Names Only</em> anytime in <strong>Account Settings &rarr; Preferences</strong>.
+                    Type <strong>@First Last</strong> in any post, comment, Family Reel, or Daily Family Spark reply and FamilyPlatform automatically displays the respectful elder title matching <em>each reader's own relationship</em> on the Family Tree — so a grandchild sees <strong>@Grandpa Babatunde Adeyemi</strong>, a son or daughter sees <strong>@Dad Babatunde Adeyemi</strong>, a niece or nephew sees <strong>@Uncle Babatunde Adeyemi</strong>, and peers or spouses see <strong>@Babatunde Adeyemi</strong>. Tap any mention chip to visit that relative's profile, or switch between <em>Respectful Kinship Titles</em> and <em>Full Names Only</em> anytime in <strong>Account Settings &rarr; Preferences</strong>.
                   </p>
                 </div>
               </div>

@@ -517,7 +517,7 @@
                         </div>
                         <div class="fs-field">
                             <label class="fs-label" for="fsSender">From</label>
-                            <input id="fsSender" class="fs-input" type="text" maxlength="128" x-model="senderName" placeholder="The Olaogun Family" required>
+                            <input id="fsSender" class="fs-input" type="text" maxlength="128" x-model="senderName" placeholder="The Adeyemi Family" required>
                         </div>
                     </div>
                 </section>

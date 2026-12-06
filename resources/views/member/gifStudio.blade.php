@@ -76,11 +76,23 @@
 /* Tabs */
 .gs-nav-pills {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     background: rgba(0,0,0,.35);
     padding: 4px;
     border-radius: 999px;
     border: 1px solid rgba(255,215,0,.2);
     gap: 4px;
+}
+@media (max-width: 576px) {
+    .gs-nav-pills {
+        border-radius: 20px;
+        width: 100%;
+    }
+    .gs-nav-btn {
+        flex: 1 1 auto;
+        text-align: center;
+    }
 }
 .gs-nav-btn {
     min-height: 44px;
@@ -323,10 +335,13 @@
 @endpush
 
 @section('content')
-<div class="gif-studio-wrap" x-data="atgGifStudio({
-    defaultName: '{{ addslashes($defaultName) }}',
-    initialCatalog: @json(array_values($catalog))
-})">
+<script nonce="{{ csp_nonce($nonce ?? null) }}">
+window.__ATG_GIF_STUDIO_CONFIG__ = @json([
+    'defaultName' => $defaultName,
+    'initialCatalog' => array_values($catalog),
+]);
+</script>
+<div class="gif-studio-wrap" x-data="atgGifStudio(window.__ATG_GIF_STUDIO_CONFIG__ || {})">
     <!-- Hero Header -->
     <div class="gs-hero">
         <div class="gs-hero__eyebrow">
@@ -407,7 +422,7 @@
                     <form @submit.prevent="synthesiseDynastyGif">
                         @include('csrf')
                         <label class="gs-form-label" for="dynastyName">Family Name or Dynasty Title</label>
-                        <input id="dynastyName" type="text" class="gs-form-input" maxlength="40" x-model="form.familyName" placeholder="e.g. The Olaogun Family" required>
+                        <input id="dynastyName" type="text" class="gs-form-input" maxlength="40" x-model="form.familyName" placeholder="e.g. The Adeyemi Family" required>
 
                         <label class="gs-form-label" for="dynastyCaption">Motto or Custom Caption</label>
                         <input id="dynastyCaption" type="text" class="gs-form-input" maxlength="50" x-model="form.caption" placeholder="e.g. Generations of Love & Unity">
