@@ -82,6 +82,11 @@
 .fs-style__card { border-radius: 10px; padding: 8px; background: #0f0d11; margin-bottom: 10px; }
 .fs-style__name { font-weight: 700; font-size: .82rem; line-height: 1.2; }
 .fs-style__tag { color: var(--fs-muted); font-size: .72rem; line-height: 1.3; margin-top: 2px; }
+.fs-style-group + .fs-style-group { margin-top: var(--space-4, 1rem); }
+.fs-style-group h3 { margin: 0 0 var(--space-2, .5rem); font-size: var(--text-sm, .875rem); color: var(--fs-ink); }
+.fs-style { min-height: var(--tap-min, 44px); min-width: var(--tap-min, 44px); }
+.fs-style:focus-visible { outline: 2px solid var(--fs-gold); outline-offset: -2px; }
+.fs-style__name { white-space: normal; }
 
 /* Palettes */
 .fs-palettes { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -137,7 +142,7 @@
 @media (min-width: 768px) { .fs-archive__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .fs-archive__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; } }
 .fs-item { display: flex; flex-direction: column; border-radius: 20px; background: var(--fs-surface); border: 1px solid var(--fs-line); overflow: hidden; }
-.fs-item__stage { display: block; padding: 14px; background: radial-gradient(70% 60% at 50% 30%, rgba(201,162,75,.18), transparent 70%), #110f13; cursor: pointer; border: 0; width: 100%; }
+.fs-item__stage { display: block; padding: 14px; background: radial-gradient(70% 60% at 50% 30%, rgba(201,162,75,.18), transparent 70%), #110f13; color: #fbf6ea; cursor: pointer; border: 0; width: 100%; }
 .fs-item__body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .fs-item__title { font-weight: 700; font-size: .88rem; line-height: 1.25; color: var(--fs-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-item__meta { color: var(--fs-muted); font-size: .74rem; display: flex; gap: 10px; flex-wrap: wrap; }
@@ -425,8 +430,17 @@
                 <section class="fs-step" x-show="mobileStep === 'style'" aria-labelledby="fsStepStyle">
                     <div class="fs-step__head"><span class="fs-step__num">II</span><h2 class="fs-step__title" id="fsStepStyle">Choose a design</h2></div>
                     <p class="fs-step__sub">Each preview uses your words and photo.</p>
-                    <div class="fs-styles" role="group" aria-label="Design style">
-                        @foreach($templateStyles as $sKey => $s)
+                    @php
+                        $styleCollections = [
+                            'Heirloom collection' => array_filter($templateStyles, static fn(array $style): bool => isset($style['heirloom'])),
+                            'Studio classics' => array_filter($templateStyles, static fn(array $style): bool => !isset($style['heirloom'])),
+                        ];
+                    @endphp
+                    @foreach($styleCollections as $collectionName => $styles)
+                    <div class="fs-style-group">
+                        <h3>{{ $collectionName }}</h3>
+                        <div class="fs-styles" role="group" aria-label="{{ $collectionName }}">
+                        @foreach($styles as $sKey => $s)
                         <button type="button" class="fs-style" :aria-pressed="templateStyle === '{{ $sKey }}'" @click="templateStyle = '{{ $sKey }}'">
                             <div class="fs-style__card">
                                 @include('festive.card', ['live' => true, 'thumb' => true, 'tilt' => false, 'animateIn' => false, 'styleExpr' => "'" . $sKey . "'", 'card' => []])
@@ -435,7 +449,9 @@
                             <div class="fs-style__tag">{{ $s['tagline'] }}</div>
                         </button>
                         @endforeach
+                        </div>
                     </div>
+                    @endforeach
                 </section>
 
                 {{-- 3. Palette --}}
@@ -522,7 +538,7 @@
                     </div>
                 </section>
 
-                <button type="submit" class="fs-submit" :disabled="busy">
+                <button type="submit" class="fs-submit" data-spin="true" :disabled="busy || photoBusy">
                     <span class="fs-spin" x-show="busy" x-cloak aria-hidden="true"></span>
                     <i class="bi bi-envelope-paper-heart" x-show="!busy" aria-hidden="true"></i>
                     <span x-text="busy ? 'Sealing your envelope…' : 'Create card & seal the envelope'"></span>
@@ -635,7 +651,7 @@
                             <button type="button" class="fs-sbtn" x-show="canNativeShare" @click="shareMore()"><i class="bi bi-share" aria-hidden="true"></i><span>More apps</span></button>
                             <button type="button" class="fs-sbtn" x-show="!canNativeShare" @click="copyMessage()"><i class="bi bi-chat-quote" aria-hidden="true"></i><span>Copy message</span></button>
                         </div>
-                        <button type="button" class="fs-sbtn fs-sbtn--gold" :disabled="sheet.posted || feedBusy" @click="postToFeed()">
+                        <button type="button" class="fs-sbtn fs-sbtn--gold" data-spin="true" :disabled="sheet.posted || feedBusy" @click="postToFeed()">
                             <i class="bi" :class="sheet.posted ? 'bi-check2-circle' : 'bi-broadcast'" aria-hidden="true"></i>
                             <span x-text="sheet.posted ? 'On your family feed' : (feedBusy ? 'Posting…' : 'Post to family feed')"></span>
                         </button>
@@ -647,7 +663,7 @@
     </div>
     {{-- CapCut-Style Mobile Sticky Bottom Seal & Send Bar --}}
     <div class="fs-mobile-bottom-bar" aria-label="Seal and send card">
-        <button type="button" class="fs-submit" :disabled="busy" @click="submit()">
+        <button type="button" class="fs-submit" data-spin="true" :disabled="busy || photoBusy" @click="submit()">
             <span class="fs-spin" x-show="busy" x-cloak aria-hidden="true"></span>
             <i class="bi bi-envelope-heart-fill" x-show="!busy" aria-hidden="true"></i>
             <span x-text="busy ? 'Sealing envelope…' : 'Seal & Send Card'"></span>
@@ -665,6 +681,8 @@ function festiveStudioWizard() {
     const occasions = @json($occasions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
     const themes = @json($themes, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
     const templateStyles = @json($templateStyles, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+    const heirloomArtwork = @json(\App\services\AtgFestiveCardService::HEIRLOOM_ART, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+    const heirloomArtDirectory = @json(\App\services\AtgFestiveCardService::HEIRLOOM_ART_DIR);
     const moods = @json($moods, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
     const defaultSender = @json(trim((string)($user['lastName'] ?? '')) !== '' ? 'The ' . trim((string)$user['lastName']) . ' Family' : (trim((string)($user['name'] ?? '')) ?: 'The Family'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 
@@ -688,6 +706,7 @@ function festiveStudioWizard() {
         photoBlob: null,
         photoUrl: '',
         photoBusy: false,
+        photoRevision: 0,
         photoError: '',
         dragOver: false,
         busy: false,
@@ -751,52 +770,58 @@ function festiveStudioWizard() {
                 photo: this.photoUrl,
                 heroMode: resolvedMode,
                 art: artKey,
+                heirloomArt: heirloomArtwork[artKey] ? heirloomArtDirectory + heirloomArtwork[artKey] + '.jpg' : '',
                 monogram: fp ? fp.monogram(this.senderName) : 'F',
             };
         },
 
         selectOccasion(key) {
+            const previous = this.occasionKey === 'custom' ? this.selectedMood : this.selectedOccasion;
             this.occasionKey = key;
+            const next = key === 'custom' ? this.selectedMood : this.selectedOccasion;
+            this.applyOccasionDefaults(previous, next);
             if (key === 'custom') {
-                this.headlineTouched = false;
-                this.applyMood(this.mood);
                 this.$nextTick(() => this.$refs.customInput && this.$refs.customInput.focus());
-                return;
             }
-            const occ = this.selectedOccasion;
-            this.themeKey = occ.default_theme || 'royal_crimson';
-            this.headline = occ.default_headline || '';
-            this.headlineTouched = false;
-            this.verse = occ.default_verse || '';
-            this.signOff = occ.default_sign_off || 'With love,';
         },
-        selectMood(key) { this.mood = key; this.applyMood(key); },
-        applyMood(key) {
-            const m = this.moods[key] || this.moods.joyful;
-            this.themeKey = m.default_theme;
-            if (!this.headlineTouched) this.headline = m.default_headline;
-            this.verse = m.sample_verses[0];
-            this.signOff = m.default_sign_off;
+        selectMood(key) {
+            const previous = this.selectedMood;
+            this.mood = key;
+            this.applyOccasionDefaults(previous, this.selectedMood);
+        },
+        applyOccasionDefaults(previous, next) {
+            const defaultVerse = (occasion) => occasion.default_verse || occasion.sample_verses?.[0] || '';
+            if (this.themeKey === previous.default_theme) this.themeKey = next.default_theme;
+            if (!this.headlineTouched) this.headline = next.default_headline;
+            if (this.verse === defaultVerse(previous)) this.verse = defaultVerse(next);
+            if (this.signOff === previous.default_sign_off) this.signOff = next.default_sign_off;
         },
         onCustomName() { /* the name appears live as the card's eyebrow */ },
 
         async onPhoto(file) {
             if (!file) return;
+            const revision = ++this.photoRevision;
             this.photoError = '';
             this.photoBusy = true;
             try {
                 const out = await window.FPCards.preparePhoto(file, 2000);
+                if (revision !== this.photoRevision) {
+                    URL.revokeObjectURL(out.url);
+                    return;
+                }
                 if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
                 this.photoBlob = out.blob;
                 this.photoUrl = out.url;
                 this.heroMode = 'photo';
             } catch (e) {
-                this.photoError = e.message || 'We could not read that photo.';
+                if (revision === this.photoRevision) this.photoError = e.message || 'We could not read that photo.';
             } finally {
-                this.photoBusy = false;
+                if (revision === this.photoRevision) this.photoBusy = false;
             }
         },
         removePhoto() {
+            this.photoRevision++;
+            this.photoBusy = false;
             if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
             this.photoBlob = null;
             this.photoUrl = '';
@@ -806,6 +831,7 @@ function festiveStudioWizard() {
         csrf() { return document.querySelector('input[name="token"]')?.value || ''; },
 
         async submit() {
+            if (this.busy || this.photoBusy) return;
             this.error = '';
             if (this.occasionKey === 'custom' && !this.customOccasion.trim()) {
                 this.error = 'Please name your celebration, e.g. “Dad’s 25th Remembrance”.';
@@ -834,9 +860,18 @@ function festiveStudioWizard() {
                 fd.append('verse', this.verse.trim());
                 fd.append('sign_off', this.signOff.trim());
                 fd.append('sender_name', this.senderName.trim());
-                const usePhoto = !!(this.photoBlob && this.heroMode === 'photo');
-                fd.append('hero_type', usePhoto ? 'photo' : (this.heroMode === 'crest' ? 'crest' : 'avatar'));
-                if (usePhoto) fd.append('hero_photo', this.photoBlob, 'photo.jpg');
+                const heroMode = this.heroMode;
+                let photo = heroMode === 'photo' ? this.photoBlob : null;
+                if (!photo && heroMode === 'photo' && this.photoUrl) {
+                    const archivedPhoto = await fetch(this.photoUrl, { mode: 'same-origin' });
+                    if (!archivedPhoto.ok) {
+                        this.error = 'We could not reload the saved photo. Please choose it again.';
+                        return;
+                    }
+                    photo = await archivedPhoto.blob();
+                }
+                fd.append('hero_type', photo ? 'photo' : (heroMode === 'crest' ? 'crest' : 'avatar'));
+                if (photo) fd.append('hero_photo', photo, 'photo.jpg');
 
                 const response = await fetch('/api/festive-cards/create', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
                 const res = await response.json().catch(() => ({}));
@@ -858,13 +893,10 @@ function festiveStudioWizard() {
         },
 
         editCard(card) {
+            this.removePhoto();
             if (!card) return;
-            if (card.occasion && Object.prototype.hasOwnProperty.call(this.occasions, card.occasion)) {
-                this.occasionKey = card.occasion;
-            } else if (card.custom_occasion) {
-                this.occasionKey = 'custom';
-                this.customOccasion = card.custom_occasion;
-            }
+            this.occasionKey = Object.prototype.hasOwnProperty.call(this.occasions, card.occasion) ? card.occasion : 'christmas';
+            this.customOccasion = this.occasionKey === 'custom' ? (card.custom_occasion || '') : '';
             if (card.mood && Object.prototype.hasOwnProperty.call(this.moods, card.mood)) {
                 this.mood = card.mood;
             }

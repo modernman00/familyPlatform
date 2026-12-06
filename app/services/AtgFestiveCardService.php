@@ -6,6 +6,8 @@ namespace App\services;
 
 use PDO;
 use Src\Db;
+use Src\Exceptions\ForbiddenException;
+use Src\Exceptions\NotFoundException;
 use RuntimeException;
 use InvalidArgumentException;
 
@@ -623,7 +625,126 @@ final class AtgFestiveCardService
             'card_class' => 'fp-festive-card-origami',
             'surface' => 'paper',
         ],
+        'party_ribbons' => [
+            'key' => 'party_ribbons',
+            'name' => 'Birthday Ribbons',
+            'tagline' => 'Satin ribbons & a burnished frame',
+            'surface' => 'velvet',
+            'heirloom' => [
+                'shape' => 'round',
+                'width' => 66,
+                'height' => 39,
+                'seal' => true,
+                'headline_font' => 'sans',
+            ],
+        ],
+        'garden_letterpress' => [
+            'key' => 'garden_letterpress',
+            'name' => 'Botanical Letterpress',
+            'tagline' => 'Pressed-paper texture & an oval cameo',
+            'surface' => 'paper',
+            'heirloom' => [
+                'shape' => 'ellipse',
+                'width' => 61,
+                'height' => 40,
+                'seal' => true,
+                'headline_font' => 'playfair',
+            ],
+        ],
+        'lantern_velvet' => [
+            'key' => 'lantern_velvet',
+            'name' => 'Moon & Lanterns',
+            'tagline' => 'Deep velvet, a gilded arch & wax seal',
+            'surface' => 'velvet',
+            'heirloom' => [
+                'shape' => 'arch',
+                'width' => 60,
+                'height' => 44,
+                'seal' => true,
+                'headline_font' => 'playfair',
+            ],
+        ],
+        'rangoli_enamel' => [
+            'key' => 'rangoli_enamel',
+            'name' => 'Festival of Lights',
+            'tagline' => 'Polished enamel & a brass double border',
+            'surface' => 'velvet',
+            'heirloom' => [
+                'shape' => 'round',
+                'width' => 72,
+                'height' => 40,
+                'seal' => true,
+                'headline_font' => 'cinzel',
+            ],
+        ],
+        'winter_postcard' => [
+            'key' => 'winter_postcard',
+            'name' => 'Winter Postcard',
+            'tagline' => 'Perforated stamp frame & warm ivory stock',
+            'surface' => 'paper',
+            'heirloom' => [
+                'shape' => 'rect',
+                'width' => 72,
+                'height' => 40,
+                'seal' => true,
+                'headline_font' => 'cormorant_italic',
+            ],
+        ],
+        'moon_vellum' => [
+            'key' => 'moon_vellum',
+            'name' => 'Little Beginnings',
+            'tagline' => 'Soft vellum & a pearlescent oval',
+            'surface' => 'paper',
+            'heirloom' => [
+                'shape' => 'ellipse',
+                'width' => 55,
+                'height' => 36,
+                'seal' => false,
+                'headline_font' => 'cormorant',
+            ],
+        ],
+        'family_album' => [
+            'key' => 'family_album',
+            'name' => 'Family Photo Keepsake',
+            'tagline' => 'Wide album mount & upright serif type',
+            'surface' => 'paper',
+            'heirloom' => [
+                'shape' => 'rect',
+                'width' => 78,
+                'height' => 44,
+                'seal' => false,
+                'headline_font' => 'playfair',
+            ],
+        ],
+        'remembrance_engraving' => [
+            'key' => 'remembrance_engraving',
+            'name' => 'Quiet Remembrance',
+            'tagline' => 'Fine engraving & space for your words',
+            'surface' => 'paper',
+            'heirloom' => [
+                'shape' => 'ellipse',
+                'width' => 48,
+                'height' => 31,
+                'seal' => false,
+                'headline_font' => 'cormorant',
+            ],
+        ],
     ];
+
+    /** Allowlisted artwork, keyed by the resolved occasion rather than the selected style. */
+    public const HEIRLOOM_ART = [
+        'birthday' => 'birthday',
+        'wedding' => 'wedding',
+        'eid' => 'eid',
+        'diwali' => 'diwali',
+        'christmas' => 'christmas',
+        'new_baby' => 'new_baby',
+        'reunion' => 'milestone',
+        'milestone' => 'milestone',
+        'remembrance' => 'remembrance',
+    ];
+
+    public const HEIRLOOM_ART_DIR = '/public/images/festive-heirloom/';
 
     public function __construct(?PDO $db = null)
     {
@@ -844,12 +965,12 @@ final class AtgFestiveCardService
     {
         $card = $this->getCardByToken($token);
         if (!$card) {
-            throw new RuntimeException('Festive card not found or has been removed.');
+            throw new NotFoundException('Festive card not found or has been removed.');
         }
 
         // BOLA / IDOR Verification: Ensure current user authored the card or belongs to the same family
-        if ($card['user_id'] !== $userId && $card['fam_code'] !== $famCode) {
-            throw new RuntimeException('Unauthorized: You cannot post this card to this family feed.');
+        if ($card['user_id'] !== $userId && ($famCode === '' || $card['fam_code'] !== $famCode)) {
+            throw new ForbiddenException('You cannot post this card to this family feed.');
         }
 
         if (!empty($card['feed_post_id'])) {

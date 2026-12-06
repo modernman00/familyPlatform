@@ -200,7 +200,7 @@ document.onclick = async (e) => {
             --kinship-accent: #fda4af;
             --kinship-selected: #442633;
           }
-          .swal-kinship-modal .swal2-title {
+          .swal2-popup.swal2-modal.swal-kinship-modal .swal2-title {
             display: none !important;
           }
           .swal-kinship-modal .swal2-html-container {

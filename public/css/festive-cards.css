@@ -837,6 +837,232 @@
 .fc-style-origami .fc-crest { transform: rotate(-3deg); }
 .fc-style-origami .fc-crest__inner::before { border-style: dashed; }
 
+/* Heirloom collection: palette, occasion and centrepiece are independent of style. */
+.fc-heirloom {
+    --fc-face-fill: var(--fc-deep);
+    --fc-face-tint: color-mix(in srgb, var(--fc-primary) 48%, var(--fc-deep));
+    --fc-text: #fff5e5;
+    --fc-text-soft: #f1e7da;
+    --fc-label: color-mix(in srgb, var(--fc-light) 56%, #fff5e5);
+    --fc-frame-ink: var(--fc-accent);
+    --fc-frame-inset: 3.3cqw;
+    --fc-frame-radius: 1.2cqw;
+    --fc-frame-weight: 0.24cqw;
+    --fc-hero-w: 60cqw;
+    --fc-hero-h: 44cqw;
+    --fc-hero-radius: 29cqw 29cqw 2cqw 2cqw;
+    --fc-hero-mat: var(--fc-metal);
+}
+.fc-heirloom:is(.fc-style-garden_letterpress, .fc-style-winter_postcard, .fc-style-moon_vellum, .fc-style-family_album, .fc-style-remembrance_engraving) {
+    --fc-face-fill: var(--fc-paper);
+    --fc-face-tint: color-mix(in srgb, var(--fc-paper) 54%, #fffdf5);
+    --fc-text: color-mix(in srgb, var(--fc-ink) 78%, #211a1a);
+    --fc-text-soft: color-mix(in srgb, var(--fc-ink) 70%, #302520);
+    --fc-label: color-mix(in srgb, var(--fc-ink) 78%, var(--fc-accent));
+    --fc-frame-ink: color-mix(in srgb, var(--fc-ink) 43%, var(--fc-accent));
+}
+.fc-heirloom .fc-face {
+    display: grid;
+    min-block-size: 125cqw;
+    aspect-ratio: auto;
+    border-radius: 1.9cqw;
+    background-color: var(--fc-face-fill);
+}
+.fc-heirloom .fc-bg {
+    background:
+        repeating-linear-gradient(125deg, #ffffff08 0 0.13cqw, transparent 0.13cqw 0.4cqw),
+        radial-gradient(ellipse at 50% 23%, var(--fc-face-tint), transparent 72%),
+        var(--fc-face-fill);
+    box-shadow: inset 0 0 0 0.24cqw var(--fc-frame-ink), inset 0 0 5cqw #0003;
+}
+.fc-heirloom .fc-scene-backdrop { opacity: 0.26; }
+.fc-heirloom .fc-weather { opacity: 0.45; }
+.fc-heirloom .fc-frame::before,
+.fc-heirloom .fc-frame::after {
+    content: '';
+    position: absolute;
+    inset: var(--fc-frame-inset);
+    border: var(--fc-frame-weight) solid var(--fc-frame-ink);
+    border-radius: var(--fc-frame-radius);
+}
+.fc-heirloom .fc-frame::after {
+    inset: calc(var(--fc-frame-inset) + 1.25cqw);
+    border-width: 0.15cqw;
+    opacity: 0.55;
+}
+.fc-heirloom .fc-content {
+    position: relative;
+    inset: auto;
+    padding: 8cqw 9cqw 9.5cqw;
+    overflow-wrap: anywhere;
+}
+.fc-heirloom .fc-eyebrow {
+    letter-spacing: 0.22em;
+    white-space: normal;
+    overflow: visible;
+}
+.fc-heirloom .fc-metal:is(.fc-eyebrow, .fc-recipient, .fc-sender) {
+    color: var(--fc-label) !important;
+    -webkit-text-fill-color: var(--fc-label);
+    background: none;
+    animation: none;
+}
+.fc-heirloom .fc-rule { margin-block: 1cqw 2.75cqw; }
+.fc-heirloom .fc-rule::before { background: linear-gradient(90deg, transparent, var(--fc-frame-ink), transparent); }
+.fc-heirloom .fc-hero { margin-block-end: 4cqw; }
+.fc-heirloom .fc-hero__frame {
+    inline-size: var(--fc-hero-w);
+    block-size: var(--fc-hero-h);
+    padding: var(--fc-hero-pad, 0.9cqw);
+    border-radius: var(--fc-hero-radius);
+    background: var(--fc-hero-mat);
+    box-shadow: 0 0 0 0.36cqw var(--fc-frame-ink), 0 2.5cqw 4cqw -1.1cqw #0009;
+}
+.fc-heirloom :is(.fc-hero__img, .fc-hero__art) { border-radius: inherit; }
+.fc-heirloom .fc-hero__art--heirloom { object-position: 50% 38%; }
+.fc-heirloom .fc-crest { width: 23.5cqw; }
+.fc-heirloom .fc-headline { font-size: calc(7.1cqw * var(--fc-hs)); }
+.fc-heirloom .fc-verse { font-size: calc(4cqw * var(--fc-vs)); }
+.fc-heirloom .fc-recipient { font-size: 4.65cqw; }
+.fc-heirloom .fc-sender { font-size: 6.35cqw; }
+.fc-heirloom:not(.fc-thumb) :is(.fc-headline, .fc-verse, .fc-sender, .fc-recipient) {
+    display: block;
+    white-space: pre-line;
+    overflow: visible;
+}
+.fc-heirloom .fc-sign { gap: 0.55cqw; }
+.fc-heirloom .fc-brand { bottom: 3.25cqw; }
+.fc-heirloom:is(.fc-style-party_ribbons, .fc-style-garden_letterpress, .fc-style-lantern_velvet, .fc-style-rangoli_enamel, .fc-style-winter_postcard):not(.fc-no-photo) .fc-seal {
+    display: grid;
+    bottom: -2.1cqw;
+    width: 11cqw;
+}
+.fc-heirloom.fc-thumb .fc-face { aspect-ratio: 4 / 5; }
+.fc-heirloom.fc-thumb .fc-content { position: absolute; inset: 0; }
+.fc-heirloom.fc-thumb .fc-headline { -webkit-line-clamp: 2; }
+.fc-heirloom.fc-thumb .fc-verse { -webkit-line-clamp: 3; line-clamp: 3; }
+.fc-heirloom.fc-thumb .fc-signoff { display: none; }
+.fs-style__card .fc-heirloom :is(.fc-recipient, .fc-verse, .fc-sign) { display: none !important; }
+
+@container (min-width: 240px) {
+    .fc-heirloom:not(.fc-thumb) .fc-headline { font-size: max(1.15rem, 7.1cqw * var(--fc-hs)); }
+    .fc-heirloom:not(.fc-thumb) .fc-verse { font-size: max(0.875rem, 4cqw * var(--fc-vs)); }
+    .fc-heirloom:not(.fc-thumb) .fc-signoff { font-size: max(0.75rem, 3.3cqw); }
+}
+
+.fc-style-party_ribbons {
+    --fc-hero-w: 66cqw;
+    --fc-hero-h: 39cqw;
+    --fc-hero-radius: 4cqw;
+    --fc-frame-radius: 3.6cqw;
+}
+.fc-style-party_ribbons .fc-fx::before,
+.fc-style-party_ribbons .fc-fx::after {
+    content: '';
+    position: absolute;
+    inline-size: 48cqw;
+    block-size: 17cqw;
+    border: 3.6cqw solid var(--fc-frame-ink);
+    border-radius: 50%;
+    filter: drop-shadow(0 1.1cqw 0.8cqw #0006);
+    transform: rotate(-32deg);
+}
+.fc-style-party_ribbons .fc-fx::before { inset: -7cqw auto auto -11cqw; border-right-color: var(--fc-primary); }
+.fc-style-party_ribbons .fc-fx::after { inset: auto -14cqw -6cqw auto; border-top-color: var(--fc-primary); }
+.fc-style-party_ribbons .fc-headline { font-weight: 700; letter-spacing: -0.027em; }
+
+.fc-style-garden_letterpress {
+    --fc-hero-w: 61cqw;
+    --fc-hero-h: 40cqw;
+    --fc-hero-radius: 50%;
+    --fc-frame-radius: 10cqw 10cqw 3cqw 3cqw;
+}
+.fc-style-garden_letterpress .fc-corner {
+    display: block;
+    background: radial-gradient(ellipse at 20% 14%, transparent 29%, var(--fc-frame-ink) 30% 32%, transparent 33%) 0 0 / 75% 62%,
+        radial-gradient(ellipse at 17% 15%, transparent 48%, var(--fc-frame-ink) 49% 51%, transparent 52%) 0 0 / 70% 65%;
+    background-repeat: no-repeat;
+    opacity: 0.5;
+}
+.fc-style-garden_letterpress .fc-headline { font-style: italic; }
+
+.fc-style-lantern_velvet { --fc-frame-radius: 16cqw 16cqw 1.5cqw 1.5cqw; }
+.fc-style-lantern_velvet .fc-bg {
+    background:
+        repeating-linear-gradient(115deg, #ffffff06 0 0.15cqw, transparent 0.15cqw 0.7cqw),
+        radial-gradient(ellipse at 50% 32%, var(--fc-face-tint), var(--fc-face-fill) 70%);
+}
+.fc-style-lantern_velvet .fc-headline { text-shadow: 0 0.55cqw 0.7cqw #0007; }
+
+.fc-style-rangoli_enamel {
+    --fc-hero-w: 72cqw;
+    --fc-hero-h: 40cqw;
+    --fc-hero-radius: 4cqw;
+    --fc-frame-radius: 4cqw;
+    --fc-frame-weight: 0.75cqw;
+    --fc-hero-pad: 1.25cqw;
+}
+.fc-style-rangoli_enamel .fc-bg {
+    background:
+        radial-gradient(ellipse at 22% -15%, color-mix(in srgb, var(--fc-accent) 50%, transparent), transparent 42%),
+        radial-gradient(ellipse at 70% 55%, var(--fc-face-tint), transparent 72%), var(--fc-face-fill);
+}
+.fc-style-rangoli_enamel .fc-frame::before { box-shadow: inset 0 0 0 0.23cqw var(--fc-deep), 0 0.4cqw 0.9cqw #0009; }
+.fc-style-rangoli_enamel .fc-frame::after { border-style: dotted; }
+
+.fc-style-winter_postcard {
+    --fc-hero-w: 72cqw;
+    --fc-hero-h: 40cqw;
+    --fc-hero-radius: 0.4cqw;
+    --fc-hero-pad: 2cqw;
+    --fc-hero-mat: #fffbef;
+    --fc-frame-radius: 0.6cqw;
+}
+.fc-style-winter_postcard .fc-hero__frame { outline: 0.45cqw dotted var(--fc-face-fill); outline-offset: -0.3cqw; }
+.fc-style-winter_postcard .fc-frame::after { border-style: dashed; }
+.fc-style-winter_postcard .fc-headline { font-style: italic; }
+
+.fc-style-moon_vellum {
+    --fc-hero-w: 55cqw;
+    --fc-hero-h: 36cqw;
+    --fc-hero-radius: 50%;
+    --fc-frame-radius: 9cqw;
+}
+.fc-style-moon_vellum .fc-bg {
+    background:
+        radial-gradient(ellipse at 22% 17%, var(--fc-face-tint), transparent 53%),
+        radial-gradient(ellipse at 75% 22%, color-mix(in srgb, var(--fc-accent) 27%, transparent), transparent 58%), var(--fc-face-fill);
+}
+.fc-style-moon_vellum .fc-frame::after { border-style: dotted; }
+.fc-style-moon_vellum .fc-hero__frame { box-shadow: 0 0 0 0.36cqw var(--fc-frame-ink), 0 1cqw 5cqw -0.8cqw var(--fc-accent); }
+
+.fc-style-family_album {
+    --fc-hero-w: 78cqw;
+    --fc-hero-h: 44cqw;
+    --fc-hero-radius: 0.45cqw;
+    --fc-hero-pad: 1.2cqw;
+    --fc-hero-mat: #fffbef;
+    --fc-frame-radius: 0.5cqw;
+}
+.fc-style-family_album .fc-content { align-items: flex-start; text-align: left; }
+.fc-style-family_album .fc-hero { align-self: center; margin-block-end: 5cqw; }
+.fc-style-family_album .fc-sign { align-items: flex-start; }
+.fc-style-family_album :is(.fc-eyebrow, .fc-recipient, .fc-sender) { padding-inline: 0; }
+.fc-style-family_album .fc-headline { text-wrap: pretty; }
+.fc-style-family_album .fc-frame::after { inset: 4.75cqw 4.75cqw auto; border-width: 0 0 0.35cqw; }
+.fc-style-family_album .fc-brand { text-align: left; inset-inline: 9cqw; }
+
+.fc-style-remembrance_engraving {
+    --fc-hero-w: 48cqw;
+    --fc-hero-h: 31cqw;
+    --fc-hero-radius: 50%;
+    --fc-frame-inset: 4.7cqw;
+    --fc-frame-radius: 0.45cqw;
+}
+.fc-style-remembrance_engraving :is(.fc-scene-backdrop, .fc-weather) { display: none; }
+.fc-style-remembrance_engraving .fc-frame::after { inset: auto 24cqw 7.4cqw; border-width: 0 0 0.15cqw; }
+.fc-style-remembrance_engraving .fc-brand { bottom: 4.1cqw; }
+
 /* Pop-up spring when the envelope opens */
 
 @keyframes fc-popup {

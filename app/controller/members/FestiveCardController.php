@@ -183,10 +183,15 @@ final class FestiveCardController
                 'status' => 'success',
                 'data' => $result,
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } catch (\Src\Exceptions\UnauthorisedException $th) {
+            $this->jsonError(403, 'Your session has expired. Please refresh the page and try again.');
+        } catch (\Src\Exceptions\ForbiddenException $th) {
+            $this->jsonError(403, $th->getMessage());
+        } catch (\Src\Exceptions\NotFoundException $th) {
+            $this->jsonError(404, $th->getMessage());
         } catch (\Throwable $th) {
-            http_response_code(500);
-            header('Content-Type: application/json');
-            echo json_encode(['status' => 'error', 'message' => $th->getMessage()]);
+            error_log('[FestiveCardController::postToFeed] ' . $th->getMessage());
+            $this->jsonError(500, 'We could not post your card just now. Please try again.');
         }
     }
 

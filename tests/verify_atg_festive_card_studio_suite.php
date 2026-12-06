@@ -8,7 +8,7 @@ declare(strict_types=1);
  * Governed by: TAT 2.0 / Technical Approval Team (Olutobi & Victor)
  * Asserts:
  *  1. Database Schema & Migration Verification (festive_cards & template_style)
- *  2. The 7 Creative Design Archetypes (Royal Luxe & ATG Pods 3/4)
+ *  2. Studio classic and Heirloom design archetypes
  *  3. Canonical 10 Occasions & Curated British English Verses
  *  4. AtgFestiveCardService Card Creation, Retrieval & Cryptographic 128-bit Tokens
  *  5. Server-Side EXIF GPS Sanitisation
@@ -65,15 +65,17 @@ foreach ($requiredCols as $col) {
 }
 
 // -------------------------------------------------------------------------
-// Phase 2: Auditing The 7 Creative Design Archetypes
+// Phase 2: Auditing the Creative Design Archetypes
 // -------------------------------------------------------------------------
-echo "\n[Phase 2] Auditing The 7 Creative Design Archetypes (Royal Luxe & ATG)...\n";
+echo "\n[Phase 2] Auditing the Creative Design Archetypes...\n";
 
 $styles = AtgFestiveCardService::TEMPLATE_STYLES;
-assertCondition(count($styles) === 7, "AtgFestiveCardService defines exactly 7 archetypes (count=" . count($styles) . ")");
+assertCondition(count($styles) === 15, "AtgFestiveCardService defines exactly 15 archetypes (count=" . count($styles) . ")");
 
 $expectedArchetypes = [
-    'classic', 'spatial_3d', 'translucent', 'hollow', 'plaque', 'hyper_reality', 'origami'
+    'classic', 'spatial_3d', 'translucent', 'hollow', 'plaque', 'hyper_reality', 'origami',
+    'party_ribbons', 'garden_letterpress', 'lantern_velvet', 'rangoli_enamel',
+    'winter_postcard', 'moon_vellum', 'family_album', 'remembrance_engraving',
 ];
 
 foreach ($expectedArchetypes as $arch) {
@@ -147,6 +149,40 @@ assertCondition(str_starts_with($png, "\x89PNG\r\n\x1a\n"), "PNG binary has vali
 
 $svg = AtgFestiveCardRenderer::renderSvg($fetched);
 assertCondition(str_contains($svg, '<svg') && str_contains($svg, '</svg>'), "AtgFestiveCardRenderer produced valid SVG XML vector");
+
+$heirloom = $service->createCard('test_user_777', 'STERLING2026', [
+    'occasion' => 'eid',
+    'theme' => 'royal_crimson',
+    'template_style' => 'garden_letterpress',
+    'sender_name' => 'The Sterling Clan',
+    'headline' => 'Celebrating Eid together',
+    'verse' => str_repeat("With love.\n", 50),
+    'hero_type' => 'avatar',
+]);
+$savedHeirloom = $service->getCardByToken($heirloom['share_token']);
+assertCondition(
+    ($savedHeirloom['template_style'] ?? '') === 'garden_letterpress'
+        && ($savedHeirloom['art_key'] ?? '') === 'eid'
+        && ($savedHeirloom['theme'] ?? '') === 'royal_crimson',
+    'Heirloom style, occasion artwork and colour persist independently'
+);
+if ($savedHeirloom !== null) {
+    foreach (['og' => [1200, 630], 'portrait' => [1080, 1350]] as $variant => [$width, $height]) {
+        $image = AtgFestiveCardRenderer::renderJpeg($savedHeirloom, $variant);
+        $size = getimagesizefromstring($image);
+        assertCondition(
+            is_array($size) && $size[0] === $width && $size[1] === $height && ($variant !== 'og' || strlen($image) < 300_000),
+            "Heirloom {$variant} renders long copy at the expected dimensions"
+        );
+    }
+}
+$blocked = false;
+try {
+    $service->postCardToFeed('test_non_member', '', $heirloom['share_token']);
+} catch (\Src\Exceptions\ForbiddenException $e) {
+    $blocked = true;
+}
+assertCondition($blocked, 'A user outside the card’s family cannot post it to a feed');
 
 // -------------------------------------------------------------------------
 // Phase 6: View Files & British English Compliance

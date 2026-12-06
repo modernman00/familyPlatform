@@ -196,11 +196,17 @@ SVG;
             (string)($card['mood'] ?? 'joyful'),
             (string)($card['custom_occasion'] ?? '')
         ));
+        $heirloom = AtgFestiveCardService::TEMPLATE_STYLES[$style]['heirloom'] ?? null;
 
         self::paintSurface($img, $surface, $style, $t, $W, $H);
-        self::paintOccasionBackdrop($img, $artKey, $t, $surface, $W, $H);
 
-        if ($variant === 'og') {
+        if ($heirloom === null) {
+            self::paintOccasionBackdrop($img, $artKey, $t, $surface, $W, $H);
+        }
+        if ($heirloom !== null) {
+            $card['art_key'] = $artKey;
+            self::layoutHeirloom($img, $card, $t, $surface, $style, $heirloom, $W, $H, $variant === 'og');
+        } elseif ($variant === 'og') {
             self::layoutLandscape($img, $card, $t, $surface, $style, $W, $H);
         } else {
             self::layoutPortrait($img, $card, $t, $surface, $style, $W, $H);
@@ -210,6 +216,105 @@ SVG;
         imagecopyresampled($out, $img, 0, 0, 0, 0, $w, $h, $W, $H);
         imagedestroy($img);
         return $out;
+    }
+
+    /**
+     * @param array<string,mixed> $card
+     * @param array<string,mixed> $t
+     * @param array{shape:string,width:int,height:int,seal:bool,headline_font:string} $design
+     */
+    private static function layoutHeirloom(
+        GdImage $img, array $card, array $t, string $surface, string $style, array $design, int $W, int $H, bool $landscape
+    ): void {
+        $S = self::SS;
+        self::paintFrame($img, $surface, $t, $W, $H, $style);
+        $crest = ($card['hero_mode'] ?? null) === 'crest';
+        $longCopy = !$landscape && mb_strlen(self::str($card, 'verse', '') . self::str($card, 'headline', '')) > 330;
+        $mid = (int)($W * ($landscape ? 0.70 : 0.5));
+        $heroMid = (int)($W * ($landscape ? 0.24 : 0.5));
+        $width = $landscape ? 400 * $S : intdiv($W * $design['width'], 100);
+        $height = min(470 * $S, (int)($width * $design['height'] / $design['width']));
+        if ($crest || $longCopy) {
+            $width = (int)($width * ($crest ? .6 : .82));
+            $height = $crest ? $width : (int)($height * .82);
+        }
+        $y = $landscape ? intdiv($H - $height, 2) : 168 * $S;
+        self::paintHero($img, $card, $t, $surface, $style, $heroMid - intdiv($width, 2), $y, $width, $height);
+
+        $light = $surface === 'paper';
+        $ink = $light ? $t['ink'] : [251, 246, 234];
+        $line = $light ? $t['ink'] : self::mix($t['accent'], [255, 247, 218], .48);
+        $eyebrowY = ($landscape ? 100 : 112) * $S;
+        $eyebrowWidth = ($landscape ? 500 : 820) * $S;
+        $eyebrow = mb_strtoupper(self::str($card, 'eyebrow', 'Family greetings'));
+        [$labels, $labelSize] = self::fitLines($eyebrow, self::font('cinzel'), [20, 17, 14], $eyebrowWidth, 1, $S);
+        self::textCentred($img, self::font('cinzel'), $labelSize, $mid, $eyebrowY, $labels[0] ?? '', $line);
+        self::ornamentRule($img, $mid, $eyebrowY + 24 * $S, 85 * $S, $line);
+        $top = $landscape ? 148 * $S : $y + $height + 34 * $S;
+        $bottom = $H - ($landscape ? 70 : 98) * $S;
+        $colW = (int)($W * ($landscape ? .43 : .82));
+        self::paintHeirloomCopy($img, $card, $design['headline_font'], $mid, $top, $bottom, $colW, $ink, $line, $landscape, $style === 'family_album');
+        self::textCentredTracked($img, self::font('cinzel'), 11 * $S, $mid, $H - 45 * $S, 'FAMILYPLATFORM', $line, .25);
+    }
+
+    /**
+     * @param array<string,mixed> $card
+     * @param array<int,int> $ink
+     * @param array<int,int> $accent
+     */
+    private static function paintHeirloomCopy(
+        GdImage $img, array $card, string $headlineFont, int $mid, int $top, int $bottom, int $width,
+        array $ink, array $accent, bool $landscape, bool $leftAligned
+    ): void {
+        $S = self::SS;
+        $message = self::str($card, 'verse', '');
+        $recipient = self::str($card, 'recipient_name', '');
+        $blocks = [
+            [self::str($card, 'headline', 'Family greetings'), $headlineFont, $landscape ? 48 : 63, $ink],
+            [$recipient === '' ? '' : 'Dearest ' . $recipient . ',', 'cormorant_italic', $landscape ? 24 : 32, $accent],
+            [$landscape ? self::truncate($message, 220) : $message, 'cormorant', $landscape ? 23 : 33, $ink],
+            [self::str($card, 'sign_off', 'With love,'), 'cormorant_italic', $landscape ? 20 : 26, $ink],
+            [self::str($card, 'sender_name', 'The Family'), 'script', $landscape ? 36 : 46, $accent],
+        ];
+
+        // Measure every block before painting so long messages displace artwork, not signatures.
+        $layout = [];
+        $height = 0;
+        foreach ([1, .92, .84, .76, .68, .60, .52, .44, .38, .32] as $scale) {
+            $layout = [];
+            $height = 0;
+            foreach ($blocks as [$text, $fontKey, $baseSize, $colour]) {
+                if ($text === '') {
+                    continue;
+                }
+                $font = self::font($fontKey);
+                $size = (int)round($baseSize * $S * $scale);
+                $lines = [];
+                $paragraphs = $scale > .52 ? (preg_split('/\R/u', $text) ?: [$text]) : [$text];
+                foreach ($paragraphs as $paragraph) {
+                    array_push($lines, ...self::wrap($paragraph, $font, $size, $width, 99, true));
+                }
+                $step = (int)ceil($size * 1.34);
+                $gap = (int)ceil(10 * $S * $scale);
+                $height += count($lines) * $step + $gap;
+                $layout[] = [$lines, $font, $size, $step, $gap, $colour];
+            }
+            if ($height <= $bottom - $top) {
+                break;
+            }
+        }
+        $y = $top + max(0, intdiv($bottom - $top - $height, 2));
+        foreach ($layout as [$lines, $font, $size, $step, $gap, $colour]) {
+            foreach ($lines as $line) {
+                $y += $step;
+                if ($leftAligned) {
+                    imagettftext($img, $size, 0, $mid - intdiv($width, 2), $y, self::col($img, $colour), $font, $line);
+                } else {
+                    self::textCentred($img, $font, $size, $mid, $y, $line, $colour);
+                }
+            }
+            $y += $gap;
+        }
     }
 
     /**
@@ -437,7 +542,10 @@ SVG;
 
             case 'velvet':
             default:
-                self::blitGradient($img, 0, 0, $W, $H, [[0, $t['deep']], [0.55, $t['primary']], [1, $t['deep']]], 125);
+                $mid = isset(AtgFestiveCardService::TEMPLATE_STYLES[$style]['heirloom'])
+                    ? self::mix($t['primary'], $t['deep'], .65)
+                    : $t['primary'];
+                self::blitGradient($img, 0, 0, $W, $H, [[0, $t['deep']], [0.55, $mid], [1, $t['deep']]], 125);
                 $m = max($W, $H);
                 self::radial($img, (int)($W * 0.3), (int)($H * 0.4), (int)($m * 0.8), $t['accent'], 88);
                 self::bokeh($img, $t, $W, $H);
@@ -449,9 +557,29 @@ SVG;
     /**
      * @param array<string, mixed> $t
      */
-    private static function paintFrame(GdImage $img, string $surface, array $t, int $W, int $H): void
+    private static function paintFrame(GdImage $img, string $surface, array $t, int $W, int $H, string $style = ''): void
     {
         $S = self::SS;
+        if (isset(AtgFestiveCardService::TEMPLATE_STYLES[$style]['heirloom'])) {
+            $inset = ($style === 'remembrance_engraving' ? 46 : 30) * $S;
+            $radius = match ($style) {
+                'lantern_velvet' => 80, 'garden_letterpress', 'moon_vellum' => 56,
+                'party_ribbons', 'rangoli_enamel' => 26, default => 5,
+            } * $S;
+            $stroke = $surface === 'paper' ? self::mix($t['ink'], $t['accent'], .28) : $t['accent'];
+            $weight = ($style === 'rangoli_enamel' ? 7 : 3) * $S;
+            self::roundRectStroke($img, $inset, $inset, $W - $inset, $H - $inset, $radius, $stroke, 5, $weight);
+            $inner = $inset + 13 * $S;
+            if ($style !== 'remembrance_engraving') {
+                self::roundRectStroke($img, $inner, $inner, $W - $inner, $H - $inner, $radius, $stroke, 58, $S);
+            }
+            if ($style === 'party_ribbons') {
+                foreach ([[$inset, $inset], [$W - $inset, $H - $inset]] as [$cx, $cy]) {
+                    self::ellipseStroke($img, $cx, $cy, 150 * $S, $stroke, 20, 10 * $S, 62 * $S);
+                }
+            }
+            return;
+        }
         if ($surface === 'obsidian') {
             // Bevelled brass frame with rivets
             $b = 22 * $S;
@@ -508,7 +636,8 @@ SVG;
     {
         $S = self::SS;
         $path = self::photoPath($card);
-        $shape = match ($style) {
+        $design = AtgFestiveCardService::TEMPLATE_STYLES[$style]['heirloom'] ?? null;
+        $shape = $design['shape'] ?? match ($style) {
             'classic', 'spatial_3d', 'hollow' => 'arch',
             'plaque' => 'ellipse',
             'origami' => 'rect',
@@ -560,8 +689,18 @@ SVG;
         $px = $x + $pad;
         $py = $y + $pad;
         $pw = $w - 2 * $pad;
-        $ph = $h - 2 * $pad - ($shape === 'rect' ? 40 * $S : 0); // polaroid lip
+        $ph = $h - 2 * $pad - ($style === 'origami' ? 40 * $S : 0);
         $photo = ($path !== null && $heroMode === 'photo') ? self::coverPhoto($path, $pw, $ph) : null;
+        $artwork = $design !== null && $heroMode !== 'crest'
+            ? (AtgFestiveCardService::HEIRLOOM_ART[(string)($card['art_key'] ?? '')] ?? null)
+            : null;
+        if ($photo === null && $artwork !== null) {
+            $photo = self::coverPhoto(
+                AtgFestiveCardService::projectRoot() . AtgFestiveCardService::HEIRLOOM_ART_DIR . $artwork . '.jpg',
+                $pw,
+                $ph
+            );
+        }
         if (!$photo) {
             $photo = self::renderOccasionArtLayer($card, $t, $pw, $ph);
         }
@@ -571,9 +710,20 @@ SVG;
         if ($shape === 'ellipse') {
             self::ellipseStroke($img, (int)($px + $pw / 2), (int)($py + $ph / 2), $pw, [255, 255, 255], 90, 1 * $S, $ph);
         }
+        if ($style === 'winter_postcard') {
+            $ink = self::col($img, $t['paper']);
+            for ($sx = $x + 8 * $S; $sx < $x + $w - 5 * $S; $sx += 13 * $S) {
+                imagefilledellipse($img, $sx, $y, 7 * $S, 7 * $S, $ink);
+                imagefilledellipse($img, $sx, $y + $h, 7 * $S, 7 * $S, $ink);
+            }
+            for ($sy = $y + 8 * $S; $sy < $y + $h - 5 * $S; $sy += 13 * $S) {
+                imagefilledellipse($img, $x, $sy, 7 * $S, 7 * $S, $ink);
+                imagefilledellipse($img, $x + $w, $sy, 7 * $S, 7 * $S, $ink);
+            }
+        }
 
-        // Wax seal on heritage, spatial and origami styles
-        if (in_array($style, ['classic', 'spatial_3d', 'origami', 'hollow'], true)) {
+        // Wax seals sit just outside the hero frame.
+        if ($design['seal'] ?? in_array($style, ['classic', 'spatial_3d', 'origami', 'hollow'], true)) {
             $sd = (int)(min($w, $h) * 0.24);
             self::waxSeal($img, $x + $w - (int)($sd * 0.35), $y + $h - (int)($sd * 0.4), $sd, $t, self::str($card, 'monogram', 'F'));
         }
@@ -1578,7 +1728,7 @@ SVG;
      *
      * @return array<int,string>
      */
-    private static function wrap(string $text, string $font, int $size, int $maxW, int $maxLines): array
+    private static function wrap(string $text, string $font, int $size, int $maxW, int $maxLines, bool $breakLongWords = false): array
     {
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
         if ($text === '') {
@@ -1595,6 +1745,20 @@ SVG;
                 $line = $word;
             } else {
                 $line = $try;
+            }
+            if ($breakLongWords && $line === $word && $bb !== false && ($bb[2] - $bb[0]) > $maxW) {
+                $line = '';
+                preg_match_all('/\X/u', $word, $parts);
+                foreach ($parts[0] as $part) {
+                    $candidate = $line . $part;
+                    $bounds = imagettfbbox($size, 0, $font, $candidate);
+                    if ($bounds !== false && ($bounds[2] - $bounds[0]) > $maxW && $line !== '') {
+                        $lines[] = $line;
+                        $line = $part;
+                    } else {
+                        $line = $candidate;
+                    }
+                }
             }
         }
         if ($line !== '') {

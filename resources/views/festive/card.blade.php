@@ -18,6 +18,7 @@
     $card = $card ?? [];
 
     $styleKey = (string)($card['template_style'] ?? 'classic');
+    $isHeirloom = isset(\App\services\AtgFestiveCardService::TEMPLATE_STYLES[$styleKey]['heirloom']);
     $heroUrl = (string)($card['hero_url'] ?? '');
     $heroMode = (string)($card['hero_mode'] ?? ($heroUrl !== '' ? 'photo' : ((($card['hero_type'] ?? 'avatar') === 'crest') ? 'crest' : 'art')));
     $artKey = (string)($card['art_key'] ?? \App\services\AtgFestiveCardService::resolveArtKey(
@@ -25,6 +26,7 @@
         (string)($card['mood'] ?? 'joyful'),
         (string)($card['custom_occasion'] ?? '')
     ));
+    $heirloomArt = $isHeirloom ? (\App\services\AtgFestiveCardService::HEIRLOOM_ART[$artKey] ?? null) : null;
     $mono = (string)($card['monogram'] ?? 'F');
     $isPair = mb_strlen($mono) > 1;
     $vars = !$live ? \App\services\AtgFestiveCardService::cssVars(
@@ -32,13 +34,14 @@
         (string)($card['headline'] ?? ''),
         (string)($card['verse'] ?? '')
     ) : '';
-    $staticClasses = 'fc-style-' . $styleKey . ' fc-occ-' . $artKey . ' ' . ($heroMode === 'photo' ? 'fc-has-photo' : ($heroMode === 'crest' ? 'fc-no-photo fc-has-crest' : 'fc-has-art'));
+    $staticClasses = 'fc-style-' . $styleKey . ($isHeirloom ? ' fc-heirloom' : '') . ' fc-occ-' . $artKey . ' ' . ($heroMode === 'photo' ? 'fc-has-photo' : ($heroMode === 'crest' ? 'fc-no-photo fc-has-crest' : 'fc-has-art'));
     $baseClasses = 'fc-card fc-idle' . ($thumb ? ' fc-thumb' : '') . ($animateIn ? ' fc-animate-in' : '');
+    $heirloomExpr = 'templateStyles[' . $styleExpr . ']?.heirloom';
 @endphp
 <article
     class="{{ $baseClasses }} {{ $live ? '' : $staticClasses }}"
     @if($live)
-        :class="['fc-style-' + ({{ $styleExpr }}), 'fc-occ-' + c.art, c.heroMode === 'photo' ? 'fc-has-photo' : (c.heroMode === 'crest' ? 'fc-no-photo fc-has-crest' : 'fc-has-art')]"
+        :class="['fc-style-' + ({{ $styleExpr }}), {{ $heirloomExpr }} ? 'fc-heirloom' : '', 'fc-occ-' + c.art, c.heroMode === 'photo' ? 'fc-has-photo' : (c.heroMode === 'crest' ? 'fc-no-photo fc-has-crest' : 'fc-has-art')]"
         :style="c.vars"
     @else
         style="{{ $vars }}"
@@ -70,11 +73,16 @@
                     <div class="fc-hero__frame">
                         @if($live)
                             <img class="fc-hero__img" :src="c.photo || ''" x-show="c.heroMode === 'photo'" alt="Card photo">
-                            <svg class="fc-hero__art" width="100%" height="100%" x-show="c.heroMode === 'art'" aria-hidden="true" focusable="false">
+                            <template x-if="c.heroMode === 'art' && {{ $heirloomExpr }} && c.heirloomArt">
+                                <img class="fc-hero__art fc-hero__art--heirloom" :src="c.heirloomArt" alt="" decoding="async">
+                            </template>
+                            <svg class="fc-hero__art" width="100%" height="100%" x-show="c.heroMode === 'art' && !({{ $heirloomExpr }} && c.heirloomArt)" aria-hidden="true" focusable="false">
                                 <use href="#fc-art-christmas" :href="'#fc-art-' + c.art"></use>
                             </svg>
                         @elseif($heroMode === 'photo' && $heroUrl !== '')
                             <img class="fc-hero__img" src="{{ $heroUrl }}" alt="Card photo" loading="{{ $thumb ? 'lazy' : 'eager' }}" decoding="async">
+                        @elseif($heroMode === 'art' && $heirloomArt !== null)
+                            <img class="fc-hero__art fc-hero__art--heirloom" src="{{ \App\services\AtgFestiveCardService::HEIRLOOM_ART_DIR . $heirloomArt . '.jpg' }}" alt="" decoding="async">
                         @elseif($heroMode === 'art')
                             <svg class="fc-hero__art" width="100%" height="100%" aria-hidden="true" focusable="false">
                                 <use href="#fc-art-{{ $artKey }}"></use>
