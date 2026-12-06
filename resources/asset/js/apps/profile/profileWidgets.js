@@ -426,7 +426,11 @@ if (typeof window.memoriesMilestonesWidget !== 'function') {
             },
 
             formatMemoryMessage(raw) {
-                const text = String(raw || '').replace(/\[style:[a-z0-9_]+\]\s*/gi, '').trim();
+                const text = String(raw || '')
+                    .replace(/\[style:[a-z0-9_]+\]\s*/gi, '')
+                    .replace(/(?:\/resources\/(?:videos|images|audio|profile)|\/public\/uploads)\/[^\s"'<>]+/gi, '')
+                    .replace(/\bpost_vid_[a-zA-Z0-9_\-.]+\.(?:mp4|webm|ogg|mov|m4v|m3u8)(?:\?[^\s"'<>#]*)?(?:#t=[0-9.,]+)?(?=\s|$)/gi, '')
+                    .trim();
                 if (!text) return '';
                 const esc = (s) => String(s)
                     .replace(/&/g, '&amp;')

@@ -19,6 +19,7 @@ import { KinVaultGame } from './KinVaultGame';
 import { ArcadeShell } from './ArcadeShell';
 import { LeagueTablesPanel } from './LeagueTablesPanel';
 import { HowToPlayModal } from './HowToPlayModal';
+import { GameQuickGuide, GAME_QUICK_GUIDES } from './GameQuickGuide';
 
 describe('Family Arcade Engine & Components', () => {
     it('formats elapsed milliseconds cleanly', () => {
@@ -521,5 +522,99 @@ describe('Family Arcade Engine & Components', () => {
         );
         fireEvent.click(getByRole('tab', { name: 'KinVault Royale' }));
         expect(getByText(/How to Play KinVault Royale/i)).toBeTruthy();
+    });
+
+    it('renders GameQuickGuide for all 12 games and toggles collapse/expand', () => {
+        const slugs = Object.keys(GAME_QUICK_GUIDES);
+        expect(slugs).toHaveLength(12);
+
+        let demoClicked = 0;
+        const { getByRole, getByText, queryByText, rerender } = render(
+            <GameQuickGuide
+                gameSlug="kingrid"
+                gameName="KinGrid"
+                hasStarted={false}
+                onOpenDemo={() => { demoClicked += 1; }}
+            />
+        );
+        expect(getByText(/HOW TO PLAY KINGRID/i)).toBeTruthy();
+        expect(getByText(/Mini Sudoku \(1–5\) with bigger\/smaller arrows/i)).toBeTruthy();
+
+        fireEvent.click(getByRole('button', { name: /Step-by-Step Demo/i }));
+        expect(demoClicked).toBe(1);
+
+        fireEvent.click(getByRole('button', { name: /Hide Guide/i }));
+        expect(queryByText(/Tap any blank square/i)).toBeNull();
+
+        fireEvent.click(getByRole('button', { name: /Quick Rules/i }));
+        expect(getByText(/Tap any blank square/i)).toBeTruthy();
+
+        slugs.forEach((slug) => {
+            rerender(<GameQuickGuide gameSlug={slug} gameName={slug} hasStarted={false} onOpenDemo={() => {}} />);
+            expect(getByText(GAME_QUICK_GUIDES[slug].headline)).toBeTruthy();
+        });
+    });
+
+    it('KinGridGame starts at 0% progress with givens, auto-selects first blank cell, and flags row duplicates live', () => {
+        const progressUpdates = [];
+        const puzzle = {
+            seedKey: '2026-12-06',
+            difficulty: 'easy',
+            size: 3,
+            givens: [{ r: 0, c: 0, v: 3 }],
+            inequalities: [],
+        };
+        const { getByRole, getByText } = render(
+            <KinGridGame
+                puzzle={puzzle}
+                onProgress={(pct) => progressUpdates.push(pct)}
+                onComplete={() => {}}
+                submitting={false}
+            />
+        );
+        expect(progressUpdates[0]).toBe(0);
+        expect(getByText(/Row 1, Col 2 selected/i)).toBeTruthy();
+
+        // Given cell (0, 0) must keep given styling without peer override
+        const givenCell = getByRole('button', { name: /Row 1 Column 1, value 3, fixed clue/i });
+        expect(givenCell.className).toContain('logicCellGiven');
+        expect(givenCell.className).not.toContain('logicCellPeer');
+
+        // Enter 3 at auto-selected (0, 1) — duplicates Row 1's given 3
+        fireEvent.click(getByRole('button', { name: '3' }));
+        expect(getByText(/Row 1 already has a 3/i)).toBeTruthy();
+
+        // Keyboard input must not mutate KinGrid while a modal <dialog open> is open
+        const dlg = document.createElement('dialog');
+        dlg.setAttribute('open', 'open');
+        document.body.appendChild(dlg);
+        fireEvent.keyDown(window, { key: '2' });
+        const cell2 = getByRole('button', { name: /Row 1 Column 2/i });
+        expect(cell2.textContent).toBe('3');
+        document.body.removeChild(dlg);
+    });
+
+    it('HowToPlayModal shows dedicated KinMaths/KinGeo demos, Prev/Next stepping, and corrected 4 < [?] hint', () => {
+        const { getByRole, getByLabelText, getByText, queryByLabelText } = render(
+            <HowToPlayModal initialGame="kinmaths" onClose={() => {}} />
+        );
+        expect(getByLabelText(/KinMaths live platform demonstration/i)).toBeTruthy();
+        expect(queryByLabelText(/KinPulse live platform demonstration/i)).toBeNull();
+
+        // Step forward and back
+        expect(getByText(/Step 1\/5:/i)).toBeTruthy();
+        fireEvent.click(getByRole('button', { name: /Next demo step/i }));
+        expect(getByText(/Step 2\/5:/i)).toBeTruthy();
+        fireEvent.click(getByRole('button', { name: /Previous demo step/i }));
+        expect(getByText(/Step 1\/5:/i)).toBeTruthy();
+
+        // Switch to KinGeo
+        fireEvent.click(getByRole('tab', { name: 'KinGeo' }));
+        expect(getByLabelText(/KinGeo live platform demonstration/i)).toBeTruthy();
+
+        // Switch to KinGrid and verify How to Think has 4 < [?]
+        fireEvent.click(getByRole('tab', { name: 'KinGrid' }));
+        fireEvent.click(getByRole('tab', { name: /How to Think/i }));
+        expect(getByText(/4 < \[\?\]/i)).toBeTruthy();
     });
 });

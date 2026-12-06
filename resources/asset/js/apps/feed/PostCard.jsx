@@ -31,6 +31,7 @@ import {
     hasPollArena,
     isGifMedia,
     isOwnPost,
+    stripLocalVideoPaths,
     stripStyleToken,
 } from './feedUtils';
 
@@ -236,7 +237,7 @@ export const PostCard = memo(function PostCard({
         if (postNoInput && textarea && modalEl && window.bootstrap?.Modal) {
             const currentStyle = post?.post_style || '';
             const styleInput = document.getElementById('composerPostStyleInput');
-            const cleanText = stripStyleToken(post.postMessage || '');
+            const cleanText = stripLocalVideoPaths(stripStyleToken(post.postMessage || ''));
             const applyEditModalState = () => {
                 if (styleInput) styleInput.value = currentStyle;
                 if (typeof window.__setComposerTextStage === 'function') {
@@ -260,17 +261,24 @@ export const PostCard = memo(function PostCard({
             return;
         }
 
-        setEditDraft(stripStyleToken(post.postMessage));
+        setEditDraft(stripLocalVideoPaths(stripStyleToken(post.postMessage)));
         setIsEditing(true);
     };
 
     const handleSaveEdit = async () => {
         const clean = editDraft.trim();
-        if (!clean || savingEdit) return;
+        if ((!clean && !hasMedia) || savingEdit) return;
         setSavingEdit(true);
         const previousMsg = post.postMessage;
         const previousDisplay = post.displayMessage;
-        onUpdatePost?.(post.post_no, { postMessage: clean, displayMessage: clean });
+        const localVideoMatches = String(previousMsg || '').match(/\/resources\/videos\/posts\/[^\s"'<>]+/gi) || [];
+        let optimisticMsg = clean;
+        localVideoMatches.forEach((vUrl) => {
+            if (!optimisticMsg.includes(vUrl)) {
+                optimisticMsg = optimisticMsg ? `${optimisticMsg}\n\n${vUrl}` : vUrl;
+            }
+        });
+        onUpdatePost?.(post.post_no, { postMessage: optimisticMsg, displayMessage: clean });
         try {
             const res = await apiFetch(`/post/${encodeURIComponent(post.post_no)}`, {
                 method: 'PUT',

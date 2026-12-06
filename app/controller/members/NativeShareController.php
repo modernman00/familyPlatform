@@ -93,6 +93,7 @@ final class NativeShareController
 
             $savedImages = [];
             $savedVideos = [];
+            $seenFileHashes = [];
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
 
             foreach ($normalizedFiles as $file) {
@@ -102,6 +103,16 @@ final class NativeShareController
 
                 if ($file['size'] > self::MAX_FILE_SIZE) {
                     continue; // Skip oversized items
+                }
+
+                if ($file['tmp_name'] !== '' && is_file($file['tmp_name'])) {
+                    $fileHash = hash_file('sha256', $file['tmp_name']);
+                    if ($fileHash !== false) {
+                        if (isset($seenFileHashes[$fileHash])) {
+                            continue; // Skip byte-identical duplicate in the same upload batch
+                        }
+                        $seenFileHashes[$fileHash] = true;
+                    }
                 }
 
                 $mimeType = $finfo->file($file['tmp_name']);

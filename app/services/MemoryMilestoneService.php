@@ -135,7 +135,7 @@ class MemoryMilestoneService
                     'id' => (string)$row['id'],
                     'fullName' => (string)($row['fullName'] ?? 'Family Member'),
                     'profileImg' => (string)($row['authorProfileImg'] ?? $row['profileImg'] ?? ''),
-                    'postMessage' => (string)($row['postMessage'] ?? ''),
+                    'postMessage' => \App\model\Post::cleanDisplayCaption((string)($row['postMessage'] ?? '')),
                     'images' => $images,
                     'primary_image' => $images[0] ?? null,
                     'has_image' => !empty($images),
@@ -508,11 +508,17 @@ class MemoryMilestoneService
 
             $primaryImg = is_string($origPost->rawAttributes['post_img0'] ?? null) ? $origPost->rawAttributes['post_img0'] : null;
 
+            $origCaption = \App\model\Post::cleanDisplayCaption((string)$origPost->postMessage);
+
             $composedMessage = "✨ [Memory Flashback — {$timeHeader}]: ";
-            if ($customNote !== '') {
-                $composedMessage .= "{$customNote} \n\n— Original note: \"{$origPost->postMessage}\"";
+            if ($customNote !== '' && $origCaption !== '') {
+                $composedMessage .= "{$customNote} \n\n— Original note: \"{$origCaption}\"";
+            } elseif ($customNote !== '') {
+                $composedMessage .= $customNote;
+            } elseif ($origCaption !== '') {
+                $composedMessage .= "\"{$origCaption}\"";
             } else {
-                $composedMessage .= "\"{$origPost->postMessage}\"";
+                $composedMessage .= "A cherished memory from {$timeHeader}.";
             }
             if ($primaryImg === null || $primaryImg === '') {
                 $composedMessage .= ' [style:heirloom_velvet]';

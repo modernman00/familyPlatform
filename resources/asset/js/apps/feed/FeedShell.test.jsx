@@ -17,7 +17,7 @@ vi.mock('../../components/profilePage/sovereignRealtimeBridge', () => ({
 
 import { FeedShell } from './FeedShell';
 import { PostComposer } from './PostComposer';
-import { AtgLivingPhotoAvatarStage } from '../../components/livingPhotoAvatar';
+import { normalizePost } from './feedUtils';
 
 describe('Profile Feed Preact Island (Phases 1–4)', () => {
     const baseBootstrap = {
@@ -864,7 +864,7 @@ describe('Profile Feed Preact Island (Phases 1–4)', () => {
         fireEvent.click(animateBtn);
         await waitFor(() => {
             expect(screen.getByText('View Original')).toBeTruthy();
-            expect(screen.getByText('😂 Laugh')).toBeTruthy();
+            expect(screen.getByText('😂 Joyful Laugh')).toBeTruthy();
         });
         const closeLightboxBtn = screen.getByLabelText('Close lightbox');
         fireEvent.click(closeLightboxBtn);
@@ -2470,19 +2470,6 @@ describe('Profile Feed Preact Island (Phases 1–4)', () => {
     });
 
     it('lets members animate a photo in LightboxModal and share the animated clip directly to the post feed', async () => {
-        const initSpy = vi.spyOn(AtgLivingPhotoAvatarStage.prototype, 'init').mockResolvedValue(true);
-        const startSpy = vi.spyOn(AtgLivingPhotoAvatarStage.prototype, 'start').mockImplementation(() => {});
-        const triggerSpy = vi.spyOn(AtgLivingPhotoAvatarStage.prototype, 'triggerReaction').mockImplementation(() => {});
-        const recordSpy = vi.spyOn(AtgLivingPhotoAvatarStage.prototype, 'recordAnimatedVideoFile').mockResolvedValue({
-            file: new File(['fake-mp4-bytes'], 'living-avatar-hello.mp4', { type: 'video/mp4' }),
-            blob: new Blob(['fake-mp4-bytes'], { type: 'video/mp4' }),
-            ext: 'mp4',
-            mime: 'video/mp4',
-            reaction: 'hello',
-            label: 'Wave',
-            emoji: '👋',
-        });
-
         const singlePhotoPost = {
             ...samplePost,
             post_no: '9601',
@@ -2496,32 +2483,41 @@ describe('Profile Feed Preact Island (Phases 1–4)', () => {
 
         globalThis.fetch = vi.fn().mockImplementation(async (url) => {
             const urlStr = String(url);
-            if (urlStr.includes('/api/video/upload-file')) {
+            if (urlStr.includes('/api/heirloom/generate-video')) {
                 return {
                     ok: true,
                     status: 200,
                     headers: new Headers({ 'content-type': 'application/json' }),
                     json: async () => ({
                         success: true,
-                        streamUrl: '/resources/videos/posts/post_vid_u_1_animated.mp4',
+                        job_id: 'lm_feed_test_01',
+                        status: 'completed',
+                        label: 'Warm Smile',
+                        provider_label: 'ATG Neural Keyframes + Optical-Flow MP4',
+                        video_url: '/public/uploads/heirloom-videos/lm_feed_test_01.mp4',
+                        poster_url: '/public/uploads/heirloom-videos/lm_feed_test_01_f0.jpg',
+                        audio_url: null,
                     }),
                 };
             }
-            if (urlStr.includes('/member/profilePage/post')) {
+            if (urlStr.includes('/api/heirloom/publish-to-feed')) {
                 return {
                     ok: true,
                     status: 200,
                     headers: new Headers({ 'content-type': 'application/json' }),
                     json: async () => ({
-                        status: 'success',
-                        message: {
+                        success: true,
+                        post_no: 9602,
+                        video_url: '/resources/videos/posts/heirloom_feed_test_01.mp4',
+                        post: {
                             post_no: '9602',
                             id: 'u_1',
                             fullName: 'Tunde Olaogun',
-                            postMessage: "🎬 Animated a cherished family moment from Taiwo Olaogun's memory (Wave) ✨\n\n/resources/videos/posts/post_vid_u_1_animated.mp4",
-                            postFamCode: 'OLA001',
+                            postMessage: "🎬 Living Motion memory from Taiwo Olaogun's memory (Warm Smile) ✨\n\n/resources/videos/posts/heirloom_feed_test_01.mp4",
+                            postFamCode: 'OLAO60446',
                             post_likes: 0,
                             comments: [],
+                            videos: ['/resources/videos/posts/heirloom_feed_test_01.mp4'],
                             post_time: new Date().toISOString(),
                         },
                     }),
@@ -2551,30 +2547,23 @@ describe('Profile Feed Preact Island (Phases 1–4)', () => {
         expect(animateBtn).toBeTruthy();
         fireEvent.click(animateBtn);
 
-        const shareToFeedBtn = await screen.findByTestId('share-animation-to-feed-btn');
-        await waitFor(() => {
-            expect(shareToFeedBtn.disabled).toBe(false);
-        });
+        const generateBtn = await screen.findByTestId('generate-living-video-btn');
+        expect(generateBtn).toBeTruthy();
 
+        const shareToFeedBtn = await screen.findByTestId('share-animation-to-feed-btn');
         fireEvent.click(shareToFeedBtn);
 
         await waitFor(() => {
-            expect(recordSpy).toHaveBeenCalledTimes(1);
             expect(globalThis.fetch).toHaveBeenCalledWith(
-                expect.stringContaining('/api/video/upload-file'),
+                expect.stringContaining('/api/heirloom/generate-video'),
                 expect.objectContaining({ method: 'POST' })
             );
             expect(globalThis.fetch).toHaveBeenCalledWith(
-                expect.stringContaining('/member/profilePage/post'),
+                expect.stringContaining('/api/heirloom/publish-to-feed'),
                 expect.objectContaining({ method: 'POST' })
             );
             expect(container.querySelector('#post9602')).toBeTruthy();
         });
-
-        initSpy.mockRestore();
-        startSpy.mockRestore();
-        triggerSpy.mockRestore();
-        recordSpy.mockRestore();
     });
 
     it('renders Then & Now comparison action dock with WhatsApp, Repost to Feed, and Time-Warp Reel buttons and passes Sovereign DOM Audit', async () => {
@@ -2701,5 +2690,202 @@ describe('Profile Feed Preact Island (Phases 1–4)', () => {
         expect(auditReport.violations.length).toBe(0);
 
         delete window.__shareThenNowToWhatsApp;
+    });
+
+    it('deduplicates single-image posts across repeated normalizePost calls, SWR cache hydration, and post-updated edits while keeping distinct multi-image carousels', async () => {
+        // 1. Re-normalising a single local image post (bare post_img1 + prefixed images[]) must stay 1 image
+        const firstNorm = normalizePost({
+            post_no: '9801',
+            id: 'u_1',
+            fullName: 'Wally Olaogun',
+            postFamCode: 'OLA001',
+            postMessage: '',
+            post_img1: '6b01e74c7a695_family_photo.jpg',
+            images: ['6b01e74c7a695_family_photo.jpg'],
+            comments: [],
+        });
+        const secondNorm = normalizePost(firstNorm);
+        expect(secondNorm.images).toEqual(['/resources/images/post/6b01e74c7a695_family_photo.jpg']);
+        expect(secondNorm.normalized_media.filter((m) => m.renderMode === 'image')).toHaveLength(1);
+
+        // 2. Re-normalising a Google Photos single-image post (=s3840 -> =w900) must stay 1 image
+        const gPhotoFirst = normalizePost({
+            post_no: '9802',
+            id: 'u_1',
+            fullName: 'Wally Olaogun',
+            postFamCode: 'OLA001',
+            postMessage: '',
+            post_img0: 'https://lh3.googleusercontent.com/pw/AP1GczABC123=s3840',
+            comments: [],
+        });
+        const gPhotoSecond = normalizePost(gPhotoFirst);
+        expect(gPhotoSecond.images).toHaveLength(1);
+
+        // 3. Hydrating FeedShell from SWR localStorage cache containing already-normalised posts renders single photo (no 1 / 2 carousel)
+        localStorage.setItem(
+            `fp_feed_swr_v1_${baseBootstrap.userId}_${baseBootstrap.famCode}`,
+            JSON.stringify({
+                ts: Date.now(),
+                posts: [firstNorm],
+                hasMore: false,
+                nextCursor: null,
+            })
+        );
+
+        globalThis.fetch = vi.fn(() =>
+            Promise.resolve({
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-type': 'application/json' }),
+                json: async () => ({
+                    status: 'success',
+                    message: { message: [firstNorm], pagination: { has_more: false } },
+                }),
+            })
+        );
+
+        const { container, unmount } = render(<FeedShell bootstrap={baseBootstrap} />);
+        await waitFor(() => {
+            expect(container.querySelector('#post9801')).toBeTruthy();
+        });
+        expect(container.querySelector('#post9801 [data-testid="feed-multi-photo-carousel"]')).toBeNull();
+        expect(container.querySelector('#post9801 button[aria-label="View photo 1 of 1"]')).toBeTruthy();
+
+        // 4. Editing via post-updated event keeps single photo (no 1 / 2 carousel)
+        window.dispatchEvent(new CustomEvent('post-updated', {
+            detail: { postNo: '9801', postMessage: 'Updated caption' },
+        }));
+        await waitFor(() => {
+            expect(container.querySelector('#post9801').textContent).toContain('Updated caption');
+        });
+        expect(container.querySelector('#post9801 [data-testid="feed-multi-photo-carousel"]')).toBeNull();
+        expect(container.querySelector('#post9801 button[aria-label="View photo 1 of 1"]')).toBeTruthy();
+
+        unmount();
+        localStorage.removeItem(`fp_feed_swr_v1_${baseBootstrap.userId}_${baseBootstrap.famCode}`);
+
+        // 5. Genuine 2-image post with two distinct photos still renders the 1 / 2 carousel with 2 thumbnails
+        const twoImagePost = {
+            post_no: '9803',
+            id: 'u_1',
+            fullName: 'Wally Olaogun',
+            postFamCode: 'OLA001',
+            postMessage: 'Two distinct photos',
+            post_img1: 'photo_one.jpg',
+            post_img2: 'photo_two.jpg',
+            comments: [],
+        };
+        const twoView = render(
+            <FeedShell
+                bootstrap={{
+                    ...baseBootstrap,
+                    initialPosts: [twoImagePost],
+                    initialHasMore: false,
+                }}
+            />
+        );
+        const carousel = twoView.container.querySelector('#post9803 [data-testid="feed-multi-photo-carousel"]');
+        expect(carousel).toBeTruthy();
+        expect(carousel.textContent).toContain('1 / 2');
+        const thumbs = twoView.container.querySelectorAll('#post9803 [data-testid="feed-multi-photo-filmstrip"] button');
+        expect(thumbs).toHaveLength(2);
+    });
+
+    it('supports Group Photo animation mode and 9:16 WhatsApp Story export inside LightboxModal', async () => {
+        const groupPost = {
+            ...samplePost,
+            post_no: '9901',
+            id: 'u_2',
+            fullName: 'Adaeze Olaogun',
+            postMessage: 'Family reunion group portrait',
+            images: ['reunion_group_2026.jpg'],
+            videos: [],
+            video: null,
+        };
+
+        let lastGenBody = null;
+        globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
+            const urlStr = String(url);
+            if (urlStr.includes('/api/heirloom/generate-video')) {
+                lastGenBody = JSON.parse(opts.body);
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: new Headers({ 'content-type': 'application/json' }),
+                    json: async () => ({
+                        success: true,
+                        job_id: 'lm_story_group_01',
+                        status: 'completed',
+                        label: 'Group Photo Alive',
+                        output_format: lastGenBody.output_format,
+                        group_photo: lastGenBody.group_photo,
+                        provider_label: 'ATG Sovereign GPU Sidecar',
+                        video_url: '/public/uploads/heirloom-videos/lm_story_group_01.mp4',
+                        poster_url: '/public/uploads/heirloom-videos/lm_story_group_01_f0.jpg',
+                        audio_url: null,
+                    }),
+                };
+            }
+            if (urlStr.includes('/public/uploads/heirloom-videos/lm_story_group_01.mp4')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    blob: async () => new Blob([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], { type: 'video/mp4' }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                headers: new Headers({ 'content-type': 'application/json' }),
+                json: async () => ({ status: 'success', tags: [] }),
+            };
+        });
+
+        const { container } = render(
+            <FeedShell
+                bootstrap={{
+                    ...baseBootstrap,
+                    userId: 'u_1',
+                    initialPosts: [groupPost],
+                    initialHasMore: false,
+                }}
+            />
+        );
+
+        const card = container.querySelector('#post9901');
+        const animateBtn = Array.from(card.querySelectorAll('button')).find((b) => b.textContent.includes('Animate'));
+        expect(animateBtn).toBeTruthy();
+        fireEvent.click(animateBtn);
+
+        const groupPresetBtn = await screen.findByRole('button', { name: /Group Photo/i });
+        fireEvent.click(groupPresetBtn);
+
+        const groupToggle = screen.getByTestId('living-group-photo-toggle');
+        expect(groupToggle.checked).toBe(true);
+
+        const waStoryBtn = screen.getByTestId('whatsapp-story-export-btn');
+        fireEvent.click(waStoryBtn);
+
+        await waitFor(() => {
+            expect(lastGenBody).toBeTruthy();
+            expect(lastGenBody.motion_preset).toBe('group_celebration');
+            expect(lastGenBody.group_photo).toBe(true);
+            expect(lastGenBody.output_format).toBe('story_9_16');
+            expect(waStoryBtn.disabled).toBe(false);
+        });
+
+        // Unchecking Group Photo switches out of group_celebration and regenerating Story must not reuse stale clip
+        fireEvent.click(groupToggle);
+        expect(groupToggle.checked).toBe(false);
+        const wavePresetBtn = screen.getByRole('button', { name: /Wave & Gesture/i });
+        fireEvent.click(wavePresetBtn);
+        fireEvent.click(waStoryBtn);
+
+        await waitFor(() => {
+            expect(lastGenBody.motion_preset).toBe('wave_gesture');
+            expect(lastGenBody.group_photo).toBe(false);
+            expect(lastGenBody.output_format).toBe('story_9_16');
+            expect(waStoryBtn.disabled).toBe(false);
+        });
     });
 });

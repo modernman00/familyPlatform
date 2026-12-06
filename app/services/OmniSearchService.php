@@ -953,7 +953,7 @@ class OmniSearchService
                 if ($userId !== '' && $pAuthorId !== '' && MemberRestrictionService::isRestricted($this->pdo, $pAuthorId, $userId, 'posts')) {
                     continue;
                 }
-                $msg = strip_tags((string)$pr['postMessage']);
+                $msg = trim(strip_tags(\App\model\Post::cleanDisplayCaption((string)($pr['postMessage'] ?? ''))));
                 $snippet = strlen($msg) > 90 ? substr($msg, 0, 87) . '...' : $msg;
                 $results['posts'][] = [
                     'id' => (string)$pr['post_no'],

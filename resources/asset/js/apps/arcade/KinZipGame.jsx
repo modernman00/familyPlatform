@@ -16,7 +16,7 @@ export function KinZipGame({ puzzle, onProgress, onComplete, submitting, sound }
     const [isDragging, setIsDragging] = useState(false);
     const [rippleNodeKey, setRippleNodeKey] = useState(null);
     const [wallHit, setWallHit] = useState(null);
-    const [statusNote, setStatusNote] = useState('Start at dot 1, then tap or drag through every square in order (1 → 2 → 3…) without crossing gold walls.');
+    const [statusNote, setStatusNote] = useState('Start at dot 1, then tap or drag square by square (no diagonals) through 1 → 2 → 3… Go around thick gold walls and fill every square.');
 
     const startTimeRef = useRef(Date.now());
     const replayRef = useRef([]);
@@ -46,7 +46,7 @@ export function KinZipGame({ puzzle, onProgress, onComplete, submitting, sound }
         setHintsUsed(0);
         setHintCell(null);
         setElapsedMs(0);
-        setStatusNote('Start at dot 1, then tap or drag through every square in order (1 → 2 → 3…) without crossing gold walls.');
+        setStatusNote('Start at dot 1, then tap or drag square by square (no diagonals) through 1 → 2 → 3… Go around thick gold walls and fill every square.');
         startTimeRef.current = Date.now();
         replayRef.current = [];
         completedRef.current = false;

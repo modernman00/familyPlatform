@@ -360,6 +360,10 @@ final class PostShareController
             $appUrl = rtrim((string)($_ENV['APP_URL'] ?? 'http://localhost'), '/');
             $shareUrl = $appUrl . '/post/' . $postNo;
 
+            $cleanShareText = \App\model\Post::cleanDisplayCaption((string)($post['postMessage'] ?? ''));
+            $cleanShareText = strip_tags(html_entity_decode($cleanShareText, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $cleanShareText = trim((string)preg_replace('/\s+/', ' ', $cleanShareText));
+
             echo json_encode([
                 'status'  => 'success',
                 'message' => 'Post share link generated successfully.',
@@ -367,7 +371,7 @@ final class PostShareController
                     'post_no'         => $postNo,
                     'share_url'       => $shareUrl,
                     'title'           => ($post['fullName'] ?? 'Family Member') . '\'s Family Memory',
-                    'text'            => (string)($post['postMessage'] ?? ''),
+                    'text'            => $cleanShareText,
                     'fam_code'        => (string)($post['postFamCode'] ?? ''),
                     'is_author'       => $isAuthor,
                     'allow_sharing'   => $allowSharing,

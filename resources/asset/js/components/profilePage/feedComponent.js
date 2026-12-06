@@ -1783,7 +1783,11 @@ export function profileFeed(opts = {}) {
             }
 
             postNoInput.value = post.post_no;
-            textarea.value = this.stripStyleToken(this.decodeHtml(post.postMessage || ''));
+            textarea.value = this.stripStyleToken(this.decodeHtml(post.postMessage || ''))
+                .replace(/(?:\/resources\/videos\/posts\/|\/public\/uploads\/)[^\s"'<>]+/gi, '')
+                .replace(/\bpost_vid_[a-zA-Z0-9_\-.]+\.(?:mp4|webm|ogg|mov|m4v|m3u8)(?:\?[^\s"'<>#]*)?(?:#t=[0-9.,]+)?(?=\s|$)/gi, '')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
             if (notice) notice.classList.remove('d-none');
 
             const modalTitle = document.getElementById('postModalLabel');

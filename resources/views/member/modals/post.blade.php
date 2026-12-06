@@ -1556,27 +1556,53 @@ window.openComposerWithTrivia = function(type = 'guess_who') {
         // Helper to extract image files from clipboard (handles files, screenshots, copied browser bitmaps)
         function extractClipboardImages(clipboard) {
             if (!clipboard) return [];
+            const PREFERRED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
             const images = [];
+            const seenFileKeys = new Set();
 
             if (clipboard.files && clipboard.files.length) {
                 for (let i = 0; i < clipboard.files.length; i++) {
                     const f = clipboard.files[i];
                     if (f && f.type && f.type.startsWith('image/')) {
-                        images.push(f);
+                        const key = `${f.name}_${f.size}_${f.type}`;
+                        if (!seenFileKeys.has(key)) {
+                            seenFileKeys.add(key);
+                            images.push(f);
+                        }
                     }
                 }
             }
 
             if (!images.length && clipboard.items && clipboard.items.length) {
+                const itemCandidates = [];
                 for (let i = 0; i < clipboard.items.length; i++) {
                     const item = clipboard.items[i];
                     if (item && item.kind === 'file' && item.type && item.type.startsWith('image/')) {
                         const blob = item.getAsFile();
                         if (blob) {
-                            const ext = item.type.split('/')[1] ? item.type.split('/')[1].replace('+xml', '') : 'png';
-                            const file = new File([blob], `pasted_image_${Date.now()}_${i}.${ext}`, { type: item.type });
-                            images.push(file);
+                            itemCandidates.push({ type: item.type, blob, idx: i });
                         }
+                    }
+                }
+
+                if (itemCandidates.length > 0) {
+                    // Single clipboard bitmap may expose multiple MIME types (e.g. image/png + image/jpeg);
+                    // keep unique named files or collapse unnamed/generic multi-MIME entries to one preferred format.
+                    const hasDistinctNames = new Set(itemCandidates.map(c => c.blob.name).filter(Boolean)).size > 1;
+                    const chosen = hasDistinctNames
+                        ? itemCandidates
+                        : [
+                              itemCandidates.find(c => PREFERRED_MIMES.includes(c.type) && c.type === PREFERRED_MIMES.find(pm => itemCandidates.some(x => x.type === pm)))
+                              || itemCandidates[0],
+                          ];
+                    const seenBlobKeys = new Set();
+                    for (const entry of chosen) {
+                        const blobKey = `${entry.blob.name || ''}_${entry.blob.size}_${entry.type}`;
+                        if (seenBlobKeys.has(blobKey)) continue;
+                        seenBlobKeys.add(blobKey);
+                        const ext = entry.type.split('/')[1] ? entry.type.split('/')[1].replace('+xml', '') : 'png';
+                        const file = new File([entry.blob], entry.blob.name || `pasted_image_${Date.now()}_${entry.idx}.${ext}`, { type: entry.type });
+                        images.push(file);
                     }
                 }
             }

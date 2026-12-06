@@ -63,7 +63,7 @@ foreach (($eventData ?? []) as $event) {
                         <img :src="'/resources/images/post/' + memories[0].primary_image"
                              alt="Memory photo" class="fh-memory-photo">
                     </template>
-                    <p class="fh-tribute" x-html="formatMemoryMessage(memories[0].postMessage)"></p>
+                    <p class="fh-tribute" x-show="formatMemoryMessage(memories[0].postMessage) !== ''" x-html="formatMemoryMessage(memories[0].postMessage)"></p>
                     <p class="fh-tribute" x-text="memories[0].meaningful_prompt"></p>
                 </div>
                 <footer class="fh-footer">
@@ -401,7 +401,11 @@ if (typeof window.mobileHighlightsTray !== 'function') {
                 }).format(date);
             },
             formatMemoryMessage(raw) {
-                const text = String(raw || '').replace(/\[style:[a-z0-9_]+\]\s*/gi, '').trim();
+                const text = String(raw || '')
+                    .replace(/\[style:[a-z0-9_]+\]\s*/gi, '')
+                    .replace(/(?:\/resources\/(?:videos|images|audio|profile)|\/public\/uploads)\/[^\s"'<>]+/gi, '')
+                    .replace(/\bpost_vid_[a-zA-Z0-9_\-.]+\.(?:mp4|webm|ogg|mov|m4v|m3u8)(?:\?[^\s"'<>#]*)?(?:#t=[0-9.,]+)?(?=\s|$)/gi, '')
+                    .trim();
                 if (!text) return '';
                 const esc = (s) => String(s)
                     .replace(/&/g, '&amp;')

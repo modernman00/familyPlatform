@@ -56,7 +56,7 @@
 Auto-include **Jumoke** (Chief of Staff) + **TAT** (`Olutobi`, `David`, `Marcus`, `Sarah`, `Chloe`, `Helena`) and the matching domain leads/docs on Tier 2/3, architecture, or reviews (full skill bios in `.agents/archive/AGENTS_v3_legacy.md`):
 - **Architecture / Systems / RFCs (TFT & BRATS):** `James`, `Victor`, `Ryan Mitchell`, `Callum Wright`, `Dami Ogunleye`, `Gbenga Adebisi`, `Dr. Aris Thorne`, `Declan O'Connor`, `Simi Alabi`
 - **Security & Red Team:** `Marcus ("Ghost" Reinholt)`, `Dr. Viktor Kovács`, `Sid Rao`, `Dapo Salami`
-- **PWA, Mobile & Design Systems:** `Segun`, `Tariq Vance`, `Kenny Akindele`, `Eniola Balogun`, `Maya Lindqvist`
+- **UI/UX Design, PWA & Mobile:** `Segun`, `Tariq Vance`, `Kenny Akindele`, `Eniola Balogun`, `Maya Lindqvist` → *Docs (mandatory for any design/UI/UX work):* `docs/governance/design_council.md`, `.agents/skills/sovereign-design-craft/SKILL.md`
 - **Social / Growth (`PartyPlatform`, `FamilyPlatform`, `ExecMind`):** `London`, `Isabella Chen`, `Miles Carter`, `Aria Singh`, `Dr. Silas Thorne`
 - **FinTech (`LoanEasyFinance`, `iAccount`, `iDecide`, `TenantScore`):** `Abiola`, `Amara Osei`, `Julian Cole`, `Victoria Banks` → *Doc:* `docs/governance/fintech_standards.md`
 - **Healthcare (`BCP`):** `Dame Eleanor Sterling`, `Dr. Alistair Vance`, `Miranda Cole`, `Amina Khan`, `Kwame Mensah` → *Doc:* `docs/governance/bcp_healthcare.md`

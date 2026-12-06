@@ -2181,7 +2181,7 @@ final class ReelsController extends BaseController
                 ? \App\services\LinkPreviewService::sanitizePostMessage(trim($input['caption']))
                 : '';
 
-            $origMessage = \App\dto\PostDto::stripStyleToken(trim((string)($orig['postMessage'] ?? '')));
+            $origMessage = \App\model\Post::cleanDisplayCaption((string)($orig['postMessage'] ?? ''));
             $origAuthorName = trim((string)($orig['fullName'] ?? 'Family Member'));
 
             if ($customNote !== '') {

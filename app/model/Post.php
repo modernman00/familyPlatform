@@ -211,6 +211,39 @@ final class Post extends Select
     }
 
     /**
+     * Strip style tokens and embedded video/media URLs from a raw post message or image caption
+     * before displaying it on cards, previews, search results, digests, or lightboxes.
+     */
+    public static function cleanDisplayCaption(?string $raw): string
+    {
+        if ($raw === null || trim($raw) === '') {
+            return '';
+        }
+
+        $clean = \App\dto\PostDto::stripStyleToken($raw);
+
+        foreach (\App\classes\VideoParser::extractAllVideosFromText($clean, 10) as $vid) {
+            $clean = \App\classes\VideoParser::cleanPostMessage($clean, $vid);
+        }
+
+        $clean = (string)preg_replace('~(?:/resources/(?:videos|images|audio|profile)|/public/uploads)/[^\s"\'<>]+~i', '', $clean);
+        $clean = (string)preg_replace('~\bpost_vid_[a-zA-Z0-9_\-\.]+\.(?:mp4|webm|ogg|mov|m4v|m3u8)(?:\?[^\s"\'<>#]*)?(?:#t=[0-9.,]+)?(?=\s|$)~i', '', $clean);
+        $clean = (string)preg_replace('/[ \t]+/', ' ', $clean);
+        $clean = (string)preg_replace('/[ \t]*\n[ \t]*/', "\n", $clean);
+        $clean = (string)preg_replace('/\n{3,}/', "\n\n", $clean);
+
+        return trim($clean);
+    }
+
+    /**
+     * Backwards-compatible alias for Photo Gallery caption cleaning.
+     */
+    public static function cleanGalleryCaption(?string $raw): string
+    {
+        return self::cleanDisplayCaption($raw);
+    }
+
+    /**
      * Retrieves all images posted by a specific author across both post and images tables.
      *
      * @param string $authorId
@@ -279,7 +312,7 @@ final class Post extends Select
                         $allImages[] = [
                             'id' => (string)$post['id'],
                             'img' => $imgName,
-                            'caption' => (string)($post['postMessage'] ?? ''),
+                            'caption' => self::cleanGalleryCaption((string)($post['postMessage'] ?? '')),
                             'likes' => (int)($post['post_likes'] ?? 0),
                             'where_from' => 'post',
                             'created_at' => (string)($post['date_created'] ?? ''),
@@ -323,7 +356,7 @@ final class Post extends Select
                 $allImages[] = [
                     'id' => (string)$imgRow['id'],
                     'img' => $imgName,
-                    'caption' => (string)($imgRow['caption'] ?? ''),
+                    'caption' => self::cleanGalleryCaption((string)($imgRow['caption'] ?? '')),
                     'likes' => (int)($imgRow['likes'] ?? 0),
                     'where_from' => (string)($imgRow['where_from'] ?? 'gallery'),
                     'created_at' => (string)($imgRow['created_at'] ?? ''),

@@ -5529,6 +5529,20 @@ body.dark-theme .composer-prompt__action,
     inset 0 -2px 3px rgba(76, 29, 149, 0.45);
 }
 
+.composer-pill-btn--living {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  color: #92400e;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+}
+.composer-pill-icon--living {
+  background: linear-gradient(145deg, #fbbf24 0%, #d97706 54%, #92400e 100%);
+  box-shadow:
+    0 2px 0 #78350f,
+    0 4px 10px rgba(217, 119, 6, 0.34),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 3px rgba(120, 53, 15, 0.45);
+}
+
 .composer-pill-btn--backdrop {
   background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
   color: #0369a1;
@@ -5628,6 +5642,16 @@ html.dark-mode .composer-pill-btn--video {
   background: linear-gradient(135deg, rgba(168, 85, 247, 0.20) 0%, rgba(107, 33, 168, 0.24) 100%);
   color: #e9d5ff;
   border-color: rgba(192, 132, 252, 0.36);
+}
+
+body.dark-mode .composer-pill-btn--living,
+body.dark-theme .composer-pill-btn--living,
+[data-bs-theme="dark"] .composer-pill-btn--living,
+html.dark .composer-pill-btn--living,
+html.dark-mode .composer-pill-btn--living {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.20) 0%, rgba(180, 83, 9, 0.26) 100%);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.40);
 }
 
 body.dark-mode .composer-pill-btn--backdrop,
@@ -6412,6 +6436,23 @@ html.dark-mode .link-preview-card {
   .fp-arcade-card__secondary {
     transition: none !important;
   }
+}
+
+.lm-clean-select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  min-height: 44px !important;
+  height: 44px !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  padding-right: 2.25rem !important;
+}
+.lm-clean-select::picker-icon {
+  display: none !important;
 }
 
 

@@ -79,6 +79,19 @@
     </span>
     @break
 
+  @case('living')
+    <span class="composer-pill-icon composer-pill-icon--living" aria-hidden="true">
+      <span class="composer-pill-icon__sheen"></span>
+      <span class="composer-pill-icon__spark"></span>
+      <svg class="composer-pill-svg" width="22" height="22" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+        <rect x="4.5" y="5.5" width="19" height="17" rx="4" fill="#78350f" stroke="#fde68a" stroke-width="1"/>
+        <circle cx="14" cy="11.5" r="2.7" fill="#fef3c7"/>
+        <path d="M9.5 19.2C10.2 16.8 11.9 15.6 14 15.6C16.1 15.6 17.8 16.8 18.5 19.2" stroke="#fef3c7" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M21 6.5L21.5 8L23 8.5L21.5 9L21 10.5L20.5 9L19 8.5L20.5 8L21 6.5Z" fill="#fde68a"/>
+      </svg>
+    </span>
+    @break
+
   @case('thennow')
     <span class="composer-pill-icon composer-pill-icon--thennow" aria-hidden="true">
       <span class="composer-pill-icon__sheen"></span>

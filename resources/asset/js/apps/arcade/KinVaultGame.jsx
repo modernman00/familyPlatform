@@ -321,7 +321,7 @@ export function KinVaultGame({ puzzle, onProgress, onComplete, submitting, sound
     const [sweepingCoord, setSweepingCoord] = useState(null);
     const [isLaunching, setIsLaunching] = useState(false);
     const [announcement, setAnnouncement] = useState(
-        'Tap LAUNCH SHOT (GO) or pick any coordinate on the 6×6 Vault Grid!'
+        'Scan Row/Col Radar (✦ Specials, ● Letters) and tap a tile — or tap LAUNCH SHOT (GO). Arm 2× POWER SHOT to double Keys 🔑 & Stars ⭐!'
     );
     const [elapsedMs, setElapsedMs] = useState(0);
     const [bonusDialogOpen, setBonusDialogOpen] = useState(false);
@@ -365,7 +365,7 @@ export function KinVaultGame({ puzzle, onProgress, onComplete, submitting, sound
         completedSentRef.current = false;
         startTimeRef.current = Date.now();
         setElapsedMs(0);
-        setAnnouncement('Tap LAUNCH SHOT (GO) or pick any coordinate on the 6×6 Vault Grid!');
+        setAnnouncement('Scan Row/Col Radar (✦ Specials, ● Letters) and tap a tile — or tap LAUNCH SHOT (GO). Arm 2× POWER SHOT to double Keys 🔑 & Stars ⭐!');
         return () => {
             if (launchIntervalRef.current) window.clearInterval(launchIntervalRef.current);
             if (dropCloseTimerRef.current) window.clearTimeout(dropCloseTimerRef.current);

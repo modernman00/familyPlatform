@@ -292,7 +292,7 @@ final class PostComparison extends Db
                 'fullName' => (string)$row['fullName'],
                 'profileImg' => (string)($row['profileImg'] ?? ''),
                 'date_created' => (string)$row['date_created'],
-                'post_desc' => (string)($row['postMessage'] ?? ''),
+                'post_desc' => \App\model\Post::cleanDisplayCaption((string)($row['postMessage'] ?? '')),
                 'voice_capsule_url' => !empty($row['voice_capsule_url']) ? (string)$row['voice_capsule_url'] : null,
             ];
         }
@@ -363,7 +363,7 @@ final class PostComparison extends Db
                     'post_no' => (int)$row['post_no'],
                     'img' => $img,
                     'year' => $year,
-                    'caption' => mb_substr(trim(strip_tags((string)($row['postMessage'] ?? ''))), 0, 80),
+                    'caption' => mb_substr(trim(strip_tags(\App\model\Post::cleanDisplayCaption((string)($row['postMessage'] ?? '')))), 0, 80),
                 ];
                 if (count($photos) >= $limit) {
                     break 2;
@@ -431,7 +431,7 @@ final class PostComparison extends Db
                 'years_delta' => self::computeYearsDelta($bLabel, $aLabel),
                 'fullName' => (string)$row['fullName'],
                 'date_created' => (string)$row['date_created'],
-                'post_desc' => (string)($row['postMessage'] ?? ''),
+                'post_desc' => \App\model\Post::cleanDisplayCaption((string)($row['postMessage'] ?? '')),
                 'voice_capsule_url' => !empty($row['voice_capsule_url']) ? (string)$row['voice_capsule_url'] : null,
             ];
         }

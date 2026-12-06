@@ -23,7 +23,7 @@ export function KinWordGame({ puzzle, onProgress, onComplete, submitting, sound 
     const [mistakes, setMistakes] = useState(0);
     const [hintsUsed, setHintsUsed] = useState(0);
     const [elapsedMs, setElapsedMs] = useState(0);
-    const [statusNote, setStatusNote] = useState('Pick 4 words that go together (like 4 foods or 4 places), then tap Submit.');
+    const [statusNote, setStatusNote] = useState('Tap 4 words that share a hidden theme, then tap Submit Group. Solve all 4 groups before losing your 4 hearts!');
 
     const startTimeRef = useRef(Date.now());
     const replayRef = useRef([]);
@@ -40,7 +40,7 @@ export function KinWordGame({ puzzle, onProgress, onComplete, submitting, sound 
         startTimeRef.current = Date.now();
         replayRef.current = [];
         completedRef.current = false;
-        setStatusNote('Pick 4 words that go together (like 4 foods or 4 places), then tap Submit.');
+        setStatusNote('Tap 4 words that share a hidden theme, then tap Submit Group. Solve all 4 groups before losing your 4 hearts!');
     }, [puzzle?.seedKey, puzzle?.difficulty]);
 
     useEffect(() => {

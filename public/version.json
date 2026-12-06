@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(migration): ensure family_arcade_engagements exists before widening game_slug",
+    "title": "Feat(festive-cards): heirloom keepsake rendering, studio polish, and release metadata",
     "notes": [
-        "Fix(migration): ensure family_arcade_engagements exists before widening game_slug",
-        "Fix(deploy): add MigrationRunner fallback when SchemaMigrationRunner is absent in cached vendor",
-        "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration"
+        "Feat(festive-cards): heirloom keepsake rendering, studio polish, and release metadata",
+        "Fix(deploy): enforce chmod 755 on sandbox and rsync D755/F644 to prevent 0700 autoindex exposure",
+        "Fix(migration): ensure family_arcade_engagements exists before widening game_slug"
     ],
     "released_at": "2026-12-06",
-    "commit": "8da9bc90"
+    "commit": "9992dfc7"
 }

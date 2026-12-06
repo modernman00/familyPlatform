@@ -646,10 +646,11 @@ final class FamilyAiHubController extends BaseController
                     $pStmt = $pdo->prepare('SELECT post_no, fullName, postMessage FROM post WHERE postFamCode = ? ORDER BY post_no DESC LIMIT 100');
                     $pStmt->execute([$this->famCode]);
                     while ($p = $pStmt->fetch(\PDO::FETCH_ASSOC)) {
+                        $cleanBody = trim(strip_tags(\App\model\Post::cleanDisplayCaption((string) ($p['postMessage'] ?? ''))));
                         $corpus[] = [
                             'id' => 'post_' . ($p['post_no'] ?? ''),
                             'title' => 'Memory by ' . ($p['fullName'] ?? 'Relative'),
-                            'body' => (string) ($p['postMessage'] ?? ''),
+                            'body' => $cleanBody !== '' ? $cleanBody : 'Shared family photo/video memory',
                             'category' => 'Family Feed Memory',
                         ];
                     }

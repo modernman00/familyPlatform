@@ -296,7 +296,7 @@ if (php_sapi_name() !== 'cli') {
                 $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
                 $cleanPath = rtrim($path, '/');
                 $livingPortraitsEnabled = filter_var($_ENV['FEATURE_LIVING_PORTRAITS'] ?? getenv('FEATURE_LIVING_PORTRAITS') ?: false, FILTER_VALIDATE_BOOLEAN);
-                $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)
+                $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio', '/family/living-heirloom'], true)
                     || preg_match('#^/(allMembers|profilepage|member/profilePage)(/|$)#i', $cleanPath) === 1
                     || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
                 if ($needsMediaPipeCsp) {
@@ -327,7 +327,7 @@ if (php_sapi_name() !== 'cli') {
             $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
             $cleanPath = rtrim($path, '/');
             $livingPortraitsEnabled = filter_var($_ENV['FEATURE_LIVING_PORTRAITS'] ?? getenv('FEATURE_LIVING_PORTRAITS') ?: false, FILTER_VALIDATE_BOOLEAN);
-            $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio'], true)
+            $needsMediaPipeCsp = in_array($cleanPath, ['/member/emoji-studio', '/poster-studio', '/flyer-studio', '/family/living-heirloom'], true)
                 || preg_match('#^/(allMembers|profilepage|member/profilePage)(/|$)#i', $cleanPath) === 1
                 || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
             if ($needsMediaPipeCsp) {

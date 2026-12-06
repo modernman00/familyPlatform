@@ -1,12 +1,20 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { HEIRLOOM_REACTIONS, getHeirloomGlassSvg } from '../../components/profilePage/heirloomGlassReactions';
-import { AtgLivingPhotoAvatarStage } from '../../components/livingPhotoAvatar';
 import { apiFetch } from '../shared/apiClient';
 import { getCsrfToken, notifyToast } from '../shared/bootstrap';
 import { Portal } from '../shared/Portal';
 import styles from './FeedShell.module.css';
 
 const QUICK_MEDIA_EMOJIS = ['❤️', '😂', '👏', '🙏', '🎉', '😍'];
+
+const LIVING_MOTION_PRESETS = [
+    { key: 'warm_smile', label: '😊 Warm Smile' },
+    { key: 'wave_gesture', label: '👋 Wave & Gesture' },
+    { key: 'joyful_laugh', label: '😂 Joyful Laugh' },
+    { key: 'loving_blessing', label: '🙏 Gentle Nod' },
+    { key: 'talk_tribute', label: '🗣️ Speak Tribute' },
+    { key: 'group_celebration', label: '👨‍👩‍👧‍👦 Group Photo' },
+];
 
 export function LightboxModal({
     isOpen,
@@ -23,13 +31,102 @@ export function LightboxModal({
     const [commentDraft, setCommentDraft] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [animateHere, setAnimateHere] = useState(false);
-    const [animStatus, setAnimStatus] = useState('idle');
-    const [exportBusy, setExportBusy] = useState(false);
+    const [motionPreset, setMotionPreset] = useState('warm_smile');
+    const [outputFormat, setOutputFormat] = useState('portrait');
+    const [groupPhoto, setGroupPhoto] = useState(false);
+    const [tributeText, setTributeText] = useState('');
+    const [musicBed, setMusicBed] = useState('none');
+    const [restoreVintage, setRestoreVintage] = useState(false);
+    const [burnCaptions, setBurnCaptions] = useState(true);
+    const [cinemaZoom, setCinemaZoom] = useState(true);
+    const [ownVoiceBase64, setOwnVoiceBase64] = useState('');
+    const [ownVoiceLabel, setOwnVoiceLabel] = useState('');
+    const [ownVoicePreviewUrl, setOwnVoicePreviewUrl] = useState('');
+    const [isRecording, setIsRecording] = useState(false);
+    const [recordSec, setRecordSec] = useState(0);
+    const [genStatus, setGenStatus] = useState('idle');
+    const [genError, setGenError] = useState('');
+    const [videoResult, setVideoResult] = useState(null);
+    const [videoFingerprint, setVideoFingerprint] = useState('');
     const [postFeedBusy, setPostFeedBusy] = useState(false);
+    const [waStoryBusy, setWaStoryBusy] = useState(false);
     const touchStartX = useRef(null);
-    const liveViewportRef = useRef(null);
-    const liveCanvasRef = useRef(null);
-    const liveStageRef = useRef(null);
+    const sourceImgRef = useRef(null);
+    const videoRef = useRef(null);
+    const audioPreviewRef = useRef(null);
+    const fileVoiceInputRef = useRef(null);
+    const mediaRecorderRef = useRef(null);
+    const mediaStreamRef = useRef(null);
+    const recordTimerRef = useRef(null);
+    const recordChunksRef = useRef([]);
+    const requestingMicRef = useRef(false);
+    const recTokenRef = useRef(0);
+    const genSeqRef = useRef(0);
+    const pollTimerRef = useRef(null);
+    const abortCtrlRef = useRef(null);
+
+    const stopActiveRecording = (discard = true) => {
+        if (discard) {
+            recTokenRef.current += 1;
+        }
+        requestingMicRef.current = false;
+        if (recordTimerRef.current) {
+            clearInterval(recordTimerRef.current);
+            recordTimerRef.current = null;
+        }
+        const rec = mediaRecorderRef.current;
+        if (rec) {
+            rec._lmDiscarded = Boolean(discard);
+            if (rec.state === 'recording') {
+                try { rec.stop(); } catch (_) {}
+            }
+        }
+        if (mediaStreamRef.current) {
+            try {
+                mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+            } catch (_) {}
+            mediaStreamRef.current = null;
+        }
+        mediaRecorderRef.current = null;
+        setIsRecording(false);
+        setRecordSec(0);
+    };
+
+    const cancelPendingGeneration = () => {
+        genSeqRef.current += 1;
+        if (pollTimerRef.current) {
+            clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+        if (abortCtrlRef.current) {
+            try { abortCtrlRef.current.abort(); } catch (_) {}
+            abortCtrlRef.current = null;
+        }
+    };
+
+    const stopMediaPlayback = () => {
+        if (videoRef.current) {
+            try { videoRef.current.pause(); } catch (_) {}
+        }
+        if (audioPreviewRef.current) {
+            try { audioPreviewRef.current.pause(); } catch (_) {}
+        }
+    };
+
+    const clearOwnVoice = () => {
+        stopActiveRecording(true);
+        setOwnVoiceBase64('');
+        setOwnVoiceLabel('');
+        setOwnVoicePreviewUrl((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                try { URL.revokeObjectURL(prev); } catch (_) {}
+            }
+            return '';
+        });
+        if (fileVoiceInputRef.current) {
+            fileVoiceInputRef.current.value = '';
+        }
+    };
 
     useEffect(() => {
         setIndex(initialIndex);
@@ -37,47 +134,34 @@ export function LightboxModal({
     }, [initialIndex, initialAnimate, isOpen]);
 
     useEffect(() => {
-        if (!isOpen || !animateHere || !liveCanvasRef.current || !liveViewportRef.current) {
-            if (liveStageRef.current) {
-                liveStageRef.current.destroy();
-                liveStageRef.current = null;
-            }
-            setAnimStatus('idle');
-            return undefined;
-        }
-        const photoUrl = images[index] || images[0];
-        if (!photoUrl) {
-            setAnimStatus('error');
-            return undefined;
-        }
-        setAnimStatus('loading');
-        const stage = new AtgLivingPhotoAvatarStage({
-            canvas: liveCanvasRef.current,
-            viewport: liveViewportRef.current,
-            photoUrl,
-        });
-        liveStageRef.current = stage;
-        let cancelled = false;
-        stage.init()
-            .then((ok) => {
-                if (cancelled) return;
-                if (ok) {
-                    setAnimStatus('ready');
-                    stage.start();
-                    stage.triggerReaction('hello', { playSound: false });
-                } else {
-                    setAnimStatus('error');
-                }
-            })
-            .catch(() => {
-                if (!cancelled) setAnimStatus('error');
-            });
+        cancelPendingGeneration();
+        stopMediaPlayback();
+        stopActiveRecording(true);
+        setVideoResult(null);
+        setVideoFingerprint('');
+        setGroupPhoto(false);
+        setOutputFormat('portrait');
+        setMotionPreset('warm_smile');
+        setGenStatus('idle');
+        setGenError('');
         return () => {
-            cancelled = true;
-            stage.destroy();
-            if (liveStageRef.current === stage) liveStageRef.current = null;
+            cancelPendingGeneration();
+            stopMediaPlayback();
+            stopActiveRecording(true);
         };
-    }, [isOpen, animateHere, index, images]);
+    }, [isOpen, animateHere, index]);
+
+    useEffect(() => () => {
+        cancelPendingGeneration();
+        stopActiveRecording(true);
+        stopMediaPlayback();
+        setOwnVoicePreviewUrl((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                try { URL.revokeObjectURL(prev); } catch (_) {}
+            }
+            return '';
+        });
+    }, []);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -100,6 +184,354 @@ export function LightboxModal({
     const reactionList = Object.values(HEIRLOOM_REACTIONS).filter(
         (r, idx, arr) => arr.findIndex((x) => x.key === r.key) === idx
     );
+
+    const assignOwnVoice = (label, blobOrFile) => {
+        if (!blobOrFile) return;
+        const reader = new FileReader();
+        reader.onload = () => setOwnVoiceBase64(String(reader.result || ''));
+        reader.readAsDataURL(blobOrFile);
+        setOwnVoiceLabel(label);
+        setOwnVoicePreviewUrl((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                try { URL.revokeObjectURL(prev); } catch (_) {}
+            }
+            return typeof URL.createObjectURL === 'function' ? URL.createObjectURL(blobOrFile) : '';
+        });
+        setMotionPreset('talk_tribute');
+    };
+
+    const handleToggleRecordVoice = async () => {
+        if (isRecording) {
+            const activeRec = mediaRecorderRef.current;
+            if (activeRec && activeRec.state === 'recording') {
+                activeRec._lmDiscarded = false;
+                try { activeRec.stop(); } catch (_) {}
+            } else {
+                stopActiveRecording(true);
+            }
+            return;
+        }
+        if (requestingMicRef.current) return;
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || typeof MediaRecorder === 'undefined') {
+            notifyToast('Microphone recording is unavailable in this browser. Please upload an audio file instead.', 'error');
+            return;
+        }
+        requestingMicRef.current = true;
+        const myRecToken = ++recTokenRef.current;
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            requestingMicRef.current = false;
+            if (myRecToken !== recTokenRef.current) {
+                try { stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+                return;
+            }
+            mediaStreamRef.current = stream;
+            recordChunksRef.current = [];
+            setRecordSec(0);
+            const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+            const mime = typeof MediaRecorder.isTypeSupported === 'function'
+                ? (candidates.find((m) => MediaRecorder.isTypeSupported(m)) || '')
+                : '';
+            const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            rec._lmDiscarded = false;
+            mediaRecorderRef.current = rec;
+            rec.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) recordChunksRef.current.push(ev.data);
+            };
+            rec.onstop = () => {
+                const capturedMime = rec.mimeType || mime || 'audio/webm';
+                if (recordTimerRef.current) {
+                    clearInterval(recordTimerRef.current);
+                    recordTimerRef.current = null;
+                }
+                if (mediaStreamRef.current) {
+                    try { mediaStreamRef.current.getTracks().forEach((t) => t.stop()); } catch (_) {}
+                    mediaStreamRef.current = null;
+                }
+                mediaRecorderRef.current = null;
+                setIsRecording(false);
+                if (rec._lmDiscarded || myRecToken !== recTokenRef.current) {
+                    recordChunksRef.current = [];
+                    return;
+                }
+                const blob = new Blob(recordChunksRef.current, { type: capturedMime });
+                recordChunksRef.current = [];
+                if (blob.size > 0) {
+                    assignOwnVoice('Recorded voice', blob);
+                }
+            };
+            rec.start(250);
+            setIsRecording(true);
+            recordTimerRef.current = setInterval(() => {
+                setRecordSec((sec) => {
+                    const next = sec + 1;
+                    if (next >= 30 && mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+                        mediaRecorderRef.current._lmDiscarded = false;
+                        try { mediaRecorderRef.current.stop(); } catch (_) {}
+                    }
+                    return next;
+                });
+            }, 1000);
+        } catch {
+            requestingMicRef.current = false;
+            notifyToast('Microphone permission is required to record your own voice.', 'error');
+        }
+    };
+
+    const normaliseSourceToDataUri = (fallbackUrl, isGroup = false) => {
+        try {
+            const img = sourceImgRef.current;
+            if (!img || !img.complete || !(img.naturalWidth > 0)) {
+                return fallbackUrl;
+            }
+            const sw = img.naturalWidth;
+            const sh = img.naturalHeight;
+            const c = document.createElement('canvas');
+            if (isGroup) {
+                const aspect = sw / sh;
+                if (aspect >= 1.0) {
+                    c.width = 768;
+                    c.height = Math.max(320, Math.min(768, Math.round((768 / aspect) / 16) * 16));
+                } else {
+                    c.height = 640;
+                    c.width = Math.max(320, Math.min(768, Math.round((640 * aspect) / 16) * 16));
+                }
+            } else {
+                c.width = 512;
+                c.height = 576;
+            }
+            const ctx = c.getContext('2d');
+            if (!ctx) return fallbackUrl;
+            const scale = Math.max(c.width / sw, c.height / sh);
+            const dw = sw * scale;
+            const dh = sh * scale;
+            const dx = (c.width - dw) / 2;
+            const dy = Math.max(c.height - dh, Math.min(0, (c.height - dh) * 0.2));
+            ctx.drawImage(img, dx, dy, dw, dh);
+            return c.toDataURL('image/jpeg', 0.92);
+        } catch {
+            return fallbackUrl;
+        }
+    };
+
+    const pollVideoJob = async (jobId, mySeq, signal) => {
+        for (let i = 0; i < 48; i += 1) {
+            await new Promise((resolve) => {
+                pollTimerRef.current = setTimeout(resolve, 2500);
+            });
+            pollTimerRef.current = null;
+            if (mySeq !== genSeqRef.current || signal?.aborted) {
+                return null;
+            }
+            const statusRes = await apiFetch(
+                `/api/heirloom/video-status/${encodeURIComponent(jobId)}`,
+                { method: 'GET', timeoutMs: 30000, signal },
+                bootstrap
+            );
+            if (mySeq !== genSeqRef.current || signal?.aborted) {
+                return null;
+            }
+            if (statusRes?.status === 'completed' && statusRes.video_url) {
+                return statusRes;
+            }
+            if (statusRes?.status === 'failed') {
+                throw new Error(statusRes.error || 'Could not generate Living Motion video.');
+            }
+        }
+        throw new Error('Timed out waiting for Living Motion video.');
+    };
+
+    const computeStoryFingerprint = (chosenFormat) => {
+        const isGroup = Boolean(groupPhoto || motionPreset === 'group_celebration');
+        return [
+            currentSrc,
+            motionPreset,
+            isGroup ? 'g1' : 'g0',
+            chosenFormat,
+            tributeText.trim(),
+            String(ownVoiceBase64.length),
+            musicBed,
+            restoreVintage ? 'r1' : 'r0',
+            burnCaptions ? 'b1' : 'b0',
+            cinemaZoom ? 'c1' : 'c0',
+        ].join('|');
+    };
+
+    const handleGenerateVideo = async (overrideFormat = null) => {
+        if (!currentSrc || genStatus === 'generating') return null;
+        cancelPendingGeneration();
+        const mySeq = genSeqRef.current;
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        abortCtrlRef.current = ctrl;
+        stopMediaPlayback();
+        setGenStatus('generating');
+        setGenError('');
+        const chosenFormat = typeof overrideFormat === 'string' && overrideFormat ? overrideFormat : outputFormat;
+        const isGroup = Boolean(groupPhoto || motionPreset === 'group_celebration');
+        const reqFp = computeStoryFingerprint(chosenFormat);
+        try {
+            const csrf = getCsrfToken(bootstrap);
+            const imagePayload = normaliseSourceToDataUri(currentSrc, isGroup);
+            let res = await apiFetch(
+                '/api/heirloom/generate-video',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token: csrf,
+                        csrf_token: csrf,
+                        image_source: imagePayload,
+                        motion_preset: motionPreset,
+                        group_photo: isGroup,
+                        output_format: chosenFormat,
+                        tribute_text: tributeText.trim(),
+                        audio_base64: ownVoiceBase64,
+                        music_bed: musicBed,
+                        restore_vintage: restoreVintage,
+                        burn_captions: burnCaptions,
+                        cinematic_polish: cinemaZoom,
+                    }),
+                    timeoutMs: 90000,
+                    signal: ctrl?.signal,
+                },
+                bootstrap
+            );
+            if (mySeq !== genSeqRef.current || ctrl?.signal?.aborted) {
+                return null;
+            }
+            if (!res || res.success === false) {
+                throw new Error(res?.error || res?.message || 'Unable to generate Living Motion video.');
+            }
+            if (res.status === 'processing' && res.job_id) {
+                res = await pollVideoJob(res.job_id, mySeq, ctrl?.signal);
+                if (!res || mySeq !== genSeqRef.current || ctrl?.signal?.aborted) {
+                    return null;
+                }
+            }
+            if (!res?.video_url) {
+                throw new Error('Video compilation returned no playable MP4.');
+            }
+            setVideoResult(res);
+            setVideoFingerprint(reqFp);
+            setGenStatus('ready');
+            setTimeout(() => {
+                if (mySeq !== genSeqRef.current) return;
+                if (videoRef.current) {
+                    videoRef.current.loop = !(res.audio_url || res.has_audio);
+                    const playPromise = typeof videoRef.current.play === 'function' ? videoRef.current.play() : null;
+                    if (playPromise && typeof playPromise.catch === 'function') {
+                        playPromise.catch(() => {});
+                    }
+                }
+            }, 60);
+            return res;
+        } catch (err) {
+            if (mySeq !== genSeqRef.current || err?.name === 'AbortError') {
+                return null;
+            }
+            const msg = err?.message || 'Could not generate Living Motion video.';
+            setGenStatus('error');
+            setGenError(msg);
+            notifyToast(msg, 'error');
+            return null;
+        }
+    };
+
+    const handleExportWhatsAppStory = async () => {
+        if (waStoryBusy || genStatus === 'generating' || postFeedBusy) return;
+        setWaStoryBusy(true);
+        setOutputFormat('story_9_16');
+        try {
+            const wantedFp = computeStoryFingerprint('story_9_16');
+            const activeResult = (videoResult?.video_url && videoResult?.output_format === 'story_9_16' && videoFingerprint === wantedFp)
+                ? videoResult
+                : await handleGenerateVideo('story_9_16');
+            if (!activeResult || !activeResult.video_url) {
+                return;
+            }
+            const filename = `family-story-9x16-${motionPreset}.mp4`;
+            const caption = tributeText.trim() || `Living Motion family story (${activeResult.label || 'Warm Smile'})`;
+            const triggerDownload = (blobOrUrl) => {
+                const href = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+                const a = document.createElement('a');
+                a.href = href;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                if (typeof blobOrUrl !== 'string') {
+                    setTimeout(() => URL.revokeObjectURL(href), 4000);
+                }
+                notifyToast('9:16 WhatsApp Story MP4 downloaded — open WhatsApp Status or Chat and attach the saved video.', 'success');
+            };
+            try {
+                const resp = await fetch(activeResult.video_url, { credentials: 'same-origin' });
+                const blob = await resp.blob();
+                const file = new File([blob], filename, { type: 'video/mp4' });
+                if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: 'Family Living Motion Story', text: caption });
+                } else {
+                    triggerDownload(blob);
+                }
+            } catch (shareErr) {
+                if (shareErr?.name !== 'AbortError') {
+                    triggerDownload(activeResult.video_url);
+                }
+            }
+        } finally {
+            setWaStoryBusy(false);
+        }
+    };
+
+    const handleShareToFeed = async () => {
+        if (postFeedBusy || genStatus === 'generating') return;
+        setPostFeedBusy(true);
+        try {
+            const activeResult = videoResult?.video_url ? videoResult : await handleGenerateVideo();
+            if (!activeResult || !activeResult.video_url) {
+                return;
+            }
+            const csrf = getCsrfToken(bootstrap);
+            const authorLabel = post?.fullName && post.fullName !== 'Family Historian'
+                ? ` from ${post.fullName}'s memory`
+                : '';
+            const caption = tributeText.trim()
+                ? `🎬 "${tributeText.trim()}" — Living Motion${authorLabel} ✨`
+                : `🎬 Living Motion memory${authorLabel} (${activeResult.label || 'Warm Smile'}) ✨`;
+
+            const publishRes = await apiFetch(
+                '/api/heirloom/publish-to-feed',
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token: csrf,
+                        csrf_token: csrf,
+                        video_url: activeResult.video_url,
+                        caption,
+                        mode_label: activeResult.label || 'Living Motion Video',
+                    }),
+                    timeoutMs: 45000,
+                },
+                bootstrap
+            );
+
+            if (!publishRes || publishRes.success === false) {
+                throw new Error(publishRes?.error || 'Could not share Living Motion video to the feed.');
+            }
+            const createdPost = publishRes.post || null;
+            if (typeof window !== 'undefined' && createdPost) {
+                window.dispatchEvent(new CustomEvent('post-created', { detail: createdPost }));
+            }
+            notifyToast('Living Motion video shared to your family feed!', 'success');
+            stopMediaPlayback();
+            onClose?.();
+        } catch (err) {
+            notifyToast(err?.message || 'Could not share Living Motion video to the feed.', 'error');
+        } finally {
+            setPostFeedBusy(false);
+        }
+    };
 
     const handleSubmitMediaComment = async (e) => {
         e.preventDefault();
@@ -202,181 +634,285 @@ export function LightboxModal({
                     }}
                 >
                     {animateHere ? (
-                        <div className="d-flex flex-column align-items-center gap-2 w-100">
-                            {animStatus === 'error' ? (
-                                <div className="d-flex flex-column align-items-center gap-2 text-center">
-                                    <img
-                                        src={currentSrc}
-                                        alt={`Photo ${index + 1}`}
-                                        style={{ maxWidth: '100%', maxHeight: '46vh', objectFit: 'contain', borderRadius: 10 }}
+                        <div className="d-flex flex-column align-items-stretch gap-3 w-100">
+                            <div
+                                className="position-relative w-100 overflow-hidden d-flex align-items-center justify-content-center"
+                                style={{
+                                    width: '100%',
+                                    height: '52vh',
+                                    maxHeight: '56vh',
+                                    borderRadius: 14,
+                                    background: '#090d16',
+                                    border: '1px solid rgba(251, 191, 36, 0.35)',
+                                }}
+                            >
+                                {videoResult?.video_url ? (
+                                    <video
+                                        ref={videoRef}
+                                        src={videoResult.video_url}
+                                        poster={videoResult.poster_url || currentSrc}
+                                        controls
+                                        autoplay
+                                        playsinline
+                                        loop={!(videoResult.audio_url || videoResult.has_audio)}
+                                        className="w-100 h-100"
+                                        style={{ objectFit: 'contain', display: 'block', background: '#090d16' }}
                                     />
-                                    <div className="small text-warning fw-semibold">
-                                        Could not initialise live canvas animation for this photo.
+                                ) : (
+                                    <img
+                                        ref={sourceImgRef}
+                                        src={currentSrc}
+                                        alt={`Photo ${index + 1} preview for Living Motion`}
+                                        className="w-100 h-100"
+                                        style={{ objectFit: 'contain', display: 'block', background: '#090d16' }}
+                                    />
+                                )}
+                                {genStatus === 'generating' && (
+                                    <div
+                                        className="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center gap-2 px-3 text-center"
+                                        style={{ background: 'rgba(15, 23, 42, 0.84)', color: '#ffffff' }}
+                                        role="status"
+                                        aria-live="polite"
+                                    >
+                                        <span className="spinner-border text-warning" role="status" aria-hidden="true" />
+                                        <span className="fw-bold small">Generating Photo-to-Video frames…</span>
                                     </div>
-                                </div>
-                            ) : (
-                                <div
-                                    ref={liveViewportRef}
-                                    style={{
-                                        width: 280,
-                                        height: 280,
-                                        borderRadius: '50%',
-                                        position: 'relative',
-                                        cursor: 'grab',
-                                        background: '#0f172a',
-                                        border: '2px solid rgba(251, 191, 36, 0.45)',
-                                        overflow: 'hidden',
-                                    }}
-                                    title="Tap to react · drag to tilt"
-                                >
-                                    <canvas ref={liveCanvasRef} width={512} height={512} style={{ width: '100%', height: '100%', borderRadius: '50%', display: 'block' }} />
-                                    {animStatus === 'loading' && (
-                                        <div
-                                            className="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center gap-2"
-                                            style={{ background: 'rgba(15, 23, 42, 0.78)', color: '#ffffff' }}
-                                        >
-                                            <span className="spinner-border spinner-border-sm text-warning" role="status" aria-hidden="true" />
-                                            <span className="small fw-semibold">Animating…</span>
-                                        </div>
-                                    )}
+                                )}
+                            </div>
+
+                            {genError && (
+                                <div className="small text-warning fw-semibold text-center" role="alert">
+                                    {genError}
                                 </div>
                             )}
-                            <div className="d-flex flex-wrap justify-content-center gap-2">
-                                {[
-                                    { key: 'laugh', label: '😂 Laugh' },
-                                    { key: 'dance', label: '💃 Dance' },
-                                    { key: 'love', label: '❤️ Love' },
-                                    { key: 'hello', label: '👋 Wave' },
-                                ].map((act) => (
+
+                            <div className="d-flex flex-wrap justify-content-center gap-2" role="radiogroup" aria-label="Living Motion presets">
+                                {LIVING_MOTION_PRESETS.map((preset) => {
+                                    const active = motionPreset === preset.key;
+                                    return (
+                                        <button
+                                            key={preset.key}
+                                            type="button"
+                                            className={`btn btn-sm rounded-pill px-3 fw-semibold ${active ? 'btn-warning text-dark' : 'btn-outline-light'}`}
+                                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                            aria-pressed={active}
+                                            onClick={() => {
+                                                setMotionPreset(preset.key);
+                                                if (preset.key === 'group_celebration') {
+                                                    setGroupPhoto(true);
+                                                }
+                                            }}
+                                        >
+                                            {preset.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="w-100 d-flex flex-column gap-2 p-3 rounded-4" style={{ background: 'rgba(255, 255, 255, 0.06)', border: '1px solid rgba(148, 163, 184, 0.28)' }}>
+                                <div className="d-flex flex-wrap align-items-center gap-2">
                                     <button
-                                        key={act.key}
                                         type="button"
-                                        className="btn btn-sm btn-outline-light rounded-pill px-3"
-                                        style={{ minHeight: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
-                                        disabled={animStatus !== 'ready'}
-                                        onClick={() => liveStageRef.current?.triggerReaction(act.key, { playSound: true })}
+                                        className="btn btn-sm rounded-pill px-3 fw-bold"
+                                        style={{ minHeight: '44px', minWidth: '44px', background: '#be123c', color: '#ffffff', border: 0, whiteSpace: 'nowrap', flexShrink: 0 }}
+                                        onClick={handleToggleRecordVoice}
                                     >
-                                        {act.label}
+                                        {isRecording
+                                            ? `⏹️ Stop (0:${recordSec < 10 ? `0${recordSec}` : recordSec} / 0:30)`
+                                            : '🎙️ Record My Voice'}
                                     </button>
-                                ))}
+                                    <label
+                                        className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center fw-semibold"
+                                        style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0, cursor: 'pointer' }}
+                                    >
+                                        <span>📁 Upload Voice</span>
+                                        <input
+                                            ref={fileVoiceInputRef}
+                                            type="file"
+                                            accept="audio/wav,audio/mpeg,audio/mp3,audio/webm,audio/ogg,audio/mp4,.wav,.mp3,.m4a,.webm,.ogg"
+                                            className="d-none"
+                                            onChange={(e) => {
+                                                const f = e.target?.files?.[0];
+                                                if (f) assignOwnVoice(f.name, f);
+                                            }}
+                                        />
+                                    </label>
+                                    {ownVoiceLabel && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm btn-outline-warning rounded-pill px-3 fw-semibold"
+                                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                            onClick={clearOwnVoice}
+                                        >
+                                            ✕ Remove Voice
+                                        </button>
+                                    )}
+                                </div>
+
+                                {ownVoicePreviewUrl && (
+                                    <div className="d-flex flex-column gap-1">
+                                        <span className="small text-info fw-semibold">🎙️ {ownVoiceLabel}</span>
+                                        <audio ref={audioPreviewRef} src={ownVoicePreviewUrl} controls className="w-100" />
+                                    </div>
+                                )}
+
+                                <input
+                                    type="text"
+                                    className="form-control rounded-3"
+                                    style={{ minHeight: 44, textTransform: 'none' }}
+                                    maxLength={500}
+                                    placeholder="Optional spoken message (AI voice)..."
+                                    value={tributeText}
+                                    onInput={(e) => setTributeText(e.target.value)}
+                                    aria-label="Optional spoken tribute message"
+                                />
+
+                                <div className="d-flex flex-wrap align-items-center gap-2 pt-1">
+                                    <select
+                                        className="form-select form-select-sm lm-clean-select"
+                                        aria-label="Video export format"
+                                        data-testid="living-video-format-select"
+                                        style={{ minHeight: '44px', flex: '1 1 155px' }}
+                                        value={outputFormat}
+                                        onChange={(e) => setOutputFormat(e.target.value)}
+                                    >
+                                        <option value="portrait">🖼️ Portrait (Feed)</option>
+                                        <option value="story_9_16">📱 9:16 WhatsApp Story</option>
+                                    </select>
+                                    <select
+                                        className="form-select form-select-sm lm-clean-select"
+                                        aria-label="Optional background ambient music"
+                                        style={{ minHeight: '44px', flex: '1 1 150px' }}
+                                        value={musicBed}
+                                        onChange={(e) => setMusicBed(e.target.value)}
+                                    >
+                                        <option value="none">🎵 No Music</option>
+                                        <option value="warm_piano">🎹 Warm Piano</option>
+                                        <option value="gentle_strings">🎻 Gentle Strings</option>
+                                    </select>
+                                    <label
+                                        className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold"
+                                        style={{ minHeight: '44px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            data-testid="living-group-photo-toggle"
+                                            checked={groupPhoto || motionPreset === 'group_celebration'}
+                                            onChange={(e) => {
+                                                const next = Boolean(e.target.checked);
+                                                setGroupPhoto(next);
+                                                if (!next && motionPreset === 'group_celebration') {
+                                                    setMotionPreset('warm_smile');
+                                                }
+                                            }}
+                                            style={{ width: 16, height: 16, accentColor: '#fbbf24' }}
+                                        />
+                                        <span>👨‍👩‍👧‍👦 Group Photo</span>
+                                    </label>
+                                    <label
+                                        className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold"
+                                        style={{ minHeight: '44px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={restoreVintage}
+                                            onChange={(e) => setRestoreVintage(Boolean(e.target.checked))}
+                                            style={{ width: 16, height: 16, accentColor: '#fbbf24' }}
+                                        />
+                                        <span>🕰️ Restore Old Photo</span>
+                                    </label>
+                                    <label
+                                        className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold"
+                                        style={{ minHeight: '44px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={burnCaptions}
+                                            onChange={(e) => setBurnCaptions(Boolean(e.target.checked))}
+                                            style={{ width: 16, height: 16, accentColor: '#fbbf24' }}
+                                        />
+                                        <span>💬 Burn Captions</span>
+                                    </label>
+                                    <label
+                                        className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold"
+                                        style={{ minHeight: '44px', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={cinemaZoom}
+                                            onChange={(e) => setCinemaZoom(Boolean(e.target.checked))}
+                                            style={{ width: 16, height: 16, accentColor: '#fbbf24' }}
+                                        />
+                                        <span>🎥 Cinema Zoom</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div className="d-flex flex-wrap justify-content-center gap-2">
                                 <button
                                     type="button"
-                                    className="btn btn-sm btn-success rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
-                                    style={{ minHeight: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    className="btn btn-sm btn-warning text-dark rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-1"
+                                    style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    data-spin="true"
+                                    data-testid="generate-living-video-btn"
+                                    disabled={genStatus === 'generating' || postFeedBusy || waStoryBusy}
+                                    onClick={() => handleGenerateVideo()}
+                                >
+                                    {genStatus === 'generating' ? (
+                                        <>
+                                            <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
+                                            <span>Generating Video…</span>
+                                        </>
+                                    ) : (
+                                        <span>🎬 Generate Living Video</span>
+                                    )}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-sm rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-1"
+                                    style={{ minHeight: '44px', minWidth: '44px', background: '#15803d', color: '#ffffff', border: 0, whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    data-spin="true"
+                                    data-testid="whatsapp-story-export-btn"
+                                    disabled={waStoryBusy || postFeedBusy || genStatus === 'generating'}
+                                    onClick={handleExportWhatsAppStory}
+                                >
+                                    {waStoryBusy ? (
+                                        <>
+                                            <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
+                                            <span>Preparing 9:16 Story…</span>
+                                        </>
+                                    ) : (
+                                        <span>📲 9:16 WhatsApp Story</span>
+                                    )}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-success rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-1"
+                                    style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
                                     data-spin="true"
                                     data-testid="share-animation-to-feed-btn"
-                                    disabled={postFeedBusy || exportBusy || animStatus !== 'ready'}
-                                    onClick={async () => {
-                                        if (!liveStageRef.current || postFeedBusy || exportBusy) return;
-                                        setPostFeedBusy(true);
-                                        try {
-                                            const captured = await liveStageRef.current.recordAnimatedVideoFile();
-                                            if (!captured || !captured.file) {
-                                                throw new Error('Unable to record animated clip.');
-                                            }
-                                            const csrf = getCsrfToken(bootstrap);
-                                            const uploadFd = new FormData();
-                                            uploadFd.append('video_file', captured.file, captured.file.name);
-                                            uploadFd.append('trim_start', '0');
-                                            uploadFd.append('trim_end', '3.2');
-                                            uploadFd.append('client_duration', '3.2');
-                                            if (csrf) {
-                                                uploadFd.append('token', csrf);
-                                                uploadFd.append('csrf_token', csrf);
-                                            }
-                                            const uploadRes = await apiFetch(
-                                                '/api/video/upload-file',
-                                                { method: 'POST', body: uploadFd, timeoutMs: 45000 },
-                                                bootstrap
-                                            );
-                                            const videoUrl = uploadRes?.streamUrl || uploadRes?.rawUrl;
-                                            if (!videoUrl) {
-                                                throw new Error(uploadRes?.error || 'Could not upload animated video.');
-                                            }
-
-                                            const authorLabel = post?.fullName && post.fullName !== 'Family Historian'
-                                                ? ` from ${post.fullName}'s memory`
-                                                : '';
-                                            const caption = `🎬 Animated a cherished family moment${authorLabel} (${captured.label || 'Living Motion'}) ✨`;
-                                            const postFd = new FormData();
-                                            postFd.append('postMessage', caption);
-                                            postFd.append('attached_video_url', videoUrl);
-                                            postFd.append('attached_video_urls', JSON.stringify([videoUrl]));
-                                            const targetFamCode = post?.postFamCode || bootstrap?.famCode || '';
-                                            if (targetFamCode) {
-                                                postFd.append('postFamCode', String(targetFamCode));
-                                            }
-                                            if (csrf) {
-                                                postFd.append('token', csrf);
-                                                postFd.append('csrf_token', csrf);
-                                            }
-                                            const postRes = await apiFetch(
-                                                '/member/profilePage/post',
-                                                { method: 'POST', body: postFd, timeoutMs: 45000 },
-                                                bootstrap
-                                            );
-                                            const newPostData = postRes?.message && typeof postRes.message === 'object'
-                                                ? postRes.message
-                                                : null;
-                                            if (typeof window !== 'undefined' && newPostData) {
-                                                window.dispatchEvent(new CustomEvent('post-created', { detail: newPostData }));
-                                            }
-                                            notifyToast('Animated memory shared to your family feed!', 'success');
-                                            onClose?.();
-                                        } catch (err) {
-                                            notifyToast(err?.message || 'Could not share animated video to the feed.', 'error');
-                                        } finally {
-                                            setPostFeedBusy(false);
-                                        }
-                                    }}
+                                    disabled={postFeedBusy || genStatus === 'generating' || waStoryBusy}
+                                    onClick={handleShareToFeed}
                                 >
                                     {postFeedBusy ? (
                                         <>
                                             <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
-                                            <span>Posting to Feed…</span>
+                                            <span>Sharing to Feed…</span>
                                         </>
                                     ) : (
                                         <span>✨ Share to Feed</span>
                                     )}
                                 </button>
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-warning rounded-pill px-3 fw-semibold"
-                                    style={{ minHeight: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
-                                    disabled={exportBusy || postFeedBusy || animStatus !== 'ready'}
-                                    onClick={async () => {
-                                        if (!liveStageRef.current || exportBusy || postFeedBusy) return;
-                                        setExportBusy(true);
-                                        try {
-                                            await liveStageRef.current.downloadAnimatedVideo();
-                                        } catch {
-                                            notifyToast('Video export is unavailable for this photo.', 'error');
-                                        } finally {
-                                            setExportBusy(false);
-                                        }
-                                    }}
-                                >
-                                    {exportBusy ? 'Recording…' : '⬇️ Download MP4'}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-info rounded-pill px-3 fw-semibold"
-                                    style={{ minHeight: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
-                                    disabled={exportBusy || postFeedBusy || animStatus !== 'ready'}
-                                    onClick={async () => {
-                                        if (!liveStageRef.current || exportBusy || postFeedBusy) return;
-                                        setExportBusy(true);
-                                        try {
-                                            await liveStageRef.current.shareAnimatedVideo();
-                                        } catch {
-                                            notifyToast('Could not share animated video.', 'error');
-                                        } finally {
-                                            setExportBusy(false);
-                                        }
-                                    }}
-                                >
-                                    📤 Share
-                                </button>
+                                {videoResult?.video_url && (
+                                    <a
+                                        href={videoResult.video_url}
+                                        download={`living-motion-${motionPreset}.mp4`}
+                                        className="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+                                        style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        ⬇️ Download MP4
+                                    </a>
+                                )}
                             </div>
                         </div>
                     ) : (

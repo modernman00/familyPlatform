@@ -4,6 +4,7 @@ import { id, showError, qSel, msgException, log } from '@shared';
 import { deleteNotification, esc, getCsrfToken } from '../global.js';
 import { addToNotificationTab, increaseNotificationCount } from '../navbar';
 import { friendRequestCard } from '../profilePage/htmlFolder/friendRequestCard';
+import { ADDRESS_PRESETS, extractAddressableName, getDraftTemplates } from './kinshipDrafts';
 
 // Attach a click event listener to the document
 /**
@@ -23,7 +24,8 @@ document.onclick = async (e) => {
     if (targetId.includes('addFamily')) {
       const targetUserId = btn.getAttribute('data-target-id') || targetId.replace('addFamily', '');
       const targetName = btn.getAttribute('data-target-name') || 'this relative';
-      const firstName = targetName.split(' ')[0] || targetName;
+      const targetGender = (btn.getAttribute('data-target-gender') || '').trim().toLowerCase();
+      const firstName = extractAddressableName(targetName);
 
       // 3-Pillar Taxonomy Presets for Connected Kin (Artboards 18, 19, 20 — Line Icons, Zero Emoji)
       const kinshipPillars = {
@@ -72,69 +74,16 @@ document.onclick = async (e) => {
 
       let selectedCategory = 'extended_lineage';
       let selectedRole = 'Maternal Cousin';
+      let selectedAddressMode = 'auto';
+      let customAddressTitle = '';
       let hasUserManuallyEditedNote = false;
 
-      // Smart Contextual Draft Templates per Pillar & Role
-      const getDraftTemplates = (catKey, role, name) => {
-        const cleanName = name || 'there';
-        if (catKey === 'in_laws') {
-          if (role.includes('Parent')) {
-            return [
-              { label: 'Respectful', text: `Dear ${cleanName}, sending warm regards and respect. Delighted to connect with you here on FamilyPlatform.` },
-              { label: 'Family Circle', text: `Hello ${cleanName}, wishing you good health and joy. Excited to connect our family circles and share updates.` },
-              { label: 'Warm Hello', text: `Dear ${cleanName}, hope you are doing wonderfully. Looking forward to keeping in touch.` }
-            ];
-          }
-          if (role.includes('Son-in-Law') || role.includes('Daughter-in-Law')) {
-            return [
-              { label: 'Warm Welcome', text: `Dear ${cleanName}, so wonderful to connect with you on FamilyPlatform! Sending warm family love.` },
-              { label: 'Family Updates', text: `Hello ${cleanName}, excited to connect as family and share milestones and celebrations.` },
-              { label: 'Warm Hello', text: `Hi ${cleanName}, hope all is well with you. Delighted to stay in touch on here.` }
-            ];
-          }
-          return [
-            { label: 'Warm Hello', text: `Hi ${cleanName}, hope you're doing well! Reaching out to connect our families on the platform and stay in touch.` },
-            { label: 'Family News', text: `Hello ${cleanName}, wonderful to see you here! Let's connect as in-laws to share celebrations and family updates.` },
-            { label: 'Household Regards', text: `Hi ${cleanName}, sending warmest greetings from our household! Looking forward to staying connected.` }
-          ];
-        }
-
-        if (catKey === 'extended_lineage') {
-          if (role.includes('Cousin')) {
-            return [
-              { label: 'Catching Up', text: `Hi ${cleanName}, great to find you here! Let's stay in touch and share updates across our family branches.` },
-              { label: 'Family Branches', text: `Hello ${cleanName}! Reaching out from our branch of the family. Wonderful to connect with you here.` },
-              { label: 'Milestones', text: `Hi ${cleanName}, hope all is well! Let's connect so we don't miss any family news and celebrations.` }
-            ];
-          }
-          if (role.includes('Aunt') || role.includes('Uncle') || role.includes('Elder') || role.includes('Grandparent')) {
-            return [
-              { label: 'Warm Respect', text: `Dear ${cleanName}, sending you our deepest respect and warmest family love. Delighted to be connected.` },
-              { label: 'Family Regards', text: `Hello ${cleanName}, so happy to see you on the platform! Sending much love from our branch of the family.` },
-              { label: 'Staying in Touch', text: `Dear ${cleanName}, hope you are doing wonderfully. Looking forward to keeping in touch with you here.` }
-            ];
-          }
-          return [
-            { label: 'Reconnecting', text: `Hi ${cleanName}, so great to discover family here! Let's connect our branches and stay in touch.` },
-            { label: 'Lineage Bridge', text: `Hello ${cleanName}, reaching out from our side of the family. Delighted to connect on FamilyPlatform!` },
-            { label: 'Warm Wishes', text: `Hi ${cleanName}, sending warm wishes from our household. Excited to share family updates with you.` }
-          ];
-        }
-
-        // family_friend
-        if (role.includes('Godparent') || role.includes('Godchild')) {
-          return [
-            { label: 'Special Bond', text: `Dear ${cleanName}, so wonderful to connect with you here! Thank you for always being such a special part of our lives.` },
-            { label: 'Warm Blessings', text: `Hello ${cleanName}, sending warmest family love and blessings. Great to have you in our connected circle!` },
-            { label: 'Catch Up', text: `Dear ${cleanName}, hope you are keeping well. Looking forward to sharing our family updates with you.` }
-          ];
-        }
-        return [
-          { label: 'Warm Hello', text: `Hi ${cleanName}, so lovely to see you on FamilyPlatform! You've always been like family to our household.` },
-          { label: 'Family Moments', text: `Hello ${cleanName}, hope you're doing great! Let's stay connected and share our family moments and news.` },
-          { label: 'Household Regards', text: `Hi ${cleanName}, sending warmest greetings from all of us! Delighted to connect with you on here.` }
-        ];
-      };
+      const getCurrentDrafts = (categoryKey, roleName) =>
+        getDraftTemplates(categoryKey, roleName, firstName, {
+          addressMode: selectedAddressMode,
+          customTitle: customAddressTitle,
+          gender: targetGender
+        });
 
       const renderPillarCards = () => {
         return Object.values(kinshipPillars).map(p => {
@@ -159,14 +108,20 @@ document.onclick = async (e) => {
         }).join('');
       };
 
+      const renderAddressPills = () => {
+        return ADDRESS_PRESETS.map((preset) => `
+          <button type="button" class="kinship-address-pill" data-address="${preset.key}" aria-pressed="${preset.key === selectedAddressMode}">${preset.label}</button>
+        `).join('');
+      };
+
       const renderDraftPills = (categoryKey, roleName) => {
-        const drafts = getDraftTemplates(categoryKey, roleName, firstName);
+        const drafts = getCurrentDrafts(categoryKey, roleName);
         return drafts.map((d, idx) => `
           <button type="button" class="kinship-draft-pill" aria-pressed="${idx === 0}">${d.label}</button>
         `).join('');
       };
 
-      const initialDrafts = getDraftTemplates(selectedCategory, selectedRole, firstName);
+      const initialDrafts = getCurrentDrafts(selectedCategory, selectedRole);
       const initialDefaultNote = initialDrafts[0]?.text || '';
       const targetInitials = targetName.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('') || 'FK';
 
@@ -348,6 +303,13 @@ document.onclick = async (e) => {
           .kinship-custom-wrapper {
             margin-top: var(--space-2, 8px);
           }
+          .kinship-address-block {
+            margin-bottom: var(--space-3, 12px);
+          }
+          .kinship-address-label {
+            font-size: var(--text-xs, .75rem);
+            margin-bottom: var(--space-1, 4px);
+          }
           .kinship-custom-role {
             min-height: var(--tap-min, 44px);
           }
@@ -474,6 +436,16 @@ document.onclick = async (e) => {
                   <button type="button" id="kinshipClearNoteBtn" class="kinship-clear">Clear</button>
                 </div>
 
+                <div class="kinship-address-block">
+                  <div id="kinshipAddressLabel" class="kinship-address-label kinship-muted">How should we address ${esc(firstName)}?</div>
+                  <div id="kinshipAddressPillsContainer" class="kinship-chip-list" role="group" aria-labelledby="kinshipAddressLabel">
+                    ${renderAddressPills()}
+                  </div>
+                  <div class="kinship-custom-wrapper" id="kinshipCustomAddressWrapper" hidden>
+                    <input type="text" id="kinshipCustomAddress" class="form-control kinship-field kinship-custom-role" aria-label="Custom title or salutation" placeholder="e.g. Nana, Tío, Chief, Dr" maxlength="40">
+                  </div>
+                </div>
+
                 <div id="kinshipDraftPillsContainer" class="kinship-chip-list kinship-section-gap" role="group" aria-label="Suggested notes">
                   ${renderDraftPills(selectedCategory, selectedRole)}
                 </div>
@@ -511,6 +483,9 @@ document.onclick = async (e) => {
           const roleContainer = popup.querySelector('#kinshipRoleContainer');
           const customWrapper = popup.querySelector('#customRoleWrapper');
           const customInput = popup.querySelector('#kinshipCustomRole');
+          const addressPillsContainer = popup.querySelector('#kinshipAddressPillsContainer');
+          const customAddressWrapper = popup.querySelector('#kinshipCustomAddressWrapper');
+          const customAddressInput = popup.querySelector('#kinshipCustomAddress');
           const draftPillsContainer = popup.querySelector('#kinshipDraftPillsContainer');
           const noteTextarea = popup.querySelector('#kinshipNote');
           const charCount = popup.querySelector('#kinshipCharCount');
@@ -531,7 +506,7 @@ document.onclick = async (e) => {
           };
 
           const updateDraftsUI = (preserveIfUserEdited = true) => {
-            const drafts = getDraftTemplates(selectedCategory, selectedRole, firstName);
+            const drafts = getCurrentDrafts(selectedCategory, selectedRole);
             if (draftPillsContainer) {
               draftPillsContainer.innerHTML = renderDraftPills(selectedCategory, selectedRole);
               const pills = draftPillsContainer.querySelectorAll('.kinship-draft-pill');
@@ -601,6 +576,32 @@ document.onclick = async (e) => {
             };
           });
 
+          if (addressPillsContainer) {
+            const addressPills = addressPillsContainer.querySelectorAll('.kinship-address-pill');
+            addressPills.forEach(pill => {
+              pill.onclick = () => {
+                addressPills.forEach(p => {
+                  p.setAttribute('aria-pressed', String(p === pill));
+                });
+                selectedAddressMode = pill.getAttribute('data-address') || 'auto';
+                if (customAddressWrapper) {
+                  customAddressWrapper.hidden = selectedAddressMode !== 'custom';
+                  if (!customAddressWrapper.hidden && customAddressInput) {
+                    customAddressInput.focus();
+                  }
+                }
+                updateDraftsUI(true);
+              };
+            });
+          }
+
+          if (customAddressInput) {
+            customAddressInput.oninput = () => {
+              customAddressTitle = customAddressInput.value || '';
+              updateDraftsUI(true);
+            };
+          }
+
           if (noteTextarea) {
             noteTextarea.oninput = () => {
               hasUserManuallyEditedNote = true;
@@ -612,7 +613,33 @@ document.onclick = async (e) => {
           if (clearNoteBtn) {
             clearNoteBtn.onclick = (ev) => {
               ev.preventDefault();
-              if (noteTextarea) {
+              if (addressPillsContainer) {
+            const addressPills = addressPillsContainer.querySelectorAll('.kinship-address-pill');
+            addressPills.forEach(pill => {
+              pill.onclick = () => {
+                addressPills.forEach(p => {
+                  p.setAttribute('aria-pressed', String(p === pill));
+                });
+                selectedAddressMode = pill.getAttribute('data-address') || 'auto';
+                if (customAddressWrapper) {
+                  customAddressWrapper.hidden = selectedAddressMode !== 'custom';
+                  if (!customAddressWrapper.hidden && customAddressInput) {
+                    customAddressInput.focus();
+                  }
+                }
+                updateDraftsUI(true);
+              };
+            });
+          }
+
+          if (customAddressInput) {
+            customAddressInput.oninput = () => {
+              customAddressTitle = customAddressInput.value || '';
+              updateDraftsUI(true);
+            };
+          }
+
+          if (noteTextarea) {
                 noteTextarea.value = '';
                 hasUserManuallyEditedNote = true;
                 updateCharCount();

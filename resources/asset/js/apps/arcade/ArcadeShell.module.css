@@ -875,6 +875,22 @@
     box-shadow: 0 0 0 3px #b91c1c;
 }
 
+.logicCellPeer:not(.logicCellGiven) {
+    background: rgba(251, 191, 36, 0.14);
+}
+
+.logicCellConflict {
+    border-color: #dc2626 !important;
+    background: rgba(220, 38, 38, 0.16) !important;
+    color: #b91c1c !important;
+}
+
+:global(body.dark-mode) .logicCellConflict,
+:global(html.dark-mode) .logicCellConflict {
+    color: #fca5a5 !important;
+    background: rgba(220, 38, 38, 0.28) !important;
+}
+
 .ineqRight {
     position: absolute;
     right: calc(var(--logic-gap, 12px) * -0.5);
@@ -968,6 +984,12 @@
     font-weight: 800;
     touch-action: manipulation;
     cursor: pointer;
+}
+
+.numBtnUsed {
+    border-style: dashed;
+    background: var(--arc-surface);
+    color: var(--arc-muted);
 }
 
 /* KinWord */
@@ -1445,7 +1467,7 @@
 
 .ayoRow {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: clamp(4px, 1.2vw, 8px);
     width: 100%;
 }
@@ -1665,7 +1687,7 @@
 
 .chessRow {
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     width: 100%;
     flex: 1;
 }
@@ -3057,15 +3079,44 @@
     }
 
     .ayoBoardStage {
-        grid-template-columns: 46px 1fr 46px;
-        padding: 8px 6px;
-        gap: 6px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 10px 8px;
+        gap: 8px;
         border-radius: 18px;
     }
 
+    .ayoIle {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 12px;
+        gap: 6px;
+        order: 1;
+    }
+
+    .ayoIleLabel {
+        margin-bottom: 0;
+    }
+
+    .ayoIleCount {
+        margin-bottom: 0;
+        font-size: 1rem;
+    }
+
+    .ayoIle .ayoSeedCluster {
+        display: none;
+    }
+
+    .ayoHollowsGrid {
+        grid-column: 1 / -1;
+        order: 2;
+    }
+
     .ayoPit {
-        min-width: 38px;
-        min-height: 38px;
+        min-width: 0;
+        min-height: 44px;
+        width: 100%;
     }
 
     .ayoPitCount {
@@ -3195,4 +3246,364 @@
     background: rgba(245, 158, 11, 0.12);
     border: 1px solid rgba(245, 158, 11, 0.35);
     color: var(--arc-ink);
+}
+
+/* Explicit On-Board 3-Step Quick Guide */
+.quickGuideCard {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--arc-surface-2);
+    border: 1.5px solid var(--arc-border);
+    margin-bottom: 14px;
+}
+
+.quickGuideHeader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.quickGuideTitleGroup {
+    min-width: 0;
+    flex: 1 1 220px;
+}
+
+.quickGuideBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #b45309;
+}
+
+:global(body.dark-mode) .quickGuideBadge,
+:global(html.dark-mode) .quickGuideBadge {
+    color: #fbbf24;
+}
+
+.quickGuideHeadline {
+    margin: 2px 0 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--arc-ink);
+    line-height: 1.35;
+}
+
+.quickGuideActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.quickGuideToggleBtn,
+.quickGuideDemoBtn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+.quickGuideToggleBtn {
+    border: 1px solid var(--arc-border);
+    background: var(--arc-surface);
+    color: var(--arc-ink);
+}
+
+.quickGuideDemoBtn {
+    border: none;
+    background: #0369a1;
+    color: #ffffff;
+}
+
+.quickGuideToggleBtn:active,
+.quickGuideDemoBtn:active {
+    transform: scale(0.98);
+}
+
+.quickGuideToggleBtn:focus-visible,
+.quickGuideDemoBtn:focus-visible,
+.demoStepDot:focus-visible {
+    outline: 2px solid #fbbf24;
+    outline-offset: 2px;
+}
+
+.quickGuideBody {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--arc-border);
+}
+
+.quickGuideSteps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 8px;
+}
+
+.quickGuideStep {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--arc-surface);
+    border: 1px solid var(--arc-border);
+    font-size: 0.82rem;
+    line-height: 1.42;
+    color: var(--arc-ink);
+}
+
+.quickGuideStepNum {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #b91c1c;
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.quickGuideStepText {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.quickGuideLegend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.quickGuideLegendPill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--arc-surface);
+    border: 1px solid var(--arc-border);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--arc-ink);
+}
+
+.quickGuideLegendToken {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #fde68a;
+    font-weight: 800;
+    font-size: 0.76rem;
+}
+
+/* Native <dialog> How To Play Modal */
+.howToNativeDialog {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    max-width: none;
+    max-height: none;
+    width: 100%;
+    height: 100%;
+    color: inherit;
+}
+
+.howToNativeDialog[open] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+}
+
+.howToNativeDialog:modal {
+    overscroll-behavior: contain;
+}
+
+.howToNativeDialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(15, 23, 42, 0.75);
+    backdrop-filter: blur(6px);
+}
+
+.symbolLegendGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.symbolLegendItem {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: var(--arc-surface);
+    border: 1px solid var(--arc-border);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--arc-ink);
+}
+
+.symbolLegendBadge {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #fde68a;
+    font-weight: 800;
+    font-size: 0.76rem;
+}
+
+.demoControls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.demoStepDots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.demoStepDot {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--arc-border);
+    background: var(--arc-surface);
+    color: var(--arc-ink);
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.demoStepDotActive {
+    background: #b91c1c;
+    border-color: #b91c1c;
+    color: #ffffff;
+}
+
+.demoQuizCard {
+    width: 100%;
+    max-width: 320px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--arc-surface);
+    border: 1.5px solid var(--arc-border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.demoQuizHeader {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: var(--arc-muted);
+}
+
+.demoQuizMathsPrompt {
+    font-size: 1.35rem;
+    font-weight: 900;
+    text-align: center;
+    color: var(--arc-ink);
+}
+
+.demoQuizGeoPrompt {
+    font-size: 0.92rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--arc-ink);
+}
+
+.demoQuizOptions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.demoQuizStack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.demoQuizOpt {
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--arc-border);
+    background: var(--arc-surface-2);
+    color: var(--arc-ink);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.demoQuizOptCorrect {
+    border-color: #15803d;
+    background: #15803d;
+    color: #ffffff;
+}
+
+.demoBriefBox {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: var(--arc-ink);
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+@media (max-width: 576px) {
+    .quickGuideActions {
+        width: 100%;
+    }
+
+    .quickGuideToggleBtn,
+    .quickGuideDemoBtn {
+        flex: 1 1 auto;
+    }
+
+    .quickGuideSteps {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

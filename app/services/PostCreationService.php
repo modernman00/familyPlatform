@@ -18,6 +18,59 @@ use Src\functionality\middleware\FileUploadProcess;
 final class PostCreationService
 {
     /**
+     * Deduplicate byte-identical uploaded files inside a multi-file $_FILES['post_img'] payload.
+     *
+     * @param array<string, mixed> $files
+     * @return array<string, mixed>
+     */
+    public static function deduplicateUploadedFiles(array $files): array
+    {
+        if (!isset($files['name']) || !is_array($files['name'])) {
+            return $files;
+        }
+
+        $count = count($files['name']);
+        $seenHashes = [];
+        $keptIndices = [];
+
+        for ($i = 0; $i < $count; $i++) {
+            $err = $files['error'][$i] ?? UPLOAD_ERR_NO_FILE;
+            $tmp = $files['tmp_name'][$i] ?? '';
+            if ($err === UPLOAD_ERR_OK && is_string($tmp) && $tmp !== '' && is_file($tmp)) {
+                $hash = hash_file('sha256', $tmp);
+                if ($hash !== false) {
+                    if (isset($seenHashes[$hash])) {
+                        continue;
+                    }
+                    $seenHashes[$hash] = true;
+                }
+            }
+            $keptIndices[] = $i;
+        }
+
+        if (count($keptIndices) === $count) {
+            return $files;
+        }
+
+        $deduped = [];
+        foreach ($files as $key => $values) {
+            if (!is_array($values)) {
+                $deduped[$key] = $values;
+                continue;
+            }
+            $filtered = [];
+            foreach ($keptIndices as $idx) {
+                if (array_key_exists($idx, $values)) {
+                    $filtered[] = $values[$idx];
+                }
+            }
+            $deduped[$key] = $filtered;
+        }
+
+        return $deduped;
+    }
+
+    /**
      * Validate an external media URL against SSRF (scheme, host, and private/reserved IP ranges).
      */
     private static function isValidExternalMediaUrl(string $url): bool
@@ -191,6 +244,11 @@ final class PostCreationService
             // image optimisation, and DB transactions so concurrent AJAX/video requests never queue.
             if (session_status() === PHP_SESSION_ACTIVE) {
                 session_write_close();
+            }
+
+            // Deduplicate byte-identical uploaded files (skip for Then & Now's explicit 2-slot contract)
+            if (!$isThenNow && !empty($_FILES['post_img']) && is_array($_FILES['post_img'])) {
+                $_FILES['post_img'] = self::deduplicateUploadedFiles($_FILES['post_img']);
             }
 
             // Sovereign Media Safety Gate (Option A: Perceptual Hashing & Adult Media Screening)

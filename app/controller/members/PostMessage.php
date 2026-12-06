@@ -974,6 +974,10 @@ final class PostMessage
             }
 
             $existingRawMessage = (string)($post['postMessage'] ?? '');
+            $preservedLocalVideos = preg_match_all('~/resources/videos/posts/[^\s"\'<>]+~i', $existingRawMessage, $existingVideoMatches) > 0
+                ? array_values(array_unique($existingVideoMatches[0]))
+                : [];
+
             $incomingMessage = array_key_exists('postMessage', $input)
                 ? (string)$input['postMessage']
                 : \App\dto\PostDto::stripStyleToken($existingRawMessage);
@@ -987,11 +991,19 @@ final class PostMessage
                 ? \App\dto\PostDto::cleanPostStyle($input['post_style'])
                 : (\App\dto\PostDto::extractStyleFromMessage($cleanMessageStr) ?? \App\dto\PostDto::extractStyleFromMessage($existingRawMessage));
 
+            $cleanMessageStr = \App\dto\PostDto::stripStyleToken($cleanMessageStr);
+            foreach ($preservedLocalVideos as $localVidUrl) {
+                if (!str_contains($cleanMessageStr, $localVidUrl)) {
+                    $cleanMessageStr = $cleanMessageStr !== ''
+                        ? ($cleanMessageStr . "\n\n" . $localVidUrl)
+                        : $localVidUrl;
+                }
+            }
             if ($resolvedStyle !== null) {
                 $cleanMessageStr = \App\dto\PostDto::embedStyleToken($cleanMessageStr, $resolvedStyle);
-            } else {
-                $cleanMessageStr = \App\dto\PostDto::stripStyleToken($cleanMessageStr);
             }
+
+            $cleanDisplayText = \App\model\Post::cleanDisplayCaption($cleanMessageStr);
 
             if (array_key_exists('postMessage', $input) || array_key_exists('post_style', $input)) {
                 (new Update('post'))->updateTable(
@@ -1009,7 +1021,7 @@ final class PostMessage
                         'post',
                         (string)$postNo,
                         (string)$userId,
-                        \App\dto\PostDto::stripStyleToken($cleanMessageStr)
+                        $cleanDisplayText
                     );
                 } catch (\Throwable $th) {
                     error_log('[PostMessage::updatePost hashtags] ' . $th->getMessage());
@@ -1017,11 +1029,12 @@ final class PostMessage
             }
 
             // Warm up and resolve link preview
-            $linkPreview = \App\services\LinkPreviewService::getPreviewForPostText(\App\dto\PostDto::stripStyleToken($cleanMessageStr));
+            $linkPreview = \App\services\LinkPreviewService::getPreviewForPostText($cleanDisplayText);
 
             Pusher::broadcastToFamily((string) ($post['postFamCode'] ?? ''), 'update-post', [
                 'postNo' => $postNo,
                 'postMessage' => $cleanMessageStr,
+                'displayMessage' => $cleanDisplayText,
                 'post_style' => $resolvedStyle,
                 'link_preview' => $linkPreview,
                 'allow_sharing' => $allowSharing,
@@ -1031,6 +1044,7 @@ final class PostMessage
                 'status' => 'post updated successfully',
                 'post_no' => $postNo,
                 'postMessage' => $cleanMessageStr,
+                'displayMessage' => $cleanDisplayText,
                 'post_style' => $resolvedStyle,
                 'allow_sharing' => $allowSharing,
             ]);

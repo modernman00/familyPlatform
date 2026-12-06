@@ -1,9 +1,14 @@
-{{-- Living Heirloom 2.5D Facial Depth, Talking Lip-Sync & Re-Emotion Studio --}}
+{{-- Living Heirloom Photo-to-Video, WebGL2 478-Point Delaunay Morph & Voice Lip-Sync Studio --}}
 {{-- Engineered by the Advanced Technology Group (ATG) --}}
 @push('styles')
 <link rel="stylesheet" href="/public/css/studio-pip.css?v={{ assetVersion('css/studio-pip.css') }}">
 @endpush
-<style>
+@php
+    $presetsList = $motionPresets ?? \App\services\LivingMotionVideoService::getPresetsForUi();
+    $voicesMap = $ttsVoices ?? \App\services\LivingMotionVideoService::TTS_VOICES;
+    $capsInfo = $livingMotionCaps ?? ['label' => 'ATG Neural Photo-to-Video', 'ffmpeg_available' => false];
+@endphp
+<style nonce="{{ csp_nonce($nonce ?? null) }}">
 .lh-card {
     background: var(--card, #ffffff);
     border: 1px solid var(--border, #e2e8f0);
@@ -12,14 +17,14 @@
 .lh-state-badge {
     font-size: 12px;
     font-weight: 700;
-    color: #475569;
+    color: #334155;
     background: #f1f5f9;
-    padding: 4px 12px;
+    padding: 5px 12px;
     border-radius: 999px;
 }
 .lh-title {
     color: #0f172a;
-    font-size: 1.3rem;
+    font-size: 1.35rem;
     font-weight: 800;
     margin: 0 0 6px 0;
 }
@@ -31,7 +36,7 @@
 }
 .lh-hint {
     font-size: 12px;
-    color: #64748b;
+    color: #475569;
     margin-top: 8px;
 }
 .lh-panel {
@@ -42,13 +47,86 @@
     font-size: 13px;
     color: #0f172a;
 }
+.lh-preset-pill {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.lh-preset-pill:hover {
+    border-color: #d97706;
+    background: #fffbeb;
+}
+.lh-preset-pill.is-active {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+}
+.lh-stage-shell {
+    position: relative;
+    display: inline-block;
+    width: 300px;
+    max-width: 100%;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #0f172a;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+.lh-generating-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: rgba(15, 23, 42, 0.86);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 18px;
+    text-align: center;
+    backdrop-filter: blur(4px);
+}
+.lh-stage-mode-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.lh-stage-mode-btn.is-active {
+    background: #b45309;
+    border-color: #b45309;
+    color: #ffffff;
+}
 .lh-btn-secondary {
     min-height: 44px;
+    min-width: 44px;
     background: #ffffff;
     border: 1px solid #cbd5e1;
     border-radius: 10px;
-    color: #334155;
+    color: #1e293b;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 .lh-btn-export {
     min-height: 46px;
@@ -69,6 +147,7 @@
 }
 .lh-btn-dark {
     min-height: 44px;
+    min-width: 44px;
     background: #0f172a;
     color: #ffffff;
     border: 0;
@@ -84,7 +163,33 @@
     gap: 10px;
     margin-top: 16px;
     padding-top: 14px;
-    border-top: 1px solid #f1f5f9;
+    border-top: 1px solid #e2e8f0;
+}
+.lh-action-bar button {
+    min-height: 46px !important;
+    min-width: 44px;
+    padding: 10px 18px !important;
+    line-height: 1.25;
+}
+.lh-card select.form-select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+    padding-right: 2.25rem !important;
+}
+.lh-card select.form-select::picker-icon {
+    display: none !important;
+}
+.lh-card input.form-control,
+.lh-card input.form-control::placeholder {
+    text-transform: none !important;
 }
 
 body.dark-mode .lh-card,
@@ -102,8 +207,8 @@ body.dark-theme .lh-state-badge,
 html.dark .lh-state-badge,
 html.dark-mode .lh-state-badge {
     background: #1e293b !important;
-    color: #cbd5e1 !important;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e2e8f0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14);
 }
 body.dark-mode .lh-title,
 body.dark-mode .lh-panel-label,
@@ -138,19 +243,38 @@ html.dark-mode .lh-panel {
     border-color: rgba(255, 255, 255, 0.12) !important;
     color: #f8fafc !important;
 }
+body.dark-mode .lh-preset-pill,
+body.dark-mode .lh-stage-mode-btn,
 body.dark-mode .lh-btn-secondary,
 body.dark-mode .lh-btn-export,
+body.dark-theme .lh-preset-pill,
+body.dark-theme .lh-stage-mode-btn,
 body.dark-theme .lh-btn-secondary,
 body.dark-theme .lh-btn-export,
+[data-bs-theme="dark"] .lh-preset-pill,
+[data-bs-theme="dark"] .lh-stage-mode-btn,
 [data-bs-theme="dark"] .lh-btn-secondary,
 [data-bs-theme="dark"] .lh-btn-export,
+html.dark .lh-preset-pill,
+html.dark .lh-stage-mode-btn,
 html.dark .lh-btn-secondary,
 html.dark .lh-btn-export,
+html.dark-mode .lh-preset-pill,
+html.dark-mode .lh-stage-mode-btn,
 html.dark-mode .lh-btn-secondary,
 html.dark-mode .lh-btn-export {
     background: #232c40 !important;
-    border-color: rgba(255, 255, 255, 0.18) !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
     color: #f8fafc !important;
+}
+body.dark-mode .lh-preset-pill.is-active,
+body.dark-theme .lh-preset-pill.is-active,
+[data-bs-theme="dark"] .lh-preset-pill.is-active,
+html.dark .lh-preset-pill.is-active,
+html.dark-mode .lh-preset-pill.is-active {
+    background: #d97706 !important;
+    border-color: #f59e0b !important;
+    color: #ffffff !important;
 }
 body.dark-mode .lh-btn-dark,
 body.dark-theme .lh-btn-dark,
@@ -182,14 +306,15 @@ html.dark-mode .lh-action-bar {
     border-top-color: rgba(255, 255, 255, 0.1) !important;
 }
 </style>
+
 <div class="card p-4 p-md-5 mb-4 shadow-sm lh-card" x-data="livingHeirloomPip()" x-init="initHeirloomPip()">
     <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
         <span class="lh-animator-pill" style="font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; padding:4px 12px; border-radius:999px;">
-            ✨ Living Heirloom Animator v2
+            🎬 Living Motion Photo-to-Video Engine
         </span>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <span id="heirloomStateBadge" class="lh-state-badge">
-                Mode: Ready to Animate
+                Ready for Photo-to-Video
             </span>
             <button type="button" class="spip-trigger" @click="togglePipPopout()" :aria-pressed="pipForced && !pipMinimised" title="Pop out preview while editing">
                 <i class="bi bi-pip" aria-hidden="true"></i>
@@ -199,33 +324,50 @@ html.dark-mode .lh-action-bar {
     </div>
 
     <h2 class="lh-title">
-        Bring Loved Ones &amp; Deceased Grandparents to Life
+        Turn Any Family Portrait into a Real Living Video
     </h2>
     <p class="lh-subtitle">
-        Upload a portrait or select a relative from your Family Tree. Apply natural breathing, eye-blinking, re-emotion expressions, and real-time voice lip-sync.
+        Make loved ones and cherished ancestors genuinely <strong>smile, speak a tribute, wave, laugh, or nod</strong> with identity-locked neural video frames, MediaPipe 478-point Delaunay face morphing, and real voice lip-sync.
     </p>
 
     <div class="row g-4 align-items-start">
-        <!-- Left: Portrait Canvas + Live Tribute Caption -->
+        <!-- Left: Photo-to-Video Stage -->
         <div class="col-md-5 text-center">
-            <div id="heirloomStageWrap" style="position:relative; display:inline-block;">
-                <canvas id="heirloomCanvas" width="1120" height="1280" style="width:280px; max-width:100%; height:auto; background:#1e1b18; border-radius:18px; box-shadow:0 8px 24px rgba(0,0,0,0.15); border:1px solid rgba(217,119,6,0.25); touch-action:none;"></canvas>
-                <div id="heirloomCaptionOverlay" class="d-none" style="position:absolute; left:12px; right:12px; bottom:14px; background:rgba(15,23,42,0.86); color:#ffffff; padding:8px 12px; border-radius:10px; font-size:12.5px; font-weight:600; line-height:1.35;"></div>
+            <div id="heirloomStageWrap" class="lh-stage-shell">
+                <video id="heirloomVideoPlayer" class="d-none w-100" controls autoplay playsinline style="display:block; aspect-ratio:8/9; object-fit:cover; background:#0f172a;"></video>
+                <canvas id="heirloomCanvas" width="512" height="576" style="width:100%; height:auto; display:block; aspect-ratio:8/9; background:#1e1b18; touch-action:none;"></canvas>
+
+                <div id="heirloomGeneratingOverlay" class="lh-generating-overlay d-none" role="status" aria-live="polite">
+                    <div class="spinner-border text-warning" role="status" aria-hidden="true"></div>
+                    <div id="heirloomProgressLabel" style="font-weight:800; font-size:14px;">Analysing portrait…</div>
+                    <div id="heirloomProgressSub" style="font-size:12px; color:#cbd5e1;">Generating expression &amp; gesture keyframes</div>
+                </div>
+
+                <div id="heirloomCaptionOverlay" class="d-none" style="position:absolute; left:12px; right:12px; bottom:14px; z-index:4; background:rgba(15,23,42,0.86); color:#ffffff; padding:8px 12px; border-radius:10px; font-size:12.5px; font-weight:600; line-height:1.35;"></div>
             </div>
-            <div class="lh-hint">Move pointer or tilt phone for 2.5D parallax</div>
+
+            <div id="heirloomStageSwitch" class="d-none justify-content-center gap-2 mt-2" role="group" aria-label="Stage view mode">
+                <button type="button" id="lhShowMp4Btn" class="lh-stage-mode-btn is-active">🎬 MP4 Video</button>
+                <button type="button" id="lhShowMorphBtn" class="lh-stage-mode-btn">✨ Interactive Morph</button>
+            </div>
+
+            <div id="heirloomProviderInfo" class="lh-hint">
+                Engine: {{ e($capsInfo['label'] ?? 'ATG Neural Photo-to-Video') }}
+            </div>
 
             <audio id="heirloomVoiceAudio" class="w-100 mt-2 d-none" controls></audio>
         </div>
 
         <!-- Right: Controls -->
         <div class="col-md-7">
+            <!-- 1. Portrait Source -->
             <div class="p-3 rounded-4 mb-3 lh-panel">
-                <label for="heirloomUploadInput" class="form-label fw-bold lh-panel-label">1. Portrait Source</label>
+                <label for="heirloomUploadInput" class="form-label fw-bold lh-panel-label">1. Choose Portrait Photo</label>
                 <input type="file" id="heirloomUploadInput" accept="image/jpeg,image/png,image/webp" class="form-control mb-2" style="min-height:44px;">
 
                 @if(!empty($treeInventory['photographed']))
                 <select id="heirloomTreePortraitSelect" class="form-select mb-2" style="min-height:44px;" aria-label="Choose Family Tree Portrait">
-                    <option value="">-- Or select a relative from Family Tree --</option>
+                    <option value="">-- Or select a relative from your Family Tree --</option>
                     @foreach($treeInventory['photographed'] as $pm)
                         <option value="{{ $pm['photo_url'] }}">{{ $pm['full_name'] }}</option>
                     @endforeach
@@ -233,42 +375,84 @@ html.dark-mode .lh-action-bar {
                 @endif
 
                 <button type="button" id="loadSampleAncestorBtn" class="btn btn-sm fw-bold lh-btn-secondary">
-                    Load Vintage Sample Portrait 👵
+                    Reset Sample Portrait 👵
                 </button>
             </div>
 
-            <!-- Expression & Re-Emotion -->
+            <!-- 2. Motion & Gesture Action -->
             <div class="p-3 rounded-4 mb-3 lh-panel">
-                <label for="heirloomEmotionSelect" class="form-label fw-bold lh-panel-label">2. Expression &amp; Re-Emotion</label>
-                <div class="d-flex flex-wrap gap-2">
-                    <select id="heirloomEmotionSelect" class="form-select" style="min-height:44px; flex:1 1 180px;">
-                        <option value="serene">Serene Breathing &amp; Blink</option>
-                        <option value="warm_smile">Warm Smile</option>
-                        <option value="nostalgic_nod">Nostalgic Nod</option>
-                        <option value="joyful_laugh">Joyful Laugh</option>
-                    </select>
-                    <button type="button" id="neuralReEmotionBtn" data-spin="true" class="btn fw-bold"
-                        style="min-height:44px; background:#7c3aed; color:#ffffff; border:0; border-radius:10px; white-space:nowrap; flex-shrink:0;">
-                        AI Re-Emotion Keyframe ✨
-                    </button>
+                <span class="form-label d-block fw-bold lh-panel-label mb-2">2. Choose Video Action (Smile, Talk or Gesture)</span>
+                <div class="d-flex flex-wrap gap-2 mb-2" id="heirloomMotionPresetGroup" role="radiogroup" aria-label="Photo-to-video motion presets">
+                    @foreach($presetsList as $idx => $preset)
+                        <button type="button"
+                            class="lh-preset-pill {{ $idx === 0 ? 'is-active' : '' }}"
+                            data-motion-preset="{{ $preset['key'] }}"
+                            title="{{ $preset['tagline'] }}"
+                            aria-pressed="{{ $idx === 0 ? 'true' : 'false' }}">
+                            <span aria-hidden="true">{{ $preset['icon'] }}</span>
+                            <span>{{ $preset['label'] }}</span>
+                        </button>
+                    @endforeach
                 </div>
+                <label for="heirloomCustomPromptInput" class="form-label small lh-hint mb-1">Optional custom motion direction (max 160 characters)</label>
+                <input type="text" id="heirloomCustomPromptInput" class="form-control" maxlength="160"
+                    placeholder="e.g. Smile warmly, wave gently with right hand, and nod"
+                    style="min-height:44px;">
             </div>
 
-            <!-- Voice Lip-Sync & Tribute -->
+            <!-- 3. Voice & Speech (Own Voice or AI Voice) -->
             <div class="p-3 rounded-4 mb-3 lh-panel">
-                <label for="heirloomTributeInput" class="form-label fw-bold lh-panel-label">3. Make Portrait Talk (Voice Capsule or Tribute Caption)</label>
-                <div class="d-flex flex-wrap gap-2 mb-2">
-                    <input type="file" id="heirloomAudioUpload" accept="audio/*" class="form-control" style="min-height:44px; flex:1 1 200px;" aria-label="Upload recorded voice note">
+                <label for="heirloomTributeInput" class="form-label fw-bold lh-panel-label">3. Make Portrait Talk (Use Your Own Voice or AI Voice)</label>
+                <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+                    <input type="file" id="heirloomAudioUpload" accept="audio/wav,audio/mpeg,audio/mp3,audio/webm,audio/ogg,audio/mp4,.wav,.mp3,.m4a,.webm,.ogg" class="form-control" style="min-height:44px; flex:1 1 200px;" aria-label="Upload your own voice note">
                     <button type="button" id="recordVoiceBtn" class="btn fw-bold"
-                        style="min-height:44px; background:#be123c; color:#ffffff; border:0; border-radius:10px; white-space:nowrap; flex-shrink:0;">
-                        🎙️ Record Voice
+                        style="min-height:44px; min-width:44px; background:#be123c; color:#ffffff; border:0; border-radius:10px; white-space:nowrap; flex-shrink:0;">
+                        🎙️ Record My Voice
+                    </button>
+                </div>
+                <div id="ownVoiceStatusRow" class="d-none align-items-center justify-content-between flex-wrap gap-2 p-2 mb-2 rounded-3" style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
+                    <span id="ownVoiceStatusLabel" class="small fw-bold" style="color:#047857;">🎙️ Using your own voice</span>
+                    <button type="button" id="clearVoiceBtn" class="btn btn-sm lh-btn-secondary fw-bold" style="min-height:44px; min-width:44px;">
+                        ✕ Remove Voice
                     </button>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <input type="text" id="heirloomTributeInput" class="form-control" placeholder="e.g. Always remember where you come from..." style="min-height:44px; flex:1 1 200px;">
-                    <button type="button" id="speakTributeBtn" class="btn fw-bold lh-btn-dark">
-                        Animate Speech 💬
-                    </button>
+                    <input type="text" id="heirloomTributeInput" class="form-control" maxlength="500"
+                        placeholder="Optional spoken tribute (AI voice)..."
+                        style="min-height:44px; flex:1 1 200px;">
+                    <select id="heirloomVoiceSelect" class="form-select" aria-label="Choose natural AI voice" style="min-height:44px; flex:0 1 175px;">
+                        @foreach($voicesMap as $vKey => $vLabel)
+                            <option value="{{ $vKey }}">{{ $vLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <!-- 4. Format, Group Photo, Music Bed & Vintage Restoration -->
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2" style="border-top: 1px dashed rgba(148,163,184,0.35);">
+                    <select id="heirloomOutputFormatSelect" class="form-select form-select-sm" aria-label="Video export format" style="min-height:44px; flex:1 1 170px;">
+                        <option value="portrait" selected>🖼️ Portrait (Feed)</option>
+                        <option value="story_9_16">📱 9:16 WhatsApp Story</option>
+                    </select>
+                    <select id="heirloomMusicBedSelect" class="form-select form-select-sm" aria-label="Optional background ambient music" style="min-height:44px; flex:1 1 170px;">
+                        <option value="none" selected>🎵 No Music</option>
+                        <option value="warm_piano">🎹 Warm Piano (Ducked)</option>
+                        <option value="gentle_strings">🎻 Gentle Strings (Ducked)</option>
+                    </select>
+                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;" title="Preserves wide framing and applies subtle micro-expressions &amp; slow push-in for every person in the photo">
+                        <input type="checkbox" id="heirloomGroupPhotoCheck" style="width:18px; height:18px; accent-color:#b45309;">
+                        <span>👨‍👩‍👧‍👦 Group Photo</span>
+                    </label>
+                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
+                        <input type="checkbox" id="heirloomRestoreCheck" style="width:18px; height:18px; accent-color:#b45309;">
+                        <span>🕰️ Restore Old Photo</span>
+                    </label>
+                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
+                        <input type="checkbox" id="heirloomBurnCaptionsCheck" checked style="width:18px; height:18px; accent-color:#b45309;">
+                        <span>💬 Burn Captions</span>
+                    </label>
+                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
+                        <input type="checkbox" id="heirloomCinemaZoomCheck" checked style="width:18px; height:18px; accent-color:#b45309;">
+                        <span>🎥 Cinema Zoom</span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -277,18 +461,30 @@ html.dark-mode .lh-action-bar {
     <!-- Primary Action Bar -->
     <div class="lh-action-bar">
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
-            <button type="button" id="startHeirloomAnimBtn" style="min-height:46px; min-width:44px; padding:0 20px; background:linear-gradient(135deg,#d97706,#b45309); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; white-space:nowrap; flex-shrink:0;">
-                <span>Start Living Motion</span>
+            <button type="button" id="generateLivingVideoBtn" data-spin="true"
+                style="min-height:46px; min-width:44px; padding:0 22px; background:linear-gradient(135deg,#d97706,#b45309); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; white-space:nowrap; flex-shrink:0;">
+                <span>Generate Living Video</span>
+                <span aria-hidden="true">🎬</span>
+            </button>
+            <button type="button" id="startHeirloomAnimBtn" class="lh-btn-secondary px-3 fw-bold" style="display:inline-flex; align-items:center; gap:6px;">
+                <span>Play Morph</span>
                 <span aria-hidden="true">✨</span>
             </button>
             <button type="button" id="exportHeirloomClipBtn" data-spin="true" class="lh-btn-export">
-                <span>Export Video Clip 🎬</span>
+                <span>Download Video ⬇️</span>
             </button>
-            <button type="button" id="saveHeirloomBtn" data-spin="true" style="min-height:46px; min-width:44px; padding:0 16px; background:linear-gradient(135deg,#059669,#10b981); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0;">
-                <span>Save to Vault 🏛️</span>
+            <button type="button" id="exportWhatsAppStoryBtn" data-spin="true"
+                style="min-height:46px; min-width:44px; padding:0 16px; background:linear-gradient(135deg,#15803d,#16a34a); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0;"
+                title="Export or share a vertical 9:16 WhatsApp Story MP4 (H.264 Main L3.1)">
+                <span>📲 9:16 WhatsApp Story</span>
             </button>
-            <button type="button" id="postHeirloomFeedBtn" data-spin="true" style="min-height:46px; min-width:44px; padding:0 16px; background:linear-gradient(135deg,#a31621,#be123c); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0;">
-                <span>Post to Family Feed 📣</span>
+            <button type="button" id="saveHeirloomBtn" data-spin="true"
+                style="min-height:46px; min-width:44px; padding:0 16px; background:linear-gradient(135deg,#059669,#10b981); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0;">
+                <span>Save Video to Vault 🏛️</span>
+            </button>
+            <button type="button" id="postHeirloomFeedBtn" data-spin="true"
+                style="min-height:46px; min-width:44px; padding:0 16px; background:linear-gradient(135deg,#a31621,#be123c); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0;">
+                <span>Post Video to Feed 📣</span>
             </button>
         </div>
         <div id="heirloomFeedback" style="font-size:13px; color:#047857; font-weight:700; display:none;">
@@ -306,6 +502,8 @@ html.dark-mode .lh-action-bar {
 </div>
 
 <script src="/public/js/studio-pip.js?v={{ assetVersion('js/studio-pip.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
+<script src="/public/js/atg-living-motion-engine.js?v={{ assetVersion('js/atg-living-motion-engine.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
+<script src="/public/js/heirloom-animator.js?v={{ assetVersion('js/heirloom-animator.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
 function livingHeirloomPip() {
     var base = window.FPStudioPip ? window.FPStudioPip.create({
@@ -350,41 +548,130 @@ function livingHeirloomPip() {
     });
 }
 </script>
-<script src="/public/js/heirloom-animator.js"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
 document.addEventListener('DOMContentLoaded', function() {
     var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
     var canvas = document.getElementById('heirloomCanvas');
+    var videoPlayer = document.getElementById('heirloomVideoPlayer');
+    var stageSwitch = document.getElementById('heirloomStageSwitch');
+    var showMp4Btn = document.getElementById('lhShowMp4Btn');
+    var showMorphBtn = document.getElementById('lhShowMorphBtn');
+    var overlayEl = document.getElementById('heirloomGeneratingOverlay');
+    var progressLabel = document.getElementById('heirloomProgressLabel');
+    var progressSub = document.getElementById('heirloomProgressSub');
+    var providerInfo = document.getElementById('heirloomProviderInfo');
+
+    var generateBtn = document.getElementById('generateLivingVideoBtn');
     var startBtn = document.getElementById('startHeirloomAnimBtn');
     var sampleBtn = document.getElementById('loadSampleAncestorBtn');
     var saveBtn = document.getElementById('saveHeirloomBtn');
     var postFeedBtn = document.getElementById('postHeirloomFeedBtn');
     var exportBtn = document.getElementById('exportHeirloomClipBtn');
-    var reEmotionBtn = document.getElementById('neuralReEmotionBtn');
-    var emotionSelect = document.getElementById('heirloomEmotionSelect');
+    var waStoryBtn = document.getElementById('exportWhatsAppStoryBtn');
     var uploadInput = document.getElementById('heirloomUploadInput');
     var treeSelect = document.getElementById('heirloomTreePortraitSelect');
     var audioUpload = document.getElementById('heirloomAudioUpload');
     var audioEl = document.getElementById('heirloomVoiceAudio');
     var recordBtn = document.getElementById('recordVoiceBtn');
-    var speakBtn = document.getElementById('speakTributeBtn');
     var tributeInput = document.getElementById('heirloomTributeInput');
+    var voiceSelect = document.getElementById('heirloomVoiceSelect');
+    var outputFormatSelect = document.getElementById('heirloomOutputFormatSelect');
+    var musicBedSelect = document.getElementById('heirloomMusicBedSelect');
+    var groupPhotoCheck = document.getElementById('heirloomGroupPhotoCheck');
+    var restoreCheck = document.getElementById('heirloomRestoreCheck');
+    var burnCaptionsCheck = document.getElementById('heirloomBurnCaptionsCheck');
+    var cinemaZoomCheck = document.getElementById('heirloomCinemaZoomCheck');
+    var customPromptInput = document.getElementById('heirloomCustomPromptInput');
     var captionOverlay = document.getElementById('heirloomCaptionOverlay');
     var badge = document.getElementById('heirloomStateBadge');
     var feedback = document.getElementById('heirloomFeedback');
+    var presetButtons = document.querySelectorAll('[data-motion-preset]');
 
-    var activePortraitLabel = 'Great-Grandparent Portrait';
-    var activePortraitDataUrl = '';
+    var activePortraitLabel = 'Family Portrait';
+    var activePortraitSource = '';
+    var activeMotionPreset = 'warm_smile';
+    var activeVideoUrl = '';
+    var activeVideoFormat = 'portrait';
+    var activeVideoFingerprint = '';
+    var activeAudioBase64 = '';
+    var activeKeyframes = [];
     var animator = null;
+    var progressTimer = null;
 
-    if (!canvas || typeof LivingHeirloomAnimator === 'undefined') return;
+    if (!canvas || (typeof AtgLivingHeirloomMotionStage === 'undefined' && typeof AtgLivingMotionEngine === 'undefined')) return;
 
-    animator = new LivingHeirloomAnimator(canvas, {
-        enableParallax: true,
-        enableBlink: true,
-        enableBreathing: true,
-        breathPeriodSec: 4.2
-    });
+    animator = typeof AtgLivingHeirloomMotionStage !== 'undefined'
+        ? new AtgLivingHeirloomMotionStage(canvas)
+        : new AtgLivingMotionEngine(canvas);
+    animator.setEmotionMode(activeMotionPreset);
+
+    function showAlert(msg, type) {
+        if (typeof window.swalToast === 'function') {
+            window.swalToast(msg, type || 'info');
+        } else if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: type === 'error' ? 'error' : 'info', title: 'Living Motion', text: msg });
+        } else {
+            alert(msg);
+        }
+    }
+
+    function setStageView(mode) {
+        var useMp4 = mode === 'mp4' && Boolean(activeVideoUrl);
+        if (videoPlayer) {
+            videoPlayer.classList.toggle('d-none', !useMp4);
+        }
+        canvas.classList.toggle('d-none', useMp4);
+        if (showMp4Btn) showMp4Btn.classList.toggle('is-active', useMp4);
+        if (showMorphBtn) showMorphBtn.classList.toggle('is-active', !useMp4);
+        if (useMp4 && videoPlayer && typeof videoPlayer.play === 'function') {
+            videoPlayer.play().catch(function() {});
+        }
+    }
+
+    function setGeneratingState(busy, label, sub) {
+        if (progressTimer) {
+            clearInterval(progressTimer);
+            progressTimer = null;
+        }
+        if (overlayEl) {
+            overlayEl.classList.toggle('d-none', !busy);
+        }
+        if (generateBtn) {
+            generateBtn.disabled = busy;
+            if (window.ScoreTenantSpinner) {
+                if (busy) window.ScoreTenantSpinner.start(generateBtn);
+                else window.ScoreTenantSpinner.stop(generateBtn);
+            }
+        }
+        if (busy) {
+            if (progressLabel) progressLabel.textContent = label || 'Analysing portrait…';
+            if (progressSub) progressSub.textContent = sub || 'Generating sequential facial expressions';
+            var stages = [
+                ['Analysing facial landmarks…', 'Mapping 478 expression anchors'],
+                ['Generating neural motion frames…', 'Creating natural smile, speech & gesture keyframes'],
+                ['Interpolating smooth video…', 'Compiling H.264 MP4 & audio lip-sync']
+            ];
+            var step = 0;
+            progressTimer = setInterval(function() {
+                step = (step + 1) % stages.length;
+                if (progressLabel) progressLabel.textContent = stages[step][0];
+                if (progressSub) progressSub.textContent = stages[step][1];
+            }, 3400);
+        }
+    }
+
+    function resetGeneratedOutput() {
+        activeVideoUrl = '';
+        activeVideoFingerprint = '';
+        activeKeyframes = [];
+        if (videoPlayer) {
+            videoPlayer.pause();
+            videoPlayer.removeAttribute('src');
+            videoPlayer.classList.add('d-none');
+        }
+        if (stageSwitch) stageSwitch.classList.add('d-none');
+        canvas.classList.remove('d-none');
+    }
 
     function loadSourceIntoAnimator(src, label) {
         var cleanSrc = typeof src === 'string' ? src.trim() : '';
@@ -392,71 +679,110 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!/^(?:https?:|data:|blob:|\/)/i.test(cleanSrc)) {
             cleanSrc = '/' + cleanSrc;
         }
-        activePortraitDataUrl = cleanSrc;
+        activePortraitSource = cleanSrc;
         if (label) activePortraitLabel = label.trim();
-        if (badge) badge.textContent = 'Mode: Loading ' + activePortraitLabel + '…';
+        resetGeneratedOutput();
+        if (badge) badge.textContent = 'Loading ' + activePortraitLabel + '…';
         animator.loadImage(cleanSrc).then(function() {
-            if (badge) badge.textContent = 'Mode: ' + activePortraitLabel + ' Loaded';
+            if (badge) badge.textContent = activePortraitLabel + ' Ready';
         }).catch(function() {
-            if (badge) badge.textContent = 'Mode: Unable to load portrait';
+            if (badge) badge.textContent = 'Unable to load portrait';
         });
     }
 
     window.__heirloomLoadExternalPortrait = function(src, label) {
         loadSourceIntoAnimator(src, label);
-        if (!animator.isRunning) {
-            animator.start();
-            startBtn.querySelector('span').textContent = 'Pause Motion';
-        }
     };
 
     var initSample = function() {
         var temp = document.createElement('canvas');
-        temp.width = 280;
-        temp.height = 320;
+        temp.width = 512;
+        temp.height = 576;
         var tCtx = temp.getContext('2d');
+        var grad = tCtx.createLinearGradient(0, 0, 512, 576);
+        grad.addColorStop(0, '#332920');
+        grad.addColorStop(1, '#1a140f');
+        tCtx.fillStyle = grad;
+        tCtx.fillRect(0, 0, 512, 576);
 
-        var bgGrad = tCtx.createRadialGradient(140, 160, 40, 140, 160, 170);
-        bgGrad.addColorStop(0, '#5c4d3c');
-        bgGrad.addColorStop(1, '#241b14');
-        tCtx.fillStyle = bgGrad;
-        tCtx.fillRect(0, 0, 280, 320);
-
-        tCtx.fillStyle = '#d2bba0';
+        // Warm portrait placeholder silhouette prompting user to upload or select a relative
+        tCtx.fillStyle = 'rgba(245, 158, 11, 0.14)';
         tCtx.beginPath();
-        tCtx.ellipse(140, 140, 52, 68, 0, 0, Math.PI * 2);
+        tCtx.arc(256, 220, 82, 0, Math.PI * 2);
+        tCtx.fill();
+        tCtx.beginPath();
+        tCtx.ellipse(256, 445, 145, 115, 0, 0, Math.PI * 2);
         tCtx.fill();
 
-        tCtx.fillStyle = '#1c140e';
-        tCtx.beginPath();
-        tCtx.ellipse(140, 260, 95, 75, 0, 0, Math.PI * 2);
-        tCtx.fill();
+        tCtx.fillStyle = '#fde68a';
+        tCtx.font = '700 20px system-ui, -apple-system, sans-serif';
+        tCtx.textAlign = 'center';
+        tCtx.fillText('Upload or Select a Family Portrait', 256, 520);
 
-        tCtx.fillStyle = '#3d2817';
-        tCtx.beginPath();
-        tCtx.arc(120, 130, 4, 0, Math.PI * 2);
-        tCtx.arc(160, 130, 4, 0, Math.PI * 2);
-        tCtx.fill();
-
-        tCtx.strokeStyle = '#5a3d28';
-        tCtx.lineWidth = 2;
-        tCtx.beginPath();
-        tCtx.arc(140, 162, 14, 0.2, Math.PI - 0.2);
-        tCtx.stroke();
-
-        loadSourceIntoAnimator(temp.toDataURL('image/jpeg', 0.9), 'Vintage Heirloom Portrait');
+        loadSourceIntoAnimator(temp.toDataURL('image/jpeg', 0.92), 'Sample Portrait');
     };
 
-    initSample();
+    // Prefer first real photographed relative from Family Tree if available
+    if (treeSelect && treeSelect.options && treeSelect.options.length > 1) {
+        treeSelect.selectedIndex = 1;
+        loadSourceIntoAnimator(treeSelect.value, treeSelect.options[1].textContent || 'Family Relative');
+    } else {
+        initSample();
+    }
 
     if (sampleBtn) sampleBtn.addEventListener('click', initSample);
+
+    function selectMotionPreset(presetKey) {
+        activeMotionPreset = presetKey || 'warm_smile';
+        presetButtons.forEach(function(other) {
+            var active = other.getAttribute('data-motion-preset') === activeMotionPreset;
+            other.classList.toggle('is-active', active);
+            other.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        if (activeMotionPreset === 'group_celebration' && groupPhotoCheck) {
+            var wasGroup = Boolean(groupPhotoCheck.checked);
+            groupPhotoCheck.checked = true;
+            if (animator && typeof animator.setGroupMode === 'function') animator.setGroupMode(true);
+            if (!wasGroup && activePortraitSource) {
+                animator.loadImage(activePortraitSource).catch(function() {});
+            }
+        }
+        animator.setEmotionMode(activeMotionPreset);
+    }
+
+    if (groupPhotoCheck) {
+        groupPhotoCheck.addEventListener('change', function() {
+            if (animator && typeof animator.setGroupMode === 'function') {
+                animator.setGroupMode(Boolean(groupPhotoCheck.checked));
+            }
+            if (activePortraitSource) {
+                animator.loadImage(activePortraitSource).catch(function() {});
+            }
+        });
+    }
+
+    presetButtons.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            selectMotionPreset(btn.getAttribute('data-motion-preset') || 'warm_smile');
+        });
+    });
+
+    if (showMp4Btn) showMp4Btn.addEventListener('click', function() { setStageView('mp4'); });
+    if (showMorphBtn) showMorphBtn.addEventListener('click', function() {
+        setStageView('morph');
+        if (!animator.isRunning) {
+            animator.start();
+            startBtn.querySelector('span').textContent = 'Pause Morph';
+        }
+    });
 
     if (uploadInput) {
         uploadInput.addEventListener('change', function(e) {
             if (e.target.files && e.target.files[0]) {
+                var f = e.target.files[0];
                 var reader = new FileReader();
-                reader.onload = function() { loadSourceIntoAnimator(reader.result, e.target.files[0].name); };
-                reader.readAsDataURL(e.target.files[0]);
+                reader.onload = function() { loadSourceIntoAnimator(reader.result, f.name); };
+                reader.readAsDataURL(f);
             }
         });
     }
@@ -470,141 +796,387 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    if (emotionSelect) {
-        emotionSelect.addEventListener('change', function() {
-            animator.setEmotionMode(emotionSelect.value);
-            if (!animator.isRunning) {
-                animator.start();
-                startBtn.querySelector('span').textContent = 'Pause Motion';
-            }
-            if (badge) badge.textContent = 'Emotion: ' + emotionSelect.options[emotionSelect.selectedIndex].text;
-        });
+    function readBlobAsDataUrl(blob, cb) {
+        var r = new FileReader();
+        r.onload = function() { cb(String(r.result || '')); };
+        r.readAsDataURL(blob);
     }
 
-    if (reEmotionBtn) {
-        reEmotionBtn.addEventListener('click', function() {
-            var src = activePortraitDataUrl || canvas.toDataURL('image/jpeg', 0.9);
-            reEmotionBtn.disabled = true;
-            fetch('/api/heirloom/re-emotion', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
-                body: JSON.stringify({
-                    token: csrfToken,
-                    image_source: src,
-                    emotion: emotionSelect ? emotionSelect.value : 'warm_smile'
-                })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(res) {
-                reEmotionBtn.disabled = false;
-                if (res && res.success && res.image_data_url) {
-                    loadSourceIntoAnimator(res.image_data_url, activePortraitLabel);
-                    animator.setEmotionMode(emotionSelect ? emotionSelect.value : 'warm_smile');
-                    animator.start();
-                    startBtn.querySelector('span').textContent = 'Pause Motion';
-                    if (badge) badge.textContent = 'AI Re-Emotion: ' + res.label;
-                }
-            })
-            .catch(function() { reEmotionBtn.disabled = false; });
-        });
+    var ownVoiceRow = document.getElementById('ownVoiceStatusRow');
+    var ownVoiceLabel = document.getElementById('ownVoiceStatusLabel');
+    var clearVoiceBtn = document.getElementById('clearVoiceBtn');
+
+    function setOwnVoiceState(labelText, objectUrl) {
+        if (ownVoiceRow) {
+            ownVoiceRow.classList.remove('d-none');
+            ownVoiceRow.classList.add('d-flex');
+        }
+        if (ownVoiceLabel) {
+            ownVoiceLabel.textContent = '🎙️ Using your own voice: ' + labelText;
+        }
+        if (audioEl && objectUrl) {
+            audioEl.src = objectUrl;
+            audioEl.classList.remove('d-none');
+            animator.attachAudioElement(audioEl);
+        }
+        selectMotionPreset('talk_tribute');
+        if (badge) badge.textContent = 'Own voice attached — ready to generate';
+    }
+
+    function clearOwnVoiceState() {
+        activeAudioBase64 = '';
+        if (audioUpload) audioUpload.value = '';
+        if (ownVoiceRow) {
+            ownVoiceRow.classList.add('d-none');
+            ownVoiceRow.classList.remove('d-flex');
+        }
+        if (audioEl) {
+            audioEl.pause();
+            audioEl.removeAttribute('src');
+            audioEl.classList.add('d-none');
+        }
+        if (badge) badge.textContent = 'Voice removed';
+    }
+
+    if (clearVoiceBtn) {
+        clearVoiceBtn.addEventListener('click', clearOwnVoiceState);
     }
 
     if (audioUpload && audioEl) {
         audioUpload.addEventListener('change', function(e) {
             if (e.target.files && e.target.files[0]) {
-                audioEl.src = URL.createObjectURL(e.target.files[0]);
-                audioEl.classList.remove('d-none');
-                animator.attachAudioElement(audioEl);
-                audioEl.play();
-                startBtn.querySelector('span').textContent = 'Pause Motion';
-                if (badge) badge.textContent = 'Mode: Live Voice Lip-Sync';
+                var file = e.target.files[0];
+                readBlobAsDataUrl(file, function(dataUrl) { activeAudioBase64 = dataUrl; });
+                setOwnVoiceState(file.name, URL.createObjectURL(file));
             }
         });
     }
 
-    // Live Microphone Voice Recording for Ancestor Tribute
+    // Live Microphone Voice Recording (cross-browser MIME + 30s timer)
     var mediaRecorder = null;
     var recChunks = [];
+    var recTimerId = null;
+    var recSeconds = 0;
+
+    function pickAudioRecMime() {
+        if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+        var mimes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
+        for (var i = 0; i < mimes.length; i++) {
+            if (MediaRecorder.isTypeSupported(mimes[i])) return mimes[i];
+        }
+        return '';
+    }
+
     if (recordBtn && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         recordBtn.addEventListener('click', function() {
             if (mediaRecorder && mediaRecorder.state === 'recording') {
                 mediaRecorder.stop();
-                recordBtn.textContent = '🎙️ Record Voice';
                 return;
             }
             navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
                 recChunks = [];
-                mediaRecorder = new MediaRecorder(stream);
-                mediaRecorder.ondataavailable = function(e) { if (e.data.size > 0) recChunks.push(e.data); };
+                recSeconds = 0;
+                var recMime = pickAudioRecMime();
+                mediaRecorder = recMime ? new MediaRecorder(stream, { mimeType: recMime }) : new MediaRecorder(stream);
+                mediaRecorder.ondataavailable = function(e) { if (e.data && e.data.size > 0) recChunks.push(e.data); };
                 mediaRecorder.onstop = function() {
+                    if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
+                    recordBtn.textContent = '🎙️ Record My Voice';
                     stream.getTracks().forEach(function(t) { t.stop(); });
-                    var blob = new Blob(recChunks, { type: 'audio/webm' });
-                    audioEl.src = URL.createObjectURL(blob);
-                    audioEl.classList.remove('d-none');
-                    animator.attachAudioElement(audioEl);
-                    audioEl.play();
-                    startBtn.querySelector('span').textContent = 'Pause Motion';
-                    if (badge) badge.textContent = 'Mode: Recorded Tribute Lip-Sync';
+                    var finalMime = (mediaRecorder && mediaRecorder.mimeType) || recMime || 'audio/webm';
+                    var blob = new Blob(recChunks, { type: finalMime });
+                    readBlobAsDataUrl(blob, function(dataUrl) { activeAudioBase64 = dataUrl; });
+                    setOwnVoiceState('Recorded voice (' + Math.max(1, recSeconds) + 's)', URL.createObjectURL(blob));
                 };
-                mediaRecorder.start();
-                recordBtn.textContent = '⏹️ Stop Recording';
+                mediaRecorder.start(250);
+                recordBtn.textContent = '⏹️ Stop (0:00 / 0:30)';
+                recTimerId = setInterval(function() {
+                    recSeconds++;
+                    var secStr = recSeconds < 10 ? ('0' + recSeconds) : String(recSeconds);
+                    recordBtn.textContent = '⏹️ Stop (0:' + secStr + ' / 0:30)';
+                    if (recSeconds >= 30 && mediaRecorder && mediaRecorder.state === 'recording') {
+                        mediaRecorder.stop();
+                    }
+                }, 1000);
             }).catch(function() {
-                alert('Microphone permission is required to record a voice tribute.');
+                showAlert('Microphone permission is required to record your own voice.', 'error');
             });
         });
     }
 
-    if (speakBtn && tributeInput) {
-        speakBtn.addEventListener('click', function() {
-            var text = (tributeInput.value || 'Remember our heritage with pride and love.').trim();
-            if (captionOverlay) {
-                captionOverlay.textContent = '"' + text + '"';
+    function applyGeneratedResult(res) {
+        if (!res || res.success === false) {
+            throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
+        }
+
+        if (badge) badge.textContent = (res.label || 'Living Video') + ' Ready';
+        if (providerInfo && res.provider_label) {
+            var suffix = res.cached ? ' (Cached)' : (res.keyframes_reused ? ' ⚡ Fast Voice Re-Take' : '');
+            providerInfo.textContent = 'Engine: ' + res.provider_label + suffix;
+        }
+
+        var tributeText = tributeInput ? tributeInput.value.trim() : '';
+        if (captionOverlay) {
+            if (tributeText) {
+                captionOverlay.textContent = '"' + tributeText + '"';
                 captionOverlay.classList.remove('d-none');
-                setTimeout(function() { captionOverlay.classList.add('d-none'); }, 5500);
+            } else {
+                captionOverlay.classList.add('d-none');
             }
-            animator.startTributeSpeech(5500);
-            startBtn.querySelector('span').textContent = 'Pause Motion';
-            if (badge) badge.textContent = 'Mode: Talking Tribute Active';
+        }
+
+        activeKeyframes = Array.isArray(res.keyframes) ? res.keyframes : [];
+        activeVideoUrl = res.video_url || '';
+        activeVideoFormat = res.output_format || (outputFormatSelect ? outputFormatSelect.value : 'portrait');
+        if (videoPlayer) {
+            if (activeVideoFormat === 'story_9_16') {
+                videoPlayer.style.aspectRatio = '9 / 16';
+            } else if (res.width && res.height) {
+                videoPlayer.style.aspectRatio = res.width + ' / ' + res.height;
+            } else {
+                videoPlayer.style.aspectRatio = res.group_photo ? '16 / 9' : '8 / 9';
+            }
+            videoPlayer.style.objectFit = activeVideoFormat === 'story_9_16' || res.group_photo ? 'contain' : 'cover';
+        }
+
+        if (res.audio_url && audioEl) {
+            audioEl.src = res.audio_url;
+            audioEl.classList.remove('d-none');
+            animator.attachAudioElement(audioEl);
+        }
+
+        var loadMorphPromise = activeKeyframes.length > 0
+            ? animator.loadKeyframeSequence(activeKeyframes).then(function() {
+                animator.setEmotionMode(activeMotionPreset);
+                animator.start();
+                if (startBtn) startBtn.querySelector('span').textContent = 'Pause Morph';
+                if (res.audio_url && audioEl && !activeVideoUrl) {
+                    audioEl.play().catch(function() {});
+                } else if (activeMotionPreset === 'talk_tribute' && !res.audio_url) {
+                    animator.startTributeSpeech(5000);
+                }
+            })
+            : Promise.resolve();
+
+        return loadMorphPromise.then(function() {
+            if (activeVideoUrl && videoPlayer) {
+                videoPlayer.src = activeVideoUrl;
+                videoPlayer.loop = !(res.audio_url || res.has_audio);
+                if (res.poster_url) videoPlayer.poster = res.poster_url;
+                if (stageSwitch) {
+                    stageSwitch.classList.remove('d-none');
+                    stageSwitch.classList.add('d-flex');
+                }
+                setStageView('mp4');
+            } else {
+                if (stageSwitch) {
+                    stageSwitch.classList.add('d-none');
+                    stageSwitch.classList.remove('d-flex');
+                }
+                setStageView('morph');
+            }
+        });
+    }
+
+    function pollVideoStatus(jobId) {
+        var attempts = 0;
+        var maxAttempts = 48;
+        return new Promise(function(resolve, reject) {
+            function check() {
+                attempts++;
+                fetch('/api/heirloom/video-status/' + encodeURIComponent(jobId), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.status === 'completed') {
+                        resolve(data);
+                    } else if (data && data.status === 'failed') {
+                        reject(new Error(data.error || 'Video generation failed.'));
+                    } else if (attempts >= maxAttempts) {
+                        reject(new Error('Video generation is taking longer than expected. Please try again.'));
+                    } else {
+                        setTimeout(check, 2500);
+                    }
+                })
+                .catch(reject);
+            }
+            setTimeout(check, 2500);
+        });
+    }
+
+    function getNormalisedPortraitPayload() {
+        try {
+            var frames = animator && animator.engine && animator.engine.frames ? animator.engine.frames : [];
+            if (frames.length > 0 && frames[0].img && typeof frames[0].img.toDataURL === 'function') {
+                return frames[0].img.toDataURL('image/jpeg', 0.93);
+            }
+            if (canvas && typeof canvas.toDataURL === 'function') {
+                return canvas.toDataURL('image/jpeg', 0.93);
+            }
+        } catch (e) {
+            // Tainted canvas fallback: send validated activePortraitSource URL directly
+        }
+        return activePortraitSource || '';
+    }
+
+    function computeHeirloomFingerprint(chosenFormat) {
+        var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || activeMotionPreset === 'group_celebration');
+        return [
+            activePortraitSource.slice(0, 80) + ':' + activePortraitSource.length,
+            activeMotionPreset,
+            isGroup ? 'g1' : 'g0',
+            chosenFormat,
+            customPromptInput ? customPromptInput.value.trim() : '',
+            tributeInput ? tributeInput.value.trim() : '',
+            voiceSelect ? voiceSelect.value : 'Kore',
+            String(activeAudioBase64.length),
+            musicBedSelect ? musicBedSelect.value : 'none',
+            restoreCheck && restoreCheck.checked ? 'r1' : 'r0',
+            !burnCaptionsCheck || burnCaptionsCheck.checked ? 'b1' : 'b0',
+            !cinemaZoomCheck || cinemaZoomCheck.checked ? 'c1' : 'c0'
+        ].join('|');
+    }
+
+    function requestLivingVideoGeneration(overrideFormat) {
+        var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || activeMotionPreset === 'group_celebration');
+        var chosenFormat = overrideFormat || (outputFormatSelect ? outputFormatSelect.value : 'portrait');
+        var reqFingerprint = computeHeirloomFingerprint(chosenFormat);
+        var needsClientRaster = !activePortraitSource
+            || /\.svg(\?|$)/i.test(activePortraitSource)
+            || /^(?:blob:|data:image\/)/i.test(activePortraitSource);
+        var src = needsClientRaster ? getNormalisedPortraitPayload() : activePortraitSource;
+        if (!src) {
+            showAlert('Please upload or choose a portrait first.', 'info');
+            return Promise.resolve(null);
+        }
+        var stageSub = chosenFormat === 'story_9_16'
+            ? 'Compiling 9:16 WhatsApp Story MP4 (H.264 Main L3.1)'
+            : (isGroup ? 'Animating subtle group micro-expressions & camera push-in' : ('Generating neural ' + activeMotionPreset.replace('_', ' ') + ' frames'));
+        setGeneratingState(true, 'Analysing photo…', stageSub);
+
+        return fetch('/api/heirloom/generate-video', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                token: csrfToken,
+                csrf_token: csrfToken,
+                image_source: src,
+                motion_preset: activeMotionPreset,
+                group_photo: isGroup,
+                output_format: chosenFormat,
+                custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
+                tribute_text: tributeInput ? tributeInput.value.trim() : '',
+                voice_name: voiceSelect ? voiceSelect.value : 'Kore',
+                audio_base64: activeAudioBase64,
+                music_bed: musicBedSelect ? musicBedSelect.value : 'none',
+                restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
+                burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
+                cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
+            })
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            if (res && res.status === 'processing' && res.job_id) {
+                return pollVideoStatus(res.job_id);
+            }
+            return res;
+        })
+        .then(function(finalRes) {
+            return applyGeneratedResult(finalRes).then(function() {
+                activeVideoFingerprint = reqFingerprint;
+                setGeneratingState(false);
+                return finalRes;
+            });
+        })
+        .catch(function(err) {
+            setGeneratingState(false);
+            if (badge) badge.textContent = 'Generation error';
+            showAlert((err && err.message) || 'Could not generate Living Motion video.', 'error');
+            return null;
+        });
+    }
+
+    if (generateBtn) {
+        generateBtn.addEventListener('click', function() {
+            requestLivingVideoGeneration();
+        });
+    }
+
+    if (waStoryBtn) {
+        waStoryBtn.addEventListener('click', function() {
+            waStoryBtn.disabled = true;
+            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(waStoryBtn);
+            if (outputFormatSelect) outputFormatSelect.value = 'story_9_16';
+            var wantedFp = computeHeirloomFingerprint('story_9_16');
+            var readyPromise = (activeVideoUrl && activeVideoFormat === 'story_9_16' && activeVideoFingerprint === wantedFp)
+                ? Promise.resolve({ video_url: activeVideoUrl })
+                : requestLivingVideoGeneration('story_9_16');
+            readyPromise.then(function(res) {
+                var url = (res && res.video_url) || activeVideoUrl;
+                if (!url) return;
+                var tribute = tributeInput ? tributeInput.value.trim() : '';
+                if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
+                    return window.AtgLivingMotionShare.shareWhatsAppStory(url, {
+                        filename: 'family-living-story-9x16-' + activeMotionPreset + '.mp4',
+                        title: activePortraitLabel + ' — Living Story',
+                        caption: tribute || ('Living Motion family story: ' + activePortraitLabel),
+                        notify: showAlert
+                    });
+                }
+            }).finally(function() {
+                waStoryBtn.disabled = false;
+                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(waStoryBtn);
+            });
         });
     }
 
     if (startBtn) {
         startBtn.addEventListener('click', function() {
+            setStageView('morph');
             if (!animator.isRunning) {
                 animator.start();
-                startBtn.querySelector('span').textContent = 'Pause Motion';
-                if (badge) {
-                    badge.textContent = 'Mode: Living Motion Active';
-                    badge.style.color = '#b45309';
-                    badge.style.background = 'rgba(217,119,6,0.12)';
-                }
+                startBtn.querySelector('span').textContent = 'Pause Morph';
+                if (badge) badge.textContent = 'Interactive Morph Active';
             } else {
                 animator.stop();
-                startBtn.querySelector('span').textContent = 'Start Living Motion';
-                if (badge) {
-                    badge.textContent = 'Mode: Paused';
-                    badge.style.color = '#475569';
-                    badge.style.background = '#f1f5f9';
-                }
+                startBtn.querySelector('span').textContent = 'Play Morph';
+                if (badge) badge.textContent = 'Paused';
             }
         });
     }
 
     if (exportBtn) {
         exportBtn.addEventListener('click', function() {
+            if (activeVideoUrl) {
+                var dl = document.createElement('a');
+                dl.href = activeVideoUrl;
+                dl.download = 'living-motion-' + activeMotionPreset + '.mp4';
+                dl.click();
+                return;
+            }
             exportBtn.disabled = true;
-            animator.exportVideoClip(4000).then(function(blob) {
-                exportBtn.disabled = false;
-                var url = URL.createObjectURL(blob);
-                var a = document.createElement('a');
-                a.href = url;
-                a.download = 'living-heirloom-portrait.webm';
-                a.click();
-                setTimeout(function() { URL.revokeObjectURL(url); }, 3000);
-            }).catch(function(err) {
-                exportBtn.disabled = false;
-                alert(err.message || 'Unable to export video clip.');
-            });
+            animator.exportVideoClip(4200, audioEl && !audioEl.classList.contains('d-none') ? audioEl : null)
+                .then(function(blob) {
+                    exportBtn.disabled = false;
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'living-motion-' + activeMotionPreset + (blob.type.indexOf('mp4') !== -1 ? '.mp4' : '.webm');
+                    a.click();
+                    setTimeout(function() { URL.revokeObjectURL(url); }, 3000);
+                })
+                .catch(function(err) {
+                    exportBtn.disabled = false;
+                    showAlert((err && err.message) || 'Unable to export video clip.', 'error');
+                });
         });
     }
 
@@ -615,6 +1187,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             fetch('/api/heirloom/save-portrait', {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': csrfToken,
@@ -623,9 +1196,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({
                     token: csrfToken,
                     ancestor_name: activePortraitLabel,
-                    era_year: 'Circa 1948',
-                    image_url: canvas.toDataURL('image/jpeg', 0.9),
-                    story_note: 'Living heirloom portrait animated with 2.5D respiratory depth, eye blink, and expression synthesis.'
+                    era_year: 'Living Motion',
+                    image_url: activeKeyframes[0] || getNormalisedPortraitPayload(),
+                    video_url: activeVideoUrl || '',
+                    motion_preset: activeMotionPreset,
+                    story_note: 'Living Motion photo-to-video (' + activeMotionPreset.replace('_', ' ') + ') generated in Heritage & Portrait Studio.'
                 })
             })
             .then(function(res) { return res.json(); })
@@ -635,6 +1210,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (data && data.success && feedback) {
                     feedback.style.display = 'block';
                     setTimeout(function() { feedback.style.display = 'none'; }, 3500);
+                } else if (data && data.error) {
+                    showAlert(data.error, 'error');
                 }
             })
             .catch(function() {
@@ -647,9 +1224,45 @@ document.addEventListener('DOMContentLoaded', function() {
     if (postFeedBtn) {
         postFeedBtn.addEventListener('click', function() {
             postFeedBtn.disabled = true;
-            var imgSrc = canvas.toDataURL('image/jpeg', 0.92);
+            var imgSrc = activeKeyframes[0] || getNormalisedPortraitPayload();
             var tribute = tributeInput && tributeInput.value.trim() ? (' — "' + tributeInput.value.trim() + '"') : '';
-            window.publishHeirloomToFeed(imgSrc, '✨ Living Heirloom Portrait: ' + activePortraitLabel + tribute, 'Living Heirloom', postFeedBtn);
+            var caption = '🎬 Living Motion Video: ' + activePortraitLabel + tribute;
+
+            if (activeVideoUrl) {
+                window.publishHeirloomToFeed(imgSrc, caption, 'Living Motion', postFeedBtn, activeVideoUrl);
+                return;
+            }
+
+            // No server MP4 (e.g., FFmpeg-less host): record WebGL2 morph clip and upload to /api/video/upload-file first
+            animator.exportVideoClip(4200, audioEl && !audioEl.classList.contains('d-none') ? audioEl : null)
+                .then(function(blob) {
+                    var ext = blob.type.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+                    var fd = new FormData();
+                    fd.append('video_file', new File([blob], 'living-motion.' + ext, { type: blob.type || 'video/webm' }));
+                    fd.append('trim_start', '0');
+                    fd.append('trim_end', '4.2');
+                    fd.append('client_duration', '4.2');
+                    if (csrfToken) {
+                        fd.append('token', csrfToken);
+                        fd.append('csrf_token', csrfToken);
+                    }
+                    return fetch('/api/video/upload-file', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        body: fd
+                    }).then(function(r) { return r.json(); });
+                })
+                .then(function(uploadRes) {
+                    var uploadedUrl = (uploadRes && (uploadRes.streamUrl || uploadRes.rawUrl)) || '';
+                    if (!uploadedUrl) {
+                        throw new Error((uploadRes && uploadRes.error) || 'Could not upload animated video.');
+                    }
+                    window.publishHeirloomToFeed(imgSrc, caption, 'Living Motion', postFeedBtn, uploadedUrl);
+                })
+                .catch(function(err) {
+                    postFeedBtn.disabled = false;
+                    showAlert((err && err.message) || 'Unable to post Living Motion video to feed.', 'error');
+                });
         });
     }
 });

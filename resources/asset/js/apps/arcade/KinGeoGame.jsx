@@ -111,6 +111,8 @@ export function KinGeoGame({ puzzle, onProgress, onComplete, submitting, sound }
                 </div>
             </div>
 
+            <p className={styles.gameInstruction}>Pick 1 of the 4 answers below to reveal the Diplomatic Brief, then tap Next Question.</p>
+
             <div className={styles.quizCard}>
                 <div className={styles.quizPromptGeo}>{currentRound.prompt}</div>
                 <div className={styles.quizOptionsStack}>

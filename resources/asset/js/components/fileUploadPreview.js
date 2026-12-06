@@ -23,6 +23,39 @@ function formatFileSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+async function getFileFingerprint(file) {
+  const fallback = `${file?.name || ''}_${file?.size || 0}`;
+  if (!file || typeof file.slice !== 'function') {
+    return fallback;
+  }
+  try {
+    const size = Number(file.size || 0);
+    const headChunk = file.slice(0, Math.min(4096, size));
+    const tailStart = Math.max(0, size - 4096);
+    const tailChunk = tailStart > 0 ? file.slice(tailStart, size) : null;
+    if (typeof headChunk.arrayBuffer !== 'function') {
+      return fallback;
+    }
+    const headBytes = new Uint8Array(await headChunk.arrayBuffer());
+    const tailBytes = tailChunk && typeof tailChunk.arrayBuffer === 'function'
+      ? new Uint8Array(await tailChunk.arrayBuffer())
+      : new Uint8Array(0);
+
+    let h1 = 2166136261 >>> 0;
+    for (let i = 0; i < headBytes.length; i++) {
+      h1 ^= headBytes[i];
+      h1 = Math.imul(h1, 16777619) >>> 0;
+    }
+    for (let i = 0; i < tailBytes.length; i++) {
+      h1 ^= tailBytes[i];
+      h1 = Math.imul(h1, 16777619) >>> 0;
+    }
+    return `fp_${size}_${h1.toString(16)}`;
+  } catch {
+    return fallback;
+  }
+}
+
 /**
  * Handles image file selection and previews thumbnails with client-side compression
  * 
@@ -39,9 +72,12 @@ export const imagePreview = (fileInputId, previewListId, fileNamesDisplayId, pre
   const fileNamesDisplay = id(fileNamesDisplayId); // Text display of selected 
 
   if (!imageInput || !previewContainer || !previewList) return;
+  if (imageInput.dataset.fpImagePreviewBound === '1') return;
+  imageInput.dataset.fpImagePreviewBound = '1';
 
   let accumulatedFiles = [];
   let attachedVideos = [];
+  let changeQueue = Promise.resolve();
 
   // Helper to update the UI and input files
   const updatePreviews = (files) => {
@@ -251,191 +287,207 @@ export const imagePreview = (fileInputId, previewListId, fileNamesDisplayId, pre
     updatePreviews(accumulatedFiles);
   };
 
-  imageInput.addEventListener('change', async () => {
+  imageInput.addEventListener('change', () => {
     const rawSelectedFiles = Array.from(imageInput.files || []);
     if (!rawSelectedFiles.length) return;
 
-    // Route any video files selected via #imageUpload directly into the Video Auto-Trim & Upload Studio (max 3 videos)
-    const videoFiles = rawSelectedFiles.filter(f => (f.type && f.type.startsWith('video/')) || /\.(mp4|webm|mov|ogg)$/i.test(f.name || ''));
-    const imageOnlyFiles = rawSelectedFiles.filter(f => !videoFiles.includes(f));
+    changeQueue = changeQueue.then(async () => {
+      // Route any video files selected via #imageUpload directly into the Video Auto-Trim & Upload Studio (max 3 videos)
+      const videoFiles = rawSelectedFiles.filter(f => (f.type && f.type.startsWith('video/')) || /\.(mp4|webm|mov|ogg)$/i.test(f.name || ''));
+      const imageOnlyFiles = rawSelectedFiles.filter(f => !videoFiles.includes(f));
 
-    // Link-first nudge: only prompt for massive (>150MB) raw files since ATG now optimises & fast-uploads standard videos natively.
-    const nudgeThresholdBytes = 150 * 1024 * 1024;
-    const largeVideo = videoFiles.some(f => f.size >= nudgeThresholdBytes);
-    let videoFilesToProcess = videoFiles;
-    if (largeVideo) {
-      const choice = await Swal.fire({
-        icon: 'info',
-        title: 'Big video? Share it as a link instead',
-        html: 'Paste a <strong>Google Photos</strong>, YouTube or Vimeo link into your post. It appears instantly and plays in full quality, with no waiting for an upload.<br><small>In Google Photos: open the video, tap Share, then Create link, and paste it here.</small>',
-        showCancelButton: true,
-        showDenyButton: true,
-        confirmButtonText: 'Paste a link',
-        denyButtonText: 'Upload anyway',
-        cancelButtonText: 'Cancel',
-        focusConfirm: true,
-      });
-      const decision = choice.isConfirmed ? 'link' : (choice.isDenied ? 'upload' : 'cancel');
-      document.dispatchEvent(new CustomEvent('video-link-nudge', { detail: { decision, count: videoFiles.length } }));
-      // Anonymised telemetry (no PII): lets us measure how many people choose a link over a raw upload.
-      try {
-        const largestMb = Math.round(Math.max(...videoFiles.map(f => f.size)) / (1024 * 1024));
-        fetch('/api/telemetry/event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          keepalive: true,
-          body: JSON.stringify({
-            event: 'video_link_nudge',
-            url: window.location.pathname,
-            viewport_width: window.innerWidth,
-            viewport_height: window.innerHeight,
-            metadata: { decision, count: videoFiles.length, largest_mb: largestMb },
-          }),
-        }).catch(() => {});
-      } catch (e) { /* telemetry must never break posting */ }
-      if (decision !== 'upload') {
-        videoFilesToProcess = [];
-        if (decision === 'link') {
-          const editor = document.getElementById('postMessageEditor');
-          if (editor) editor.focus();
+      // Link-first nudge: only prompt for massive (>150MB) raw files since ATG now optimises & fast-uploads standard videos natively.
+      const nudgeThresholdBytes = 150 * 1024 * 1024;
+      const largeVideo = videoFiles.some(f => f.size >= nudgeThresholdBytes);
+      let videoFilesToProcess = videoFiles;
+      if (largeVideo) {
+        const choice = await Swal.fire({
+          icon: 'info',
+          title: 'Big video? Share it as a link instead',
+          html: 'Paste a <strong>Google Photos</strong>, YouTube or Vimeo link into your post. It appears instantly and plays in full quality, with no waiting for an upload.<br><small>In Google Photos: open the video, tap Share, then Create link, and paste it here.</small>',
+          showCancelButton: true,
+          showDenyButton: true,
+          confirmButtonText: 'Paste a link',
+          denyButtonText: 'Upload anyway',
+          cancelButtonText: 'Cancel',
+          focusConfirm: true,
+        });
+        const decision = choice.isConfirmed ? 'link' : (choice.isDenied ? 'upload' : 'cancel');
+        document.dispatchEvent(new CustomEvent('video-link-nudge', { detail: { decision, count: videoFiles.length } }));
+        // Anonymised telemetry (no PII): lets us measure how many people choose a link over a raw upload.
+        try {
+          const largestMb = Math.round(Math.max(...videoFiles.map(f => f.size)) / (1024 * 1024));
+          fetch('/api/telemetry/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            keepalive: true,
+            body: JSON.stringify({
+              event: 'video_link_nudge',
+              url: window.location.pathname,
+              viewport_width: window.innerWidth,
+              viewport_height: window.innerHeight,
+              metadata: { decision, count: videoFiles.length, largest_mb: largestMb },
+            }),
+          }).catch(() => {});
+        } catch (e) { /* telemetry must never break posting */ }
+        if (decision !== 'upload') {
+          videoFilesToProcess = [];
+          if (decision === 'link') {
+            const editor = document.getElementById('postMessageEditor');
+            if (editor) editor.focus();
+          }
         }
       }
-    }
 
-    if (videoFilesToProcess.length > 0) {
-      const remainingAllowance = 3 - attachedVideos.length;
-      if (remainingAllowance <= 0) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Maximum 3 Videos',
-          text: 'You can upload up to 3 videos per post.',
-          timer: 3000,
-          showConfirmButton: false
-        });
-      } else {
-        const allowedVideos = videoFilesToProcess.slice(0, remainingAllowance);
-        if (videoFilesToProcess.length > remainingAllowance) {
+      if (videoFilesToProcess.length > 0) {
+        const remainingAllowance = 3 - attachedVideos.length;
+        if (remainingAllowance <= 0) {
           Swal.fire({
-            icon: 'info',
+            icon: 'warning',
             title: 'Maximum 3 Videos',
-            text: `Only ${remainingAllowance} more video${remainingAllowance > 1 ? 's' : ''} can be attached to this post.`,
+            text: 'You can upload up to 3 videos per post.',
+            timer: 3000,
+            showConfirmButton: false
+          });
+        } else {
+          const allowedVideos = videoFilesToProcess.slice(0, remainingAllowance);
+          if (videoFilesToProcess.length > remainingAllowance) {
+            Swal.fire({
+              icon: 'info',
+              title: 'Maximum 3 Videos',
+              text: `Only ${remainingAllowance} more video${remainingAllowance > 1 ? 's' : ''} can be attached to this post.`,
+              timer: 3500,
+              showConfirmButton: false
+            });
+          }
+          await Promise.all(
+            allowedVideos.map(vFile =>
+              typeof window.__handleComposerVideoFile === 'function'
+                ? window.__handleComposerVideoFile(vFile)
+                : Promise.resolve()
+            )
+          );
+        }
+      }
+
+      if (!imageOnlyFiles.length) {
+        if (accumulatedFiles.length === 0) {
+          imageInput.value = '';
+        } else {
+          // Re-sync imageInput.files with accumulatedFiles so imageInput does not drop previously chosen photos!
+          const dataTransfer = new DataTransfer();
+          accumulatedFiles.forEach(file => dataTransfer.items.add(file));
+          imageInput.files = dataTransfer.files;
+        }
+        if (attachedVideos.length > 0 || accumulatedFiles.length > 0) {
+          updatePreviews(accumulatedFiles);
+        }
+        return;
+      }
+
+      // Check for raw file size limit (25MB max pre-compression limit)
+      const validRawFiles = imageOnlyFiles.filter(file => {
+        if (file.size > 25 * 1024 * 1024) {
+          Swal.fire({
+            icon: 'error',
+            title: 'File Too Large',
+            text: `File ${file.name} exceeds 25MB. Please choose a smaller image.`,
             timer: 3500,
             showConfirmButton: false
           });
+          return false;
         }
-        await Promise.all(
-          allowedVideos.map(vFile =>
-            typeof window.__handleComposerVideoFile === 'function'
-              ? window.__handleComposerVideoFile(vFile)
-              : Promise.resolve()
-          )
-        );
-      }
-    }
+        return true;
+      });
 
-    if (!imageOnlyFiles.length) {
-      if (accumulatedFiles.length === 0) {
-        imageInput.value = '';
-      } else {
-        // Re-sync imageInput.files with accumulatedFiles so imageInput does not drop previously chosen photos!
-        const dataTransfer = new DataTransfer();
-        accumulatedFiles.forEach(file => dataTransfer.items.add(file));
-        imageInput.files = dataTransfer.files;
-      }
-      if (attachedVideos.length > 0 || accumulatedFiles.length > 0) {
-        updatePreviews(accumulatedFiles);
-      }
-      return;
-    }
+      if (!validRawFiles.length) return;
 
-    // Check for raw file size limit (25MB max pre-compression limit)
-    const validRawFiles = imageOnlyFiles.filter(file => {
-      if (file.size > 25 * 1024 * 1024) {
+      // Client-Side Media Safety Pre-Screening (Option A: Explicit Adult Detection + Shared-JS Magic-Byte Sniffer)
+      // Run in parallel across selected images to keep multi-photo staging instantaneous!
+      const safetyResults = await Promise.all(
+        validRawFiles.map(async (file) => {
+          const magicRes = typeof sniffFileMagicBytes === 'function'
+            ? await sniffFileMagicBytes(file)
+            : { valid: true };
+          const scanResult = magicRes.valid
+            ? await scanImageSafety(file)
+            : { isSafe: false, isMagicError: true, reason: magicRes.error };
+          return { file, scanResult };
+        })
+      );
+
+      const safeFiles = [];
+      for (const { file, scanResult } of safetyResults) {
+        if (!scanResult.isSafe) {
+          Swal.fire({
+            icon: scanResult.isMagicError ? 'error' : 'warning',
+            title: scanResult.isMagicError ? 'Invalid or Unsafe File' : 'Family Safety Advisory',
+            text: scanResult.isMagicError
+              ? (scanResult.reason || `File "${file.name}" could not be verified as a safe image.`)
+              : `Photo "${file.name}" appears to contain sexually explicit content or excessive nudity. FamilyPlatform is dedicated to safe, family-friendly memories for all generations.`,
+            confirmButtonColor: '#a31621'
+          });
+        } else {
+          safeFiles.push(file);
+        }
+      }
+      if (!safeFiles.length) {
+        if (fileNamesDisplay) fileNamesDisplay.textContent = '';
+        if (!accumulatedFiles.length) previewContainer.classList.add('d-none');
+        return;
+      }
+
+      // Show quick optimising status if files are chosen (en-GB)
+      if (fileNamesDisplay) {
+        fileNamesDisplay.textContent = 'Optimising photos for instant upload...';
+        previewContainer.classList.remove('d-none');
+      }
+
+      // High-speed parallel client-side compression (2.4K Retina clarity at 0.92 quality; files <=2MB & <=2400px pass through untouched)
+      const compressedFiles = await Promise.all(
+        safeFiles.map(file => compressImageFile(file, { maxWidth: 2400, maxHeight: 2400, quality: 0.92 }))
+      );
+
+      // Merge newly selected files with existing accumulated files (deduplicating by name/size AND content fingerprint)
+      const existingIdentifiers = new Set(accumulatedFiles.map(f => `${f.name}_${f.size}`));
+      const existingFingerprints = new Set(await Promise.all(accumulatedFiles.map(f => getFileFingerprint(f))));
+      const newUniqueFiles = [];
+      for (const f of compressedFiles) {
+        const nameSizeKey = `${f.name}_${f.size}`;
+        const fp = await getFileFingerprint(f);
+        if (existingIdentifiers.has(nameSizeKey) || existingFingerprints.has(fp)) {
+          continue;
+        }
+        existingIdentifiers.add(nameSizeKey);
+        existingFingerprints.add(fp);
+        newUniqueFiles.push(f);
+      }
+
+      const combinedFiles = [...accumulatedFiles, ...newUniqueFiles];
+
+      if (combinedFiles.length > 5) {
         Swal.fire({
-          icon: 'error',
-          title: 'File Too Large',
-          text: `File ${file.name} exceeds 25MB. Please choose a smaller image.`,
-          timer: 3500,
+          icon: 'warning',
+          title: 'Maximum 5 Images',
+          text: 'You can upload up to 5 images per post. Only the first 5 images are kept.',
+          timer: 3000,
           showConfirmButton: false
         });
-        return false;
       }
-      return true;
+
+      const finalFiles = combinedFiles.slice(0, 5);
+      updatePreviews(finalFiles);
+    }).catch((err) => {
+      console.error('[fileUploadPreview] change handler error:', err);
     });
-
-    if (!validRawFiles.length) return;
-
-    // Client-Side Media Safety Pre-Screening (Option A: Explicit Adult Detection + Shared-JS Magic-Byte Sniffer)
-    // Run in parallel across selected images to keep multi-photo staging instantaneous!
-      const safetyResults = await Promise.all(
-      validRawFiles.map(async (file) => {
-        const magicRes = typeof sniffFileMagicBytes === 'function'
-          ? await sniffFileMagicBytes(file)
-          : { valid: true };
-        const scanResult = magicRes.valid
-          ? await scanImageSafety(file)
-          : { isSafe: false, isMagicError: true, reason: magicRes.error };
-        return { file, scanResult };
-      })
-    );
-
-    const safeFiles = [];
-    for (const { file, scanResult } of safetyResults) {
-      if (!scanResult.isSafe) {
-        Swal.fire({
-          icon: scanResult.isMagicError ? 'error' : 'warning',
-          title: scanResult.isMagicError ? 'Invalid or Unsafe File' : 'Family Safety Advisory',
-          text: scanResult.isMagicError
-            ? (scanResult.reason || `File "${file.name}" could not be verified as a safe image.`)
-            : `Photo "${file.name}" appears to contain sexually explicit content or excessive nudity. FamilyPlatform is dedicated to safe, family-friendly memories for all generations.`,
-          confirmButtonColor: '#a31621'
-        });
-      } else {
-        safeFiles.push(file);
-      }
-    }
-    if (!safeFiles.length) {
-      if (fileNamesDisplay) fileNamesDisplay.textContent = '';
-      if (!accumulatedFiles.length) previewContainer.classList.add('d-none');
-      return;
-    }
-
-    // Show quick optimising status if files are chosen (en-GB)
-    if (fileNamesDisplay) {
-      fileNamesDisplay.textContent = 'Optimising photos for instant upload...';
-      previewContainer.classList.remove('d-none');
-    }
-
-    // High-speed parallel client-side compression (2.4K Retina clarity at 0.92 quality; files <=2MB & <=2400px pass through untouched)
-    const compressedFiles = await Promise.all(
-      safeFiles.map(file => compressImageFile(file, { maxWidth: 2400, maxHeight: 2400, quality: 0.92 }))
-    );
-
-    // Merge newly selected files with existing accumulated files (deduplicating by name and size)
-    const existingIdentifiers = new Set(accumulatedFiles.map(f => `${f.name}_${f.size}`));
-    const newUniqueFiles = compressedFiles.filter(f => !existingIdentifiers.has(`${f.name}_${f.size}`));
-    
-    const combinedFiles = [...accumulatedFiles, ...newUniqueFiles];
-
-    if (combinedFiles.length > 5) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Maximum 5 Images',
-        text: 'You can upload up to 5 images per post. Only the first 5 images are kept.',
-        timer: 3000,
-        showConfirmButton: false
-      });
-    }
-
-    const finalFiles = combinedFiles.slice(0, 5);
-    updatePreviews(finalFiles);
   });
 
   const flushAllMediaPreviews = () => {
     attachedVideos = [];
     accumulatedFiles = [];
     selectedFilesStore = [];
+    previewContainer.querySelectorAll('input[name="shared_temp_images[]"]').forEach((el) => el.remove());
     updatePreviews([]);
   };
 

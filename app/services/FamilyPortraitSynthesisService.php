@@ -22,6 +22,10 @@ use Throwable;
 final class FamilyPortraitSynthesisService
 {
     public const MAX_RAW_BYTES = 4 * 1024 * 1024; // 4 MB
+    public const MAX_IMAGE_WIDTH = 4096;
+    public const MAX_IMAGE_HEIGHT = 4096;
+    public const MAX_IMAGE_PIXELS = 16_777_216; // 4096 x 4096 (~16.7 MP)
+    public const MIN_IMAGE_DIMENSION = 16;
     public const TARGET_WIDTH = 512;
     public const TARGET_HEIGHT = 576;
 
@@ -240,13 +244,16 @@ final class FamilyPortraitSynthesisService
     }
 
     /**
-     * Normalise any supported raster image bytes (JPEG/PNG/WEBP/GIF) to a clean 512x576 JPEG.
+     * Normalise any supported raster image bytes (JPEG/PNG/WEBP/GIF/HEIC/HEIF) to a clean 512x576 JPEG.
      */
     public function normaliseToJpeg(string $rawBytes): string
     {
         if (strlen($rawBytes) > self::MAX_RAW_BYTES) {
             throw new InvalidArgumentException('Image exceeds maximum 4 MB size limit.');
         }
+        $rawBytes = self::transcodeHeicToJpegIfNeeded($rawBytes);
+        self::assertSafeImageDimensions($rawBytes);
+
         $src = @imagecreatefromstring($rawBytes);
         if (!$src instanceof GdImage) {
             throw new InvalidArgumentException('Unsupported or corrupted image format.');
@@ -530,5 +537,210 @@ final class FamilyPortraitSynthesisService
         imagedestroy($img);
 
         return $out;
+    }
+
+    /**
+     * Inspect image headers without decoding bitmap pixels into memory and reject extreme resolutions (decompression bombs).
+     */
+    public static function assertSafeImageDimensions(string $rawBytes): void
+    {
+        $info = @getimagesizefromstring($rawBytes);
+        if (!is_array($info)) {
+            return;
+        }
+        $w = (int)$info[0];
+        $h = (int)$info[1];
+        if ($w < self::MIN_IMAGE_DIMENSION || $h < self::MIN_IMAGE_DIMENSION) {
+            throw new InvalidArgumentException('Image dimensions are too small.');
+        }
+        if (($w * $h) > self::MAX_IMAGE_PIXELS || $w > self::MAX_IMAGE_WIDTH || $h > self::MAX_IMAGE_HEIGHT) {
+            throw new InvalidArgumentException('Image resolution exceeds the maximum 4096×4096 (16.7 MP) safety limit. Please resize the image and try again.');
+        }
+    }
+
+    /**
+     * Detect ISO Base Media File Format HEIC/HEIF containers from file signature bytes.
+     */
+    public static function isHeifBytes(string $rawBytes): bool
+    {
+        if (strlen($rawBytes) < 12 || substr($rawBytes, 4, 4) !== 'ftyp') {
+            return false;
+        }
+        $header = strtolower(substr($rawBytes, 8, 24));
+        $heifBrands = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'heif'];
+        $majorBrand = substr($header, 0, 4);
+        if (in_array($majorBrand, $heifBrands, true)) {
+            return true;
+        }
+        // Check 4-byte aligned compatible brands starting after major brand (4) + minor version (4)
+        $compatLen = strlen($header);
+        for ($offset = 8; $offset + 4 <= $compatLen; $offset += 4) {
+            if (in_array(substr($header, $offset, 4), $heifBrands, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Pre-convert HEIC/HEIF uploads (e.g. iPhone photos) into bounded JPEG bytes using Imagick, ImageMagick, sips, or FFmpeg.
+     */
+    public static function transcodeHeicToJpegIfNeeded(string $rawBytes): string
+    {
+        if (!self::isHeifBytes($rawBytes)) {
+            return $rawBytes;
+        }
+        if (strlen($rawBytes) > self::MAX_RAW_BYTES) {
+            throw new InvalidArgumentException('Image exceeds maximum 4 MB size limit.');
+        }
+
+        // Strategy 1: PHP Imagick extension (if installed with libheif delegate)
+        if (class_exists(\Imagick::class)) {
+            $imagick = null;
+            try {
+                $imagick = new \Imagick();
+                $imagick->pingImageBlob($rawBytes);
+                $w = (int)$imagick->getImageWidth();
+                $h = (int)$imagick->getImageHeight();
+                if ($w > 0 && $h > 0) {
+                    if ($w < self::MIN_IMAGE_DIMENSION || $h < self::MIN_IMAGE_DIMENSION) {
+                        throw new InvalidArgumentException('Image dimensions are too small.');
+                    }
+                    if (($w * $h) > self::MAX_IMAGE_PIXELS || $w > self::MAX_IMAGE_WIDTH || $h > self::MAX_IMAGE_HEIGHT) {
+                        throw new InvalidArgumentException('Image resolution exceeds the maximum 4096×4096 (16.7 MP) safety limit. Please resize the image and try again.');
+                    }
+                }
+                $imagick->clear();
+                $imagick->readImageBlob($rawBytes);
+                $imagick->autoOrient();
+                if ($imagick->getImageWidth() > 2048 || $imagick->getImageHeight() > 2048) {
+                    $imagick->thumbnailImage(2048, 2048, true);
+                }
+                $imagick->setImageFormat('jpeg');
+                $imagick->setImageCompressionQuality(92);
+                $jpegBlob = $imagick->getImageBlob();
+                if (strlen($jpegBlob) >= 64) {
+                    self::assertSafeImageDimensions($jpegBlob);
+                    return $jpegBlob;
+                }
+            } catch (InvalidArgumentException $e) {
+                throw $e;
+            } catch (Throwable) {
+                // Fall through cleanly to CLI converters if Imagick lacks HEIF delegate
+            } finally {
+                if ($imagick instanceof \Imagick) {
+                    $imagick->clear();
+                    $imagick->destroy();
+                }
+            }
+        }
+
+        // Strategy 2-4: Safe CLI fallback (magick/convert, sips on macOS, or ffmpeg) with strict timeouts & temp cleanup
+        $tmpBase = @tempnam(sys_get_temp_dir(), 'lm_heic_in_');
+        if (!is_string($tmpBase)) {
+            throw new InvalidArgumentException('Unable to allocate temporary buffer for HEIC conversion.');
+        }
+        $inPath = $tmpBase . '.heic';
+        $outPath = $tmpBase . '.jpg';
+
+        try {
+            if (@file_put_contents($inPath, $rawBytes) === false) {
+                throw new InvalidArgumentException('Unable to prepare HEIC photo for conversion.');
+            }
+
+            /** @var list<list<string>> $commands */
+            $commands = [];
+            foreach (['/opt/homebrew/bin/magick', '/usr/local/bin/magick', '/usr/bin/magick', '/opt/homebrew/bin/convert', '/usr/local/bin/convert', '/usr/bin/convert'] as $bin) {
+                if (is_file($bin) && is_executable($bin)) {
+                    $commands[] = [
+                        $bin,
+                        '-limit', 'memory', '128MiB',
+                        '-limit', 'map', '256MiB',
+                        '-limit', 'area', '32MP',
+                        $inPath,
+                        '-auto-orient',
+                        '-resize', '2048x2048>',
+                        '-quality', '92',
+                        'jpg:' . $outPath,
+                    ];
+                    break;
+                }
+            }
+            if (is_file('/usr/bin/sips') && is_executable('/usr/bin/sips')) {
+                $commands[] = ['/usr/bin/sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '92', '-Z', '2048', $inPath, '--out', $outPath];
+            }
+            foreach (['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'] as $ffBin) {
+                if (is_file($ffBin) && is_executable($ffBin)) {
+                    $commands[] = [
+                        $ffBin,
+                        '-y',
+                        '-loglevel', 'error',
+                        '-i', $inPath,
+                        '-frames:v', '1',
+                        '-vf', "scale='min(2048,iw)':'min(2048,ih)':force_original_aspect_ratio=decrease",
+                        '-q:v', '3',
+                        $outPath,
+                    ];
+                    break;
+                }
+            }
+
+            foreach ($commands as $argv) {
+                @unlink($outPath);
+                if (self::runBinaryWithTimeout($argv, 10) && is_file($outPath) && (int)@filesize($outPath) >= 64) {
+                    $jpeg = @file_get_contents($outPath);
+                    if (is_string($jpeg) && strlen($jpeg) >= 64) {
+                        self::assertSafeImageDimensions($jpeg);
+                        return $jpeg;
+                    }
+                }
+            }
+        } finally {
+            @unlink($inPath);
+            @unlink($outPath);
+            @unlink($tmpBase);
+        }
+
+        throw new InvalidArgumentException('HEIC/HEIF photos require ImageMagick or FFmpeg HEIF support on this server. Please save as JPEG or PNG and try again.');
+    }
+
+    /**
+     * Execute a CLI converter safely via argv array with a hard timeout watchdog.
+     *
+     * @param list<string> $argv
+     */
+    private static function runBinaryWithTimeout(array $argv, int $timeoutSec): bool
+    {
+        $proc = @proc_open(
+            $argv,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!is_resource($proc)) {
+            return false;
+        }
+        fclose($pipes[0]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $deadline = microtime(true) + $timeoutSec;
+        $exitCode = -1;
+        while (true) {
+            $status = proc_get_status($proc);
+            if (!$status['running']) {
+                $exitCode = (int)$status['exitcode'];
+                break;
+            }
+            if (microtime(true) > $deadline) {
+                proc_terminate($proc, 9);
+                break;
+            }
+            usleep(50_000);
+        }
+
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        return $exitCode === 0;
     }
 }

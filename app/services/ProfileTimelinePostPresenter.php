@@ -102,6 +102,12 @@ final class ProfileTimelinePostPresenter
             return '';
         }
 
+        foreach (\App\classes\VideoParser::extractAllVideosFromText($text, 10) as $vid) {
+            $text = \App\classes\VideoParser::cleanPostMessage($text, $vid);
+        }
+        $text = (string)preg_replace('~(?:/resources/(?:videos|images|audio|profile)|/public/uploads)/[^\s"\'<>]+~i', '', $text);
+        $text = (string)preg_replace('~\bpost_vid_[^\s"\'<>]+~i', '', $text);
+
         $text = (string)preg_replace('/👉\s*Read the full story:\s*(?:https?:\/\/[^\s<>"\']+)?\/familyJournal\/\d+/iu', '', $text);
         $text = (string)preg_replace('/https?:\/\/(?:photos\.app\.goo\.gl|photos\.google\.com)\/[^\s<>"\']+/iu', '', $text);
         $text = (string)preg_replace('/https?:\/\/(?:www\.)?(?:icloud\.com\/photos|i\.imgur\.com|imgur\.com|ibb\.co|postimg\.cc)\/[^\s<>"\']+/iu', '', $text);

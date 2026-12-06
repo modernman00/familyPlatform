@@ -420,7 +420,11 @@
             @foreach($heirlooms as $item)
             <div class="col-md-4 col-sm-6">
                 <div class="card p-3 shadow-sm rounded-4 h-100 lh-panel-card">
+                    @if(!empty($item['video_url']))
+                    <video src="{{ $item['video_url'] }}" poster="{{ $item['image_url'] }}" controls playsinline muted loop style="width:100%; height:220px; object-fit:cover; border-radius:12px; background:#0f172a;"></video>
+                    @else
                     <img src="{{ $item['image_url'] }}" alt="{{ $item['ancestor_name'] }}" style="width:100%; height:200px; object-fit:cover; border-radius:12px;">
+                    @endif
                     <div class="mt-3">
                         <div class="d-flex justify-content-between align-items-center gap-2">
                             <h5 class="text-truncate lh-heading-main" title="{{ $item['ancestor_name'] }}" style="font-size:1.05rem; font-weight:700; margin:0;">{{ $item['ancestor_name'] }}</h5>
@@ -486,8 +490,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
-    // Shared Helper: Publish any portrait directly to Family Post Feed
-    window.publishHeirloomToFeed = function(imageSource, defaultCaption, modeLabel, btn) {
+    // Shared Helper: Publish any portrait or Living Motion video directly to Family Post Feed
+    window.publishHeirloomToFeed = function(imageSource, defaultCaption, modeLabel, btn, videoUrl) {
         fetch('/api/heirloom/publish-to-feed', {
             method: 'POST',
             headers: {
@@ -498,6 +502,7 @@ document.addEventListener('DOMContentLoaded', function() {
             body: JSON.stringify({
                 token: csrfToken,
                 image_source: imageSource,
+                video_url: videoUrl || '',
                 caption: defaultCaption,
                 mode_label: modeLabel
             })

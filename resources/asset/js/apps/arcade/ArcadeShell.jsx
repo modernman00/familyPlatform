@@ -18,6 +18,7 @@ import { TrophyStage3D } from './TrophyStage3D';
 import { LeagueTablesPanel } from './LeagueTablesPanel';
 import { VictoryReplayModal } from './VictoryReplayModal';
 import { HowToPlayModal } from './HowToPlayModal';
+import { GameQuickGuide } from './GameQuickGuide';
 import { triggerHaptic, useSoundEffects } from './hooks/useSoundEffects';
 import styles from './ArcadeShell.module.css';
 
@@ -595,17 +596,19 @@ export function ArcadeShell({ bootstrap = {} }) {
                         )}
                     </div>
 
-                    {/* First-step How to Play Nudge */}
-                    {playerProgress === 0 && !loadingPuzzle && (
-                        <div className={styles.howToNudge}>
-                            <span>
-                                <i className="bi bi-lightbulb-fill text-warning me-1" aria-hidden="true" />
-                                <strong>Not sure how to play {activeGameMeta.name}?</strong> Watch the platform play a quick step-by-step demo.
-                            </span>
-                            <button type="button" className={styles.howToNudgeBtn} onClick={() => setShowHowToPlay(true)}>
-                                <i className="bi bi-play-fill" aria-hidden="true" /> Watch Platform Play
-                            </button>
-                        </div>
+                    {/* Explicit 3-Step Quick Guide (Always Accessible) */}
+                    {!loadingPuzzle && (
+                        <GameQuickGuide
+                            gameSlug={activeGame}
+                            gameName={activeGameMeta.name}
+                            hasStarted={playerProgress > 0}
+                            onOpenDemo={() => {
+                                triggerHaptic(12);
+                                sound.playTap();
+                                setShowHowToPlay(true);
+                                trackPublicEvent('how_to_play');
+                            }}
+                        />
                     )}
 
                     {/* Game Board */}
@@ -754,7 +757,7 @@ export function ArcadeShell({ bootstrap = {} }) {
                                 ? (guestResult.beatChallenger
                                     ? `Amazing! You beat ${challenger?.name || 'the challenger'}’s ${guestResult.challengerScore.toLocaleString()} pts.`
                                     : `${challenger?.name || 'The challenger'} scored ${guestResult.challengerScore.toLocaleString()} pts — create a free account to save your score and send a rematch!`)
-                                : 'Create a free account to save your score, unlock all 7 daily games, and challenge your family!'}
+                                : 'Create a free account to save your score, unlock all 12 daily games, and challenge your family!'}
                         </p>
                         <div className={styles.modalActions}>
                             <a

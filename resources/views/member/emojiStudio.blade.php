@@ -5,6 +5,30 @@
 @push('styles')
 <link rel="stylesheet" href="/public/css/atg-emoji.css?v={{ time() }}">
 <link rel="stylesheet" href="/public/css/studio-pip.css?v={{ assetVersion('css/studio-pip.css') }}">
+<style>
+#atgLivingMotionVideoBar select.form-select,
+#atgPhotoChoreographySelect {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    text-overflow: ellipsis;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+    padding-right: 2.25rem !important;
+}
+#atgLivingMotionVideoBar select.form-select::picker-icon,
+#atgPhotoChoreographySelect::picker-icon {
+    display: none !important;
+}
+#atgLivingMotionVideoBar input.form-control,
+#atgLivingMotionVideoBar input.form-control::placeholder {
+    text-transform: none !important;
+}
+</style>
 @endpush
 
 @section('content')
@@ -414,6 +438,82 @@
                                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="love" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
                                             ❤️ Love
                                         </button>
+                                    </div>
+                                </div>
+
+                                <div class="atg-p2a-panel mt-3 text-start" id="atgLivingMotionVideoBar">
+                                    <div class="atg-p2a-panel-title mb-2">✨ Photo-to-Video (Smile, Wave, Gesture or Own Voice)</div>
+                                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                                        <select id="atgLivingVideoPresetSelect" class="form-select" style="flex: 1 1 160px; min-height: 44px;" aria-label="Choose photo-to-video motion">
+                                            <option value="warm_smile" selected>😊 Warm Smile</option>
+                                            <option value="wave_gesture">👋 Wave &amp; Gesture</option>
+                                            <option value="joyful_laugh">😂 Joyful Laugh</option>
+                                            <option value="loving_blessing">🙏 Gentle Nod</option>
+                                            <option value="talk_tribute">🗣️ Speak Tribute</option>
+                                            <option value="group_celebration">👨‍👩‍👧‍👦 Group Photo Alive</option>
+                                        </select>
+                                        <button type="button" id="atgGenerateLivingVideoBtn" class="atg-btn-primary btn-spin-on-click" data-spin="true" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; padding: 8px 16px;">
+                                            <span>🎬 Generate Living Video</span>
+                                        </button>
+                                        <button type="button" id="atgLivingWaStoryBtn" class="btn btn-sm fw-bold rounded-pill px-3 btn-spin-on-click" data-spin="true" style="min-height: 44px; min-width: 44px; background: #15803d; color: #ffffff; border: 0; white-space: nowrap; flex-shrink: 0;">
+                                            <span>📲 9:16 WhatsApp Story</span>
+                                        </button>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                                        <button type="button" id="atgLivingRecordVoiceBtn" class="btn btn-sm fw-bold rounded-pill px-3" style="min-height: 44px; min-width: 44px; background: #be123c; color: #ffffff; border: 0; white-space: nowrap; flex-shrink: 0;">
+                                            🎙️ Record My Voice
+                                        </button>
+                                        <label for="atgLivingAudioInput" class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; cursor: pointer;">
+                                            <span>📁 Upload Voice</span>
+                                            <input type="file" id="atgLivingAudioInput" accept="audio/wav,audio/mpeg,audio/mp3,audio/webm,audio/ogg,audio/mp4,.wav,.mp3,.m4a,.webm,.ogg" class="d-none">
+                                        </label>
+                                        <button type="button" id="atgLivingClearVoiceBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3" hidden style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
+                                            ✕ Clear Voice
+                                        </button>
+                                        <span id="atgLivingVoiceName" class="small text-muted"></span>
+                                    </div>
+                                    <audio id="atgLivingVoicePreview" controls class="w-100 mb-2" hidden></audio>
+                                    <input type="text" id="atgLivingTributeInput" class="form-control mb-2" maxlength="500"
+                                        placeholder="Optional spoken message (AI voice)..."
+                                        style="min-height: 44px;">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                        <select id="atgLivingFormatSelect" class="form-select form-select-sm" aria-label="Video export format" style="min-height: 44px; flex: 1 1 155px;">
+                                            <option value="portrait" selected>🖼️ Portrait (Feed)</option>
+                                            <option value="story_9_16">📱 9:16 WhatsApp Story</option>
+                                        </select>
+                                        <select id="atgLivingMusicBedSelect" class="form-select form-select-sm" aria-label="Optional background ambient music" style="min-height: 44px; flex: 1 1 155px;">
+                                            <option value="none" selected>🎵 No Music</option>
+                                            <option value="warm_piano">🎹 Warm Piano</option>
+                                            <option value="gentle_strings">🎻 Gentle Strings</option>
+                                        </select>
+                                        <label class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold" style="min-height: 44px; cursor: pointer; white-space: nowrap;">
+                                            <input type="checkbox" id="atgLivingGroupCheck" style="width: 17px; height: 17px; accent-color: #b45309;">
+                                            <span>👨‍👩‍👧‍👦 Group Photo</span>
+                                        </label>
+                                        <label class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold" style="min-height: 44px; cursor: pointer; white-space: nowrap;">
+                                            <input type="checkbox" id="atgLivingRestoreCheck" style="width: 17px; height: 17px; accent-color: #b45309;">
+                                            <span>🕰️ Restore Old Photo</span>
+                                        </label>
+                                        <label class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold" style="min-height: 44px; cursor: pointer; white-space: nowrap;">
+                                            <input type="checkbox" id="atgLivingBurnCaptionsCheck" checked style="width: 17px; height: 17px; accent-color: #b45309;">
+                                            <span>💬 Burn Captions</span>
+                                        </label>
+                                        <label class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold" style="min-height: 44px; cursor: pointer; white-space: nowrap;">
+                                            <input type="checkbox" id="atgLivingCinemaZoomCheck" checked style="width: 17px; height: 17px; accent-color: #b45309;">
+                                            <span>🎥 Cinema Zoom</span>
+                                        </label>
+                                    </div>
+                                    <div id="atgLivingVideoStatusMsg" class="small mt-2 text-muted" aria-live="polite"></div>
+                                    <div id="atgLivingVideoResultWrap" class="mt-2" hidden>
+                                        <video id="atgLivingVideoPlayer" class="w-100 rounded-3" controls autoplay playsinline style="background:#0f172a;"></video>
+                                        <div class="d-flex flex-wrap gap-2 mt-2">
+                                            <a id="atgLivingVideoDownloadLink" class="atg-btn-secondary flex-grow-1 text-decoration-none d-inline-flex align-items-center justify-content-center" download="living-motion-video.mp4" style="min-height: 44px; white-space: nowrap;">
+                                                <span>⬇️ Download Video</span>
+                                            </a>
+                                            <button type="button" id="atgLivingVideoCloseBtn" class="atg-btn-secondary" style="min-height: 44px; min-width: 44px; white-space: nowrap;">
+                                                <span>Back to Stage</span>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1045,6 +1145,7 @@
 </script>
 <script type="module" nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-living-photo-avatar.js?v={{ assetVersion('js/atg-living-photo-avatar.js') }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-avatar-styliser.js?v={{ assetVersion('js/atg-avatar-styliser.js') }}" defer></script>
+<script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-living-motion-engine.js?v={{ assetVersion('js/atg-living-motion-engine.js') }}" defer></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
     // Tier B: Neural Talking Movie Generator (Kokoro TTS + LivePortrait/MuseTalk sidecar)
     (function () {
@@ -1215,6 +1316,337 @@
                 if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(btn);
             }
         });
+    })();
+
+    (() => {
+        const genBtn = document.getElementById('atgGenerateLivingVideoBtn');
+        const waStoryBtn = document.getElementById('atgLivingWaStoryBtn');
+        const presetSel = document.getElementById('atgLivingVideoPresetSelect');
+        const formatSel = document.getElementById('atgLivingFormatSelect');
+        const groupChk = document.getElementById('atgLivingGroupCheck');
+        const recVoiceBtn = document.getElementById('atgLivingRecordVoiceBtn');
+        const audioUploadEl = document.getElementById('atgLivingAudioInput');
+        const clearVoiceBtn = document.getElementById('atgLivingClearVoiceBtn');
+        const voiceNameEl = document.getElementById('atgLivingVoiceName');
+        const voicePreviewEl = document.getElementById('atgLivingVoicePreview');
+        const tributeInputEl = document.getElementById('atgLivingTributeInput');
+        const musicBedSel = document.getElementById('atgLivingMusicBedSelect');
+        const restoreChk = document.getElementById('atgLivingRestoreCheck');
+        const burnCaptionsChk = document.getElementById('atgLivingBurnCaptionsCheck');
+        const cinemaZoomChk = document.getElementById('atgLivingCinemaZoomCheck');
+        const statusEl = document.getElementById('atgLivingVideoStatusMsg');
+        const wrapEl = document.getElementById('atgLivingVideoResultWrap');
+        const videoEl = document.getElementById('atgLivingVideoPlayer');
+        const dlLink = document.getElementById('atgLivingVideoDownloadLink');
+        const closeBtn = document.getElementById('atgLivingVideoCloseBtn');
+        if (!genBtn) return;
+
+        let ownVoiceBase64 = '';
+        let mediaRec = null;
+        let recChunks = [];
+        let recTimer = null;
+        let recSec = 0;
+
+        const setOwnVoice = (label, blobOrFile) => {
+            const reader = new FileReader();
+            reader.onload = () => { ownVoiceBase64 = String(reader.result || ''); };
+            reader.readAsDataURL(blobOrFile);
+            if (voicePreviewEl) {
+                voicePreviewEl.src = URL.createObjectURL(blobOrFile);
+                voicePreviewEl.hidden = false;
+            }
+            if (voiceNameEl) voiceNameEl.textContent = '🎙️ ' + label;
+            if (clearVoiceBtn) clearVoiceBtn.hidden = false;
+            if (presetSel) presetSel.value = 'talk_tribute';
+        };
+
+        const clearOwnVoice = () => {
+            ownVoiceBase64 = '';
+            if (audioUploadEl) audioUploadEl.value = '';
+            if (voiceNameEl) voiceNameEl.textContent = '';
+            if (clearVoiceBtn) clearVoiceBtn.hidden = true;
+            if (voicePreviewEl) {
+                voicePreviewEl.pause();
+                voicePreviewEl.removeAttribute('src');
+                voicePreviewEl.hidden = true;
+            }
+        };
+
+        if (clearVoiceBtn) clearVoiceBtn.addEventListener('click', clearOwnVoice);
+
+        if (audioUploadEl) {
+            audioUploadEl.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (file) setOwnVoice(file.name, file);
+            });
+        }
+
+        if (recVoiceBtn && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            recVoiceBtn.addEventListener('click', () => {
+                if (mediaRec && mediaRec.state === 'recording') {
+                    mediaRec.stop();
+                    return;
+                }
+                navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+                    recChunks = [];
+                    recSec = 0;
+                    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+                    const mime = (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function')
+                        ? (candidates.find(m => MediaRecorder.isTypeSupported(m)) || '')
+                        : '';
+                    mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+                    mediaRec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
+                    mediaRec.onstop = () => {
+                        if (recTimer) { clearInterval(recTimer); recTimer = null; }
+                        recVoiceBtn.textContent = '🎙️ Record My Voice';
+                        stream.getTracks().forEach(t => t.stop());
+                        const finalMime = (mediaRec && mediaRec.mimeType) || mime || 'audio/webm';
+                        const blob = new Blob(recChunks, { type: finalMime });
+                        setOwnVoice('Recorded voice (' + Math.max(1, recSec) + 's)', blob);
+                    };
+                    mediaRec.start(250);
+                    recVoiceBtn.textContent = '⏹️ Stop (0:00 / 0:30)';
+                    recTimer = setInterval(() => {
+                        recSec++;
+                        const s = recSec < 10 ? ('0' + recSec) : String(recSec);
+                        recVoiceBtn.textContent = '⏹️ Stop (0:' + s + ' / 0:30)';
+                        if (recSec >= 30 && mediaRec && mediaRec.state === 'recording') mediaRec.stop();
+                    }, 1000);
+                }).catch(() => {
+                    if (window.swalToast) window.swalToast('Microphone permission is required to record your own voice.', 'error');
+                });
+            });
+        }
+
+        if (closeBtn && wrapEl && videoEl) {
+            closeBtn.addEventListener('click', () => {
+                videoEl.pause();
+                wrapEl.hidden = true;
+            });
+        }
+
+        const pollJob = async (jobId) => {
+            for (let i = 0; i < 48; i++) {
+                await new Promise(r => setTimeout(r, 2500));
+                const data = await fetch('/api/heirloom/video-status/' + encodeURIComponent(jobId), {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(r => r.json());
+                if (data && data.status === 'completed') return data;
+                if (data && data.status === 'failed') throw new Error(data.error || 'Living video generation failed.');
+            }
+            throw new Error('Timed out waiting for Living Motion video.');
+        };
+
+        let lastGeneratedUrl = '';
+        let lastGeneratedFormat = 'portrait';
+        let lastGeneratedFingerprint = '';
+        let rawUploadedPhotoDataUrl = '';
+
+        const photoUploadInput = document.getElementById('atgPhotoUploadInput');
+        if (photoUploadInput) {
+            photoUploadInput.addEventListener('change', () => {
+                const file = photoUploadInput.files && photoUploadInput.files[0];
+                if (!file) return;
+                const fr = new FileReader();
+                fr.onload = () => {
+                    const dataUrl = typeof fr.result === 'string' ? fr.result : '';
+                    if (!dataUrl) return;
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            const sw = img.naturalWidth || 768;
+                            const sh = img.naturalHeight || 576;
+                            const aspect = sw / Math.max(1, sh);
+                            const c = document.createElement('canvas');
+                            if (aspect >= 1.0) {
+                                c.width = 768;
+                                c.height = Math.max(320, Math.min(768, Math.round((768 / aspect) / 16) * 16));
+                            } else {
+                                c.height = 640;
+                                c.width = Math.max(320, Math.min(768, Math.round((640 * aspect) / 16) * 16));
+                            }
+                            const cctx = c.getContext('2d');
+                            if (cctx) {
+                                cctx.drawImage(img, 0, 0, c.width, c.height);
+                                rawUploadedPhotoDataUrl = c.toDataURL('image/jpeg', 0.92);
+                            }
+                        } catch (_) {}
+                    };
+                    img.src = dataUrl;
+                };
+                fr.readAsDataURL(file);
+            });
+        }
+
+        if (presetSel && groupChk) {
+            presetSel.addEventListener('change', () => {
+                if (presetSel.value === 'group_celebration') {
+                    groupChk.checked = true;
+                }
+            });
+        }
+
+        const computeStudioFingerprint = (chosenFormat) => {
+            const preset = presetSel ? presetSel.value : 'warm_smile';
+            const isGroup = Boolean((groupChk && groupChk.checked) || preset === 'group_celebration');
+            return [
+                isGroup && rawUploadedPhotoDataUrl ? ('raw:' + rawUploadedPhotoDataUrl.length) : 'stage',
+                preset,
+                isGroup ? 'g1' : 'g0',
+                chosenFormat,
+                tributeInputEl ? tributeInputEl.value.trim() : '',
+                String(ownVoiceBase64.length),
+                musicBedSel ? musicBedSel.value : 'none',
+                restoreChk && restoreChk.checked ? 'r1' : 'r0',
+                !burnCaptionsChk || burnCaptionsChk.checked ? 'b1' : 'b0',
+                !cinemaZoomChk || cinemaZoomChk.checked ? 'c1' : 'c0'
+            ].join('|');
+        };
+
+        const runStudioGeneration = async (overrideFormat) => {
+            if (genBtn.dataset.busy === '1') return null;
+            const canvas = document.getElementById('atgPhotoLivingCanvas');
+            if (!canvas) return null;
+
+            genBtn.dataset.busy = '1';
+            genBtn.disabled = true;
+            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(genBtn);
+            const chosenFormat = overrideFormat || (formatSel ? formatSel.value : 'portrait');
+            const preset = presetSel ? presetSel.value : 'warm_smile';
+            const isGroup = Boolean((groupChk && groupChk.checked) || preset === 'group_celebration');
+            const reqFp = computeStudioFingerprint(chosenFormat);
+            if (statusEl) {
+                statusEl.textContent = chosenFormat === 'story_9_16'
+                    ? 'Compiling 9:16 WhatsApp Story MP4…'
+                    : (isGroup ? 'Animating subtle group micro-expressions & camera push-in…' : 'Generating neural motion frames & video…');
+            }
+
+            try {
+                const token = document.querySelector('input[name="token"]')?.value ||
+                    document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                const imageSourcePayload = (isGroup && rawUploadedPhotoDataUrl)
+                    ? rawUploadedPhotoDataUrl
+                    : canvas.toDataURL('image/jpeg', 0.92);
+                const payload = {
+                    token: token,
+                    csrf_token: token,
+                    image_source: imageSourcePayload,
+                    motion_preset: preset,
+                    group_photo: isGroup,
+                    output_format: chosenFormat,
+                    tribute_text: tributeInputEl ? tributeInputEl.value.trim() : '',
+                    audio_base64: ownVoiceBase64,
+                    music_bed: musicBedSel ? musicBedSel.value : 'none',
+                    restore_vintage: Boolean(restoreChk && restoreChk.checked),
+                    burn_captions: !burnCaptionsChk || Boolean(burnCaptionsChk.checked),
+                    cinematic_polish: !cinemaZoomChk || Boolean(cinemaZoomChk.checked)
+                };
+
+                let res = await fetch('/api/heirloom/generate-video', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                    body: JSON.stringify(payload)
+                }).then(r => r.json());
+
+                if (!res || res.success === false) {
+                    throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
+                }
+                if (res.status === 'processing' && res.job_id) {
+                    res = await pollJob(res.job_id);
+                }
+
+                if (res.video_url && videoEl && wrapEl) {
+                    lastGeneratedUrl = res.video_url;
+                    lastGeneratedFormat = res.output_format || chosenFormat;
+                    lastGeneratedFingerprint = reqFp;
+                    videoEl.src = res.video_url;
+                    videoEl.loop = !(res.audio_url || res.has_audio);
+                    if (res.poster_url) videoEl.poster = res.poster_url;
+                    wrapEl.hidden = false;
+                    if (dlLink) {
+                        dlLink.href = res.video_url;
+                        dlLink.download = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
+                    }
+                    videoEl.play().catch(() => {});
+                    if (statusEl) {
+                        const fastNote = res.keyframes_reused ? ' ⚡ Fast re-take (reused facial frames)' : '';
+                        statusEl.textContent = '✅ Photo-to-video ready (' + (res.provider_label || 'ATG Neural Motion') + ')' + fastNote + '!';
+                    }
+                    return res;
+                } else if (Array.isArray(res.keyframes) && res.keyframes.length > 0 && typeof window.AtgLivingMotionEngine === 'function') {
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = 512;
+                    tempCanvas.height = 576;
+                    const morph = new window.AtgLivingMotionEngine(tempCanvas);
+                    await morph.loadKeyframeSequence(res.keyframes);
+                    morph.setEmotionMode(preset);
+                    morph.start();
+                    const recorded = await morph.recordVideoBlob(4200, null);
+                    morph.stop();
+                    const blobUrl = URL.createObjectURL(recorded.blob);
+                    lastGeneratedUrl = blobUrl;
+                    lastGeneratedFormat = chosenFormat;
+                    if (videoEl && wrapEl) {
+                        videoEl.src = blobUrl;
+                        videoEl.loop = true;
+                        wrapEl.hidden = false;
+                        if (dlLink) {
+                            dlLink.href = blobUrl;
+                            dlLink.download = 'living-motion-' + preset + '.' + recorded.extension;
+                        }
+                        videoEl.play().catch(() => {});
+                    }
+                    if (statusEl) statusEl.textContent = '✅ Photo-to-video ready (WebGL2 Delaunay Morph)!';
+                    return { video_url: blobUrl, output_format: chosenFormat };
+                } else {
+                    throw new Error('No playable video frames were returned.');
+                }
+            } catch (err) {
+                const msg = String((err && err.message) || err);
+                if (statusEl) statusEl.textContent = msg;
+                if (window.swalToast) window.swalToast(msg, 'error');
+                return null;
+            } finally {
+                genBtn.dataset.busy = '';
+                genBtn.disabled = false;
+                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(genBtn);
+            }
+        };
+
+        genBtn.addEventListener('click', () => {
+            runStudioGeneration();
+        });
+
+        if (waStoryBtn) {
+            waStoryBtn.addEventListener('click', async () => {
+                if (waStoryBtn.dataset.busy === '1') return;
+                waStoryBtn.dataset.busy = '1';
+                waStoryBtn.disabled = true;
+                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(waStoryBtn);
+                if (formatSel) formatSel.value = 'story_9_16';
+                try {
+                    const wantedFp = computeStudioFingerprint('story_9_16');
+                    const res = (lastGeneratedUrl && lastGeneratedFormat === 'story_9_16' && lastGeneratedFingerprint === wantedFp)
+                        ? { video_url: lastGeneratedUrl }
+                        : await runStudioGeneration('story_9_16');
+                    const url = (res && res.video_url) || lastGeneratedUrl;
+                    if (url && window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
+                        const preset = presetSel ? presetSel.value : 'warm_smile';
+                        await window.AtgLivingMotionShare.shareWhatsAppStory(url, {
+                            filename: 'family-story-9x16-' + preset + '.mp4',
+                            title: 'Living Avatar 9:16 Story',
+                            caption: (tributeInputEl && tributeInputEl.value.trim()) || 'Made on FamilyPlatform'
+                        });
+                    }
+                } finally {
+                    waStoryBtn.dataset.busy = '';
+                    waStoryBtn.disabled = false;
+                    if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(waStoryBtn);
+                }
+            });
+        }
     })();
 </script>
 @endsection

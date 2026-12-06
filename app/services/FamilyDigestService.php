@@ -96,7 +96,7 @@ final class FamilyDigestService
                 if ($authorId !== '' && MemberRestrictionService::isRestricted($db, $authorId, $userId, 'posts')) {
                     continue;
                 }
-                $msgText = trim(strip_tags((string)($rp['postMessage'] ?? '')));
+                $msgText = trim(strip_tags(\App\model\Post::cleanDisplayCaption((string)($rp['postMessage'] ?? ''))));
                 $excerpt = mb_strlen($msgText) > 120 ? mb_substr($msgText, 0, 117) . '...' : $msgText;
                 $recentPosts[] = [
                     'post_no' => (int)$rp['post_no'],

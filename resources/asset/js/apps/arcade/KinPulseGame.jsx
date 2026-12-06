@@ -21,7 +21,7 @@ export function KinPulseGame({ puzzle, onProgress, onComplete, submitting, sound
     const [mistakes, setMistakes] = useState(0);
     const [elapsedMs, setElapsedMs] = useState(0);
     const [tilt, setTilt] = useState({ rx: 8, ry: 0 });
-    const [statusNote, setStatusNote] = useState('Tap Start Sequence, watch the coloured squares light up, then tap them back in the exact same order!');
+    const [statusNote, setStatusNote] = useState('Tap Start Sequence (or any pad), watch which coloured squares light up, then tap them back in the exact same order!');
 
     const startTimeRef = useRef(Date.now());
     const replayRef = useRef([]);
@@ -44,7 +44,7 @@ export function KinPulseGame({ puzzle, onProgress, onComplete, submitting, sound
         startTimeRef.current = Date.now();
         replayRef.current = [];
         completedRef.current = false;
-        setStatusNote('Tap Start Sequence, watch the coloured squares light up, then tap them back in the exact same order!');
+        setStatusNote('Tap Start Sequence (or any pad), watch which coloured squares light up, then tap them back in the exact same order!');
         return clearTimers;
     }, [puzzle?.seedKey, puzzle?.difficulty]);
 

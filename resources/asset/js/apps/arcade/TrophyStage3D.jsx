@@ -141,7 +141,7 @@ export function TrophyStage3D({ champions = [] }) {
                 <p className={styles.trophySub}>
                     {cupChamp
                         ? `${cupChamp.badgeTitle} • ${cupChamp.score.toLocaleString()} pts`
-                        : 'Top the leaderboard across all 7 games to earn the Family Cup Trophy.'}
+                        : 'Top the leaderboard across all 12 games to earn the Family Cup Trophy.'}
                 </p>
             </div>
         </div>

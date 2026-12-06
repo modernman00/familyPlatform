@@ -1,0 +1,3710 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\services;
+
+use finfo;
+use InvalidArgumentException;
+use PDO;
+use Src\Media\R2StorageService;
+use Throwable;
+
+/**
+ * ATG Sovereign Living Motion Photo-to-Video Service.
+ *
+ * Multi-tier architecture:
+ *  - Tier 1: Cloud Diffusion I2V (Fal.ai Kling 2.1 / OmniHuman, Veo, Replicate, or ATG GPU Sidecar)
+ *  - Tier 2: Parallel Gemini Neural Keyframes (curl_multi) + Gemini Neural TTS (24kHz PCM -> WAV)
+ *            + Server Optical-Flow H.264 MP4 (ffmpeg minterpolate / xfade) + Client WebGL2 478-Point Delaunay Morph
+ *  - Tier 3: Deterministic Offline / Test Safe Fallback
+ */
+final class LivingMotionVideoService
+{
+    public const MAX_AUDIO_BYTES = 8 * 1024 * 1024; // 8 MB (supports up to 30s WAV/WebM/M4A voice clips)
+    public const MAX_VIDEO_DOWNLOAD_BYTES = 35 * 1024 * 1024; // 35 MB
+    public const STORAGE_SUBDIR = 'public/uploads/heirloom-videos';
+    public const LOCAL_QUEUE_PREFIX = 'local_queue:';
+    public const LOCAL_RUNNING_PREFIX = 'local_running:';
+    public const STALE_LOCAL_JOB_SECONDS = 180;
+    public const DEFAULT_FFMPEG_MODE = 'lightweight';
+    public const DEFAULT_FFMPEG_THREADS = 2;
+
+    public const TTS_VOICES = [
+        'Kore'   => 'Warm Feminine',
+        'Charon' => 'Warm Masculine',
+        'Aoede'  => 'Gentle Storyteller',
+        'Puck'   => 'Lively & Bright',
+    ];
+
+    public const MUSIC_BEDS = [
+        'none'           => 'No Music',
+        'warm_piano'     => 'Warm Piano',
+        'gentle_strings' => 'Gentle Strings',
+    ];
+
+    /**
+     * Supported output video aspect/format presets.
+     *
+     * @var array<string, array{label: string, width: int, height: int, aspect: string}>
+     */
+    public const OUTPUT_FORMATS = [
+        'portrait' => [
+            'label'  => 'Portrait (Feed)',
+            'width'  => 512,
+            'height' => 576,
+            'aspect' => '8:9',
+        ],
+        'story_9_16' => [
+            'label'  => '9:16 WhatsApp Story',
+            'width'  => 576,
+            'height' => 1024,
+            'aspect' => '9:16',
+        ],
+    ];
+
+    /**
+     * Curated Photo-to-Video motion presets with sequential keyframe prompts.
+     *
+     * @var array<string, array{
+     *     label: string,
+     *     icon: string,
+     *     tagline: string,
+     *     video_prompt: string,
+     *     frame_prompts: array<int, string>
+     * }>
+     */
+    public const PRESETS = [
+        'warm_smile' => [
+            'label'        => 'Warm Smile',
+            'icon'         => '😊',
+            'tagline'      => 'Natural emerging smile, soft eye crinkles & gentle nod',
+            'video_prompt' => 'Natural subtle living portrait video: the person gently blinks, breaks into a warm affectionate smile with natural eye crinkles, and gives a subtle loving nod while keeping exact identity and background.',
+            'frame_prompts' => [
+                'Frame 1 of a living video: the exact person gently begins to smile with softened eyes, slightly lifted mouth corners, and a subtle warm expression.',
+                'Frame 2 of a living video: the exact person beams with a full, radiant, natural Duchenne smile, realistic teeth and dimples, and joyful crinkled eyes directed at the viewer.',
+                'Frame 3 of a living video: the exact person holds a warm affectionate smile while tilting their head slightly in a gentle loving nod.',
+            ],
+        ],
+        'talk_tribute' => [
+            'label'        => 'Speak Tribute',
+            'icon'         => '🗣️',
+            'tagline'      => 'Natural talking lip-sync shapes & engaged conversational gaze',
+            'video_prompt' => 'Natural talking portrait video: the person speaks warmly and clearly with expressive lip and jaw movement, blinking naturally and nodding gently in conversation.',
+            'frame_prompts' => [
+                'Frame 1 of a speaking portrait (AA viseme): the exact person has lips naturally parted mid-syllable as if warmly speaking an open vowel, engaged bright eyes, natural jaw position.',
+                'Frame 2 of a speaking portrait (EE viseme): the exact person has a warm speaking smile with lips drawn gently outward showing subtle upper teeth and raised conversational eyebrows.',
+                'Frame 3 of a speaking portrait (OO viseme): the exact person has softly rounded lips mid-phrase with an affectionate slight head tilt as if speaking to loved ones.',
+            ],
+        ],
+        'wave_gesture' => [
+            'label'        => 'Wave & Gesture',
+            'icon'         => '👋',
+            'tagline'      => 'Friendly raised hand wave, greeting smile & warm nod',
+            'video_prompt' => 'Warm greeting portrait video: the person lights up with recognition, smiles warmly, raises a hand in a sustained friendly side-to-side wave toward the viewer, and nods affectionately.',
+            'frame_prompts' => [
+                'Frame 1 of a greeting video: the exact person lights up with bright eyes and a beaming smile while clearly raising one open hand near shoulder-to-cheek level angled slightly left in a friendly greeting wave (or warm hand-over-heart greeting if closely cropped).',
+                'Frame 2 of a greeting video: the exact person keeps their raised friendly waving hand clearly up near shoulder-to-cheek level and sways their open hand smoothly to the right in mid-wave with a radiant smile and crinkled eyes.',
+                'Frame 3 of a greeting video: the exact person holds a warm, proud, lingering affectionate smile with a slight welcoming head nod as their hand settles warmly near chest level.',
+            ],
+        ],
+        'joyful_laugh' => [
+            'label'        => 'Joyful Laugh',
+            'icon'         => '😂',
+            'tagline'      => 'Hearty radiant laugh with lifted cheeks & lively energy',
+            'video_prompt' => 'Heartfelt laughing portrait video: the person breaks into a genuine joyful laugh with lifted cheekbones, crinkled bright eyes, and lively natural head movement.',
+            'frame_prompts' => [
+                'Frame 1 of a laughing portrait: the exact person breaks into an amused bright grin with lifted cheeks and sparkling eyes.',
+                'Frame 2 of a laughing portrait: the exact person is mid-joyful laugh with an open beaming mouth, lifted cheekbones, crinkled eyes, and a lively slight head tilt.',
+                'Frame 3 of a laughing portrait: the exact person settles into a radiant, glowing after-laugh smile full of warmth.',
+            ],
+        ],
+        'loving_blessing' => [
+            'label'        => 'Gentle Nod & Blessing',
+            'icon'         => '🙏',
+            'tagline'      => 'Tender approving nod & reassuring ancestral warmth',
+            'video_prompt' => 'Tender blessing portrait video: the exact person offers a proud, reassuring gentle nod with a serene affectionate smile and calm loving eyes.',
+            'frame_prompts' => [
+                'Frame 1 of a blessing portrait: the exact person looks forward with tender pride, soft lifted brows, and a calm gentle smile.',
+                'Frame 2 of a blessing portrait: the exact person inclines their head downward slightly in a warm approving nod with a reassuring smile.',
+                'Frame 3 of a blessing portrait: the exact person lifts their gaze calmly back to the viewer with serene affectionate warmth.',
+            ],
+        ],
+        'group_celebration' => [
+            'label'        => 'Group Photo Alive',
+            'icon'         => '👨‍👩‍👧‍👦',
+            'tagline'      => 'Subtle micro-expressions & gentle cinematic camera push-in for everyone',
+            'video_prompt' => 'Subtle living family group photograph with slow, steady cinematic camera push-in and gentle depth parallax: EVERY person in the foreground and background keeps their exact face, eyes, and pose while showing ONLY gentle natural micro-expressions — soft natural blinks, relaxed warm closed-lip or subtle natural smiles, soft eye crinkles, and calm breathing. Strictly avoid heavy head turns, wide open-mouth teeth distortion, sudden gestures, or warping any background faces.',
+            'frame_prompts' => [
+                'Frame 1 of a subtle living family group photograph: EVERY person in the foreground and background stays completely steady in their exact pose with softened eyes and a gentle natural micro-expression (subtle lifted cheeks and relaxed warm gaze). Keep every individual face, eyes, teeth, eyewear, clothing, and background crisp and unaltered; avoid heavy head turns.',
+                'Frame 2 of a subtle living family group photograph: EVERY person in the group shows a slightly warmer natural smile with subtle eye crinkles and natural relaxed lips (no exaggerated open-mouth teeth), preserving every foreground and background face with zero distortion or head-turning.',
+                'Frame 3 of a subtle living family group photograph: EVERY person in the group holds a calm, serene, affectionate expression with a very gentle natural blink or subtle 1-degree micro-nod, keeping all faces, eyes, clothing, and background rock-steady and photorealistic.',
+            ],
+        ],
+    ];
+
+    private const IDENTITY_INVARIANT = ' CRITICAL INVARIANTS: Keep the EXACT same person, ethnicity, skin tone, facial structure, age, hairstyle, eyewear, attire, lighting, camera framing, and background. MATCH THE EXACT VISUAL MEDIUM AND ART STYLE OF THE INPUT IMAGE (if photographic, keep photographic realism; if painted, comic, illustrated, 3D render, or cartoon avatar, keep that EXACT same art style, brushwork, linework, and palette). Never add text, borders, or watermarks.';
+
+    private const GROUP_IDENTITY_INVARIANT = ' CRITICAL GROUP INVARIANTS: Preserve EVERY single person in both foreground and background — do NOT crop, merge, swap, warp, or drop any individual. Bias strictly toward subtle micro-expressions (soft eye blinks, relaxed warm smiles, gentle eye crinkles) and steady framing — NO heavy head turns, NO exaggerated open mouths or distorted teeth/eyes, and NO warping of background faces. Keep every person\'s exact likeness, ethnicity, skin tone, age, eyewear, clothing, lighting, and art style. Never add text, borders, or watermarks.';
+
+    /**
+     * Optional injectable HTTP transport for deterministic testing.
+     * Signature: function(string $url, array $headers, string $body, int $timeoutSec): array{code:int, body:string}
+     *
+     * @var (callable(string, array<int, string>, string, int): array{code: int, body: string})|null
+     */
+    private $httpTransport;
+
+    private FamilyPortraitSynthesisService $portraitService;
+
+    /**
+     * @param (callable(string, array<int, string>, string, int): array{code: int, body: string})|null $httpTransport
+     */
+    public function __construct(?callable $httpTransport = null, ?FamilyPortraitSynthesisService $portraitService = null)
+    {
+        $this->httpTransport = $httpTransport;
+        $this->portraitService = $portraitService ?? new FamilyPortraitSynthesisService();
+    }
+
+    /**
+     * Return preset metadata safe for UI rendering.
+     *
+     * @return array<int, array{key: string, label: string, icon: string, tagline: string}>
+     */
+    public static function getPresetsForUi(): array
+    {
+        $out = [];
+        foreach (self::PRESETS as $key => $meta) {
+            $out[] = [
+                'key'     => $key,
+                'label'   => $meta['label'],
+                'icon'    => $meta['icon'],
+                'tagline' => $meta['tagline'],
+            ];
+        }
+        return $out;
+    }
+
+    public static function sanitisePreset(string $preset): string
+    {
+        $clean = strtolower(trim($preset));
+        return array_key_exists($clean, self::PRESETS) ? $clean : 'warm_smile';
+    }
+
+    public static function sanitiseVoice(string $voice): string
+    {
+        $trimmed = trim($voice);
+        return array_key_exists($trimmed, self::TTS_VOICES) ? $trimmed : 'Kore';
+    }
+
+    public static function sanitiseMusicBed(string $bed): string
+    {
+        $clean = strtolower(trim($bed));
+        return array_key_exists($clean, self::MUSIC_BEDS) ? $clean : 'none';
+    }
+
+    public static function sanitiseOutputFormat(string $format): string
+    {
+        $clean = strtolower(trim($format));
+        if ($clean === '9:16' || $clean === 'whatsapp_story' || $clean === 'story') {
+            return 'story_9_16';
+        }
+        return array_key_exists($clean, self::OUTPUT_FORMATS) ? $clean : 'portrait';
+    }
+
+    /**
+     * Resolve Tier-2 FFmpeg motion mode: defaults to Namecheap-safe lightweight dissolve + zoompan;
+     * uses CPU-heavy minterpolate only when explicitly configured via LIVING_MOTION_FFMPEG_MODE=optical_flow.
+     */
+    public static function resolveFfmpegMode(?string $override = null): string
+    {
+        $raw = strtolower(trim($override ?? self::readEnv('LIVING_MOTION_FFMPEG_MODE')));
+        if ($raw === 'optical_flow' || $raw === 'minterpolate') {
+            return 'optical_flow';
+        }
+        return self::DEFAULT_FFMPEG_MODE;
+    }
+
+    /**
+     * Cap FFmpeg thread count to avoid LVE CPU/RAM throttling on shared hosting.
+     */
+    public static function resolveFfmpegThreads(): int
+    {
+        $raw = (int)self::readEnv('LIVING_MOTION_FFMPEG_THREADS');
+        if ($raw <= 0) {
+            return self::DEFAULT_FFMPEG_THREADS;
+        }
+        return max(1, min(4, $raw));
+    }
+
+    /**
+     * Validate a server-configured self-hosted GPU sidecar base URL (blocks metadata IPs,
+     * IPv4-mapped IPv6, numeric/hex/octal IP obfuscation, wildcard 0.0.0.0/::, & plaintext public URLs).
+     */
+    public static function isValidSidecarBaseUrl(string $url): bool
+    {
+        $clean = trim($url);
+        if ($clean === '' || strlen($clean) > 512 || preg_match('/[\r\n\0\s]/', $clean) === 1) {
+            return false;
+        }
+        $parts = parse_url($clean);
+        if (!is_array($parts)) {
+            return false;
+        }
+        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            return false;
+        }
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        $host = rtrim(strtolower(trim((string)($parts['host'] ?? ''), '[]')), '.');
+        if ($host === '' || !in_array($scheme, ['https', 'http'], true)) {
+            return false;
+        }
+        if (isset($parts['port']) && (int)$parts['port'] < 1) {
+            return false;
+        }
+
+        // Reject decimal / hex / octal single-number IP obfuscation (e.g. 2852039166, 0xa9fea9fe, 0251.0376.0251.0376)
+        if (
+            preg_match('/^\d+$/', $host) === 1
+            || preg_match('/^0x[0-9a-f]+$/i', $host) === 1
+            || preg_match('/^(?:0[0-7]+|0x[0-9a-f]+|\d+)(?:\.(?:0[0-7]+|0x[0-9a-f]+|\d+)){1,3}$/i', $host) === 1
+                && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false
+        ) {
+            return false;
+        }
+
+        // Always block cloud metadata hostnames & link-local / unspecified addresses (IPv4, IPv6 & IPv4-mapped IPv6)
+        if (
+            $host === 'metadata.google.internal'
+            || $host === 'metadata'
+            || $host === '0.0.0.0'
+            || $host === '::'
+            || str_starts_with($host, '169.254.')
+            || str_starts_with($host, 'fe80:')
+            || str_starts_with($host, 'fd00:ec2:')
+        ) {
+            return false;
+        }
+
+        // Inspect packed binary IP to catch IPv4-mapped IPv6 (::ffff:169.254.169.254, ::ffff:a9fe:a9fe, ::ffff:0.0.0.0)
+        $packed = @inet_pton($host);
+        if (is_string($packed)) {
+            $effectiveIpv4 = null;
+            if (strlen($packed) === 4) {
+                $effectiveIpv4 = inet_ntop($packed) ?: null;
+            } elseif (strlen($packed) === 16) {
+                if ($packed === str_repeat("\x00", 16)) {
+                    return false; // :: unspecified
+                }
+                // Check fe80::/10 link-local or fd00:ec2::/32 AWS IMDSv2 IPv6
+                $b0 = ord($packed[0]);
+                $b1 = ord($packed[1]);
+                if ($b0 === 0xFE && ($b1 & 0xC0) === 0x80) {
+                    return false;
+                }
+                if (substr($packed, 0, 4) === "\xFD\x00\x0E\xC2") {
+                    return false;
+                }
+                // Unwrap ::ffff:0:0/96 IPv4-mapped IPv6
+                if (substr($packed, 0, 12) === str_repeat("\x00", 10) . "\xFF\xFF") {
+                    $effectiveIpv4 = inet_ntop(substr($packed, 12, 4)) ?: null;
+                }
+            }
+            if ($effectiveIpv4 !== null) {
+                if (str_starts_with($effectiveIpv4, '169.254.') || str_starts_with($effectiveIpv4, '0.')) {
+                    return false;
+                }
+                if ($scheme === 'http') {
+                    return self::isLoopbackOrPrivateHost($effectiveIpv4);
+                }
+            }
+        }
+
+        if ($scheme === 'https') {
+            // Allow public HTTPS or explicitly configured private-network HTTPS (excluding metadata/unspecified above)
+            return true;
+        }
+
+        // Plain HTTP is allowed ONLY for explicit local loopback or RFC1918 private LAN self-hosted GPU nodes
+        return self::isLoopbackOrPrivateHost($host);
+    }
+
+    private static function isLoopbackOrPrivateHost(string $host): bool
+    {
+        if ($host === 'localhost' || $host === '127.0.0.1' || $host === '::1') {
+            return true;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            if (str_starts_with($host, '127.') || str_starts_with($host, '10.') || str_starts_with($host, '192.168.')) {
+                return true;
+            }
+            if (preg_match('/^172\.(1[6-9]|2\d|3[0-1])\./', $host) === 1) {
+                return true;
+            }
+            return false;
+        }
+        if (str_ends_with($host, '.internal') || str_ends_with($host, '.local') || str_ends_with($host, '.lan')) {
+            return $host !== 'metadata.google.internal';
+        }
+        return false;
+    }
+
+    private static bool $schemaEnsured = false;
+
+    /**
+     * Validate an heirloom image URL or base64 data URI (prevents tracking pixels & SVG XSS).
+     */
+    public static function isAllowedImageUrl(string $url): bool
+    {
+        $clean = trim($url);
+        if ($clean === '' || strlen($clean) > 6_000_000) {
+            return false;
+        }
+        if (preg_match('/^data:image\/(png|jpeg|jpg|webp|heic|heif);base64,[A-Za-z0-9+\/=\r\n]+$/i', $clean) === 1) {
+            return true;
+        }
+        $canonical = preg_replace('#/+#', '/', rawurldecode((string)(strtok($clean, '?') ?: $clean))) ?? '';
+        if ($canonical === '' || str_contains($canonical, '..') || str_contains($canonical, '/./') || str_ends_with($canonical, '/.')) {
+            return false;
+        }
+        if (preg_match('#^/(?:public/uploads/heirloom-videos|resources/images)/[a-zA-Z0-9_\-/ ]+\.(?:jpg|jpeg|png|webp|heic|heif)$#i', $canonical) === 1) {
+            return true;
+        }
+        if (preg_match('#^https://#i', $clean) === 1) {
+            return self::isSafeExternalMediaUrl($clean, self::getAllowlistedAppHosts());
+        }
+        return false;
+    }
+
+    /**
+     * Validate a video URL before storing in DB or publishing to the Family Feed.
+     */
+    public static function isAllowedVideoUrl(string $url): bool
+    {
+        $clean = trim($url);
+        if ($clean === '' || strlen($clean) > 2048 || str_contains($clean, '..')) {
+            return false;
+        }
+        if (preg_match('#^/public/uploads/heirloom-videos/[a-zA-Z0-9_\-]+\.(mp4|webm)$#i', $clean) === 1) {
+            return true;
+        }
+        if (preg_match('#^/resources/videos/posts/[a-zA-Z0-9_\-]+\.(mp4|webm)$#i', $clean) === 1) {
+            return true;
+        }
+        if (preg_match('#^https://#i', $clean) === 1) {
+            return self::isSafeExternalMediaUrl($clean, self::getAllowlistedAppHosts());
+        }
+        return false;
+    }
+
+    /**
+     * Validate that an external HTTPS URL resolves only to public IPs and optional allowed domain suffixes.
+     *
+     * @param array<int, string> $allowedDomains
+     */
+    public static function isSafeExternalMediaUrl(string $httpsUrl, array $allowedDomains = []): bool
+    {
+        if (preg_match('#^https://#i', $httpsUrl) !== 1) {
+            return false;
+        }
+        $host = strtolower((string)(parse_url($httpsUrl, PHP_URL_HOST) ?? ''));
+        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return false;
+        }
+
+        if (!empty($allowedDomains)) {
+            $matched = false;
+            foreach ($allowedDomains as $domain) {
+                $d = strtolower(trim($domain));
+                if ($d !== '' && ($host === $d || str_ends_with($host, '.' . $d))) {
+                    $matched = true;
+                    break;
+                }
+            }
+            if (!$matched) {
+                return false;
+            }
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
+        $ips = @gethostbynamel($host);
+        if (!is_array($ips) || empty($ips)) {
+            return false;
+        }
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function getAllowlistedAppHosts(): array
+    {
+        $allowedHosts = [];
+        foreach (['R2_PUBLIC_DOMAIN', 'APP_URL', 'APP_URL2'] as $envKey) {
+            $val = self::readEnv($envKey);
+            if ($val !== '') {
+                $parsed = parse_url(str_contains($val, '://') ? $val : 'https://' . $val, PHP_URL_HOST);
+                if (is_string($parsed) && $parsed !== '') {
+                    $allowedHosts[] = strtolower($parsed);
+                }
+            }
+        }
+        $r2Acc = self::readEnv('R2_ACCOUNT_ID');
+        if ($r2Acc !== '') {
+            $allowedHosts[] = strtolower($r2Acc . '.r2.cloudflarestorage.com');
+        }
+        return $allowedHosts;
+    }
+
+    /**
+     * Ensure additive schema for jobs and heirloom video playback (memoised per process).
+     */
+    public function ensureSchema(PDO $pdo): void
+    {
+        if (self::$schemaEnsured) {
+            return;
+        }
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `family_living_motion_jobs` (
+            `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `job_id` VARCHAR(64) NOT NULL,
+            `user_id` VARCHAR(64) NOT NULL,
+            `fam_code` VARCHAR(64) NOT NULL,
+            `cache_key` VARCHAR(64) NOT NULL,
+            `provider` VARCHAR(64) NOT NULL,
+            `motion_preset` VARCHAR(40) NOT NULL,
+            `status` VARCHAR(24) NOT NULL DEFAULT 'processing',
+            `external_job_id` VARCHAR(191) NULL,
+            `video_url` TEXT NULL,
+            `poster_url` TEXT NULL,
+            `audio_url` TEXT NULL,
+            `keyframes_json` LONGTEXT NULL,
+            `meta_json` LONGTEXT NULL,
+            `error_message` TEXT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY `uniq_job_id` (`job_id`),
+            INDEX `idx_fam_user` (`fam_code`, `user_id`),
+            INDEX `idx_fam_cache` (`fam_code`, `cache_key`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS `family_living_heirlooms` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `user_id` VARCHAR(64) NOT NULL,
+            `fam_code` VARCHAR(64) NOT NULL,
+            `ancestor_name` VARCHAR(255) NOT NULL,
+            `era_year` VARCHAR(50) NULL,
+            `image_url` TEXT NOT NULL,
+            `story_note` TEXT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX `idx_fam` (`fam_code`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        $chk = $pdo->prepare(
+            'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
+        );
+        $chk->execute(['family_living_heirlooms', 'video_url']);
+        if ((int)$chk->fetchColumn() === 0) {
+            $pdo->exec('ALTER TABLE `family_living_heirlooms` ADD COLUMN `video_url` TEXT NULL');
+        }
+        $chk->execute(['family_living_heirlooms', 'motion_preset']);
+        if ((int)$chk->fetchColumn() === 0) {
+            $pdo->exec('ALTER TABLE `family_living_heirlooms` ADD COLUMN `motion_preset` VARCHAR(40) NULL');
+        }
+
+        self::$schemaEnsured = true;
+    }
+
+    /**
+     * Detect active Tier 1 / Tier 2 Photo-to-Video provider and host FFmpeg availability.
+     *
+     * @return array{provider: string, label: string, tier: int, ffmpeg_available: bool, sidecar_configured: bool}
+     */
+    public function detectActiveProvider(): array
+    {
+        $ffmpegAvailable = self::resolveFfmpegBinary() !== null;
+        $sidecarUrl = self::readEnv('ATG_VIDEO_SIDECAR_URL');
+        $sidecarValid = $sidecarUrl !== '' && self::isValidSidecarBaseUrl($sidecarUrl);
+
+        if ($sidecarValid) {
+            return [
+                'provider'           => 'sidecar',
+                'label'              => 'ATG Sovereign GPU Sidecar',
+                'tier'               => 1,
+                'ffmpeg_available'   => $ffmpegAvailable,
+                'sidecar_configured' => true,
+            ];
+        }
+        if (self::readEnv('FAL_KEY') !== '') {
+            return [
+                'provider'           => 'fal_kling',
+                'label'              => 'Neural Diffusion Video (Fal Kling / OmniHuman)',
+                'tier'               => 1,
+                'ffmpeg_available'   => $ffmpegAvailable,
+                'sidecar_configured' => false,
+            ];
+        }
+        if (self::readEnv('VEO_API_KEY') !== '') {
+            return [
+                'provider'           => 'veo',
+                'label'              => 'Google Veo Photo-to-Video',
+                'tier'               => 1,
+                'ffmpeg_available'   => $ffmpegAvailable,
+                'sidecar_configured' => false,
+            ];
+        }
+        if (self::readEnv('REPLICATE_API_TOKEN') !== '') {
+            return [
+                'provider'           => 'replicate',
+                'label'              => 'Neural Diffusion Video (Replicate)',
+                'tier'               => 1,
+                'ffmpeg_available'   => $ffmpegAvailable,
+                'sidecar_configured' => false,
+            ];
+        }
+
+        return [
+            'provider'           => 'gemini_neural_motion',
+            'label'              => $ffmpegAvailable
+                ? 'ATG Neural Keyframes + Optical-Flow MP4'
+                : 'ATG Neural Keyframes + WebGL2 Delaunay Morph',
+            'tier'               => 2,
+            'ffmpeg_available'   => $ffmpegAvailable,
+            'sidecar_configured' => false,
+        ];
+    }
+
+    /**
+     * Probe self-hosted GPU sidecar health without exposing internal URLs or tokens to clients.
+     *
+     * @return array{
+     *     configured: bool,
+     *     online: bool,
+     *     provider: string,
+     *     label: string,
+     *     gpu: string,
+     *     backend: string,
+     *     supports: list<string>
+     * }
+     */
+    public function checkSidecarHealth(): array
+    {
+        $caps = $this->detectActiveProvider();
+        $sidecarUrl = self::readEnv('ATG_VIDEO_SIDECAR_URL');
+        if ($sidecarUrl === '' || !self::isValidSidecarBaseUrl($sidecarUrl)) {
+            return [
+                'configured' => false,
+                'online'     => false,
+                'provider'   => $caps['provider'],
+                'label'      => $caps['label'],
+                'gpu'        => 'none',
+                'backend'    => $caps['provider'],
+                'supports'   => ['portrait', 'story_9_16', 'group_photo'],
+            ];
+        }
+
+        $headers = $this->buildSidecarAuthHeaders('');
+        $res = $this->httpGet(rtrim($sidecarUrl, '/') . '/health', $headers, 3);
+        $decoded = json_decode($res['body'], true);
+        $online = $res['code'] >= 200 && $res['code'] < 300 && is_array($decoded) && (($decoded['status'] ?? '') === 'ok');
+
+        return [
+            'configured' => true,
+            'online'     => $online,
+            'provider'   => $online ? 'sidecar' : 'gemini_neural_motion',
+            'label'      => $online
+                ? ('ATG Sovereign GPU Sidecar (' . (string)($decoded['backend'] ?? 'ready') . ')')
+                : 'ATG Sovereign GPU Sidecar (Offline — Tier 2 Fallback Active)',
+            'gpu'        => $online ? (string)($decoded['gpu'] ?? 'cpu/gpu') : 'offline',
+            'backend'    => $online ? (string)($decoded['backend'] ?? 'sidecar') : 'offline',
+            'supports'   => ($online && isset($decoded['supports']) && is_array($decoded['supports']))
+                ? array_values(array_map('strval', $decoded['supports']))
+                : ['portrait', 'story_9_16', 'group_photo'],
+        ];
+    }
+
+    /**
+     * Wrap raw 24kHz 16-bit mono PCM audio bytes (from Gemini TTS) into a valid RIFF/WAVE header.
+     */
+    public static function pcmToWav(string $pcmBytes, int $sampleRate = 24000, int $channels = 1, int $bitsPerSample = 16): string
+    {
+        $dataSize = strlen($pcmBytes);
+        $byteRate = $sampleRate * $channels * (int)($bitsPerSample / 8);
+        $blockAlign = $channels * (int)($bitsPerSample / 8);
+        $riffSize = 36 + $dataSize;
+
+        return 'RIFF'
+            . pack('V', $riffSize)
+            . 'WAVE'
+            . 'fmt '
+            . pack('VvvVVvv', 16, 1, $channels, $sampleRate, $byteRate, $blockAlign, $bitsPerSample)
+            . 'data'
+            . pack('V', $dataSize)
+            . $pcmBytes;
+    }
+
+    /**
+     * Generate natural human voiceover via Gemini Native TTS (never robotic browser speechSynthesis).
+     */
+    public function synthesiseGeminiTts(string $text, string $voiceName = 'Kore'): ?string
+    {
+        $cleanText = trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? '');
+        if ($cleanText === '') {
+            return null;
+        }
+        $cleanText = mb_substr($cleanText, 0, 500);
+        $voice = self::sanitiseVoice($voiceName);
+
+        $apiKey = self::resolveGeminiKey();
+        if ($apiKey === '') {
+            return null;
+        }
+
+        $payload = json_encode([
+            'contents' => [
+                [
+                    'role'  => 'user',
+                    'parts' => [
+                        ['text' => 'Speak this family tribute warmly, clearly, and naturally in British English: ' . $cleanText],
+                    ],
+                ],
+            ],
+            'generationConfig' => [
+                'responseModalities' => ['AUDIO'],
+                'speechConfig'       => [
+                    'voiceConfig' => [
+                        'prebuiltVoiceConfig' => [
+                            'voiceName' => $voice,
+                        ],
+                    ],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+
+        if (!is_string($payload)) {
+            return null;
+        }
+
+        foreach (['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview'] as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
+            $res = $this->httpPostJson($url, ['x-goog-api-key: ' . $apiKey], $payload, 25);
+            if ($res['code'] < 200 || $res['code'] >= 300 || $res['body'] === '') {
+                continue;
+            }
+            $decoded = json_decode($res['body'], true);
+            $parts = $decoded['candidates'][0]['content']['parts'] ?? null;
+            if (!is_array($parts)) {
+                continue;
+            }
+            foreach ($parts as $part) {
+                if (!is_array($part)) {
+                    continue;
+                }
+                $inline = $part['inlineData'] ?? $part['inline_data'] ?? null;
+                $b64 = is_array($inline) ? ($inline['data'] ?? null) : null;
+                if (!is_string($b64) || $b64 === '') {
+                    continue;
+                }
+                $rawAudio = base64_decode($b64, true);
+                if (!is_string($rawAudio) || $rawAudio === '') {
+                    continue;
+                }
+                $mime = strtolower((string)($inline['mimeType'] ?? $inline['mime_type'] ?? 'audio/L16;rate=24000'));
+                if (str_contains($mime, 'wav')) {
+                    return $rawAudio;
+                }
+                $rate = 24000;
+                if (preg_match('/rate=(\d+)/i', $mime, $rm)) {
+                    $rate = max(8000, min(48000, (int)$rm[1]));
+                }
+                return self::pcmToWav($rawAudio, $rate, 1, 16);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Generate N sequential expression/gesture keyframes in parallel using curl_multi.
+     *
+     * @param array<int, string> $prompts
+     * @return array<int, string|null> Indexed list of normalised JPEG bytes (or null if a slot failed)
+     */
+    public function generateKeyframesParallel(
+        string $sourceJpeg,
+        array $prompts,
+        bool $groupPhoto = false,
+        int $targetW = FamilyPortraitSynthesisService::TARGET_WIDTH,
+        int $targetH = FamilyPortraitSynthesisService::TARGET_HEIGHT
+    ): array {
+        $apiKey = self::resolveGeminiKey();
+        if ($apiKey === '' || empty($prompts)) {
+            return array_fill(0, count($prompts), null);
+        }
+
+        $invariant = $groupPhoto ? self::GROUP_IDENTITY_INVARIANT : self::IDENTITY_INVARIANT;
+        $b64Source = base64_encode($sourceJpeg);
+        $makePayload = static function (string $prompt) use ($b64Source, $invariant): string {
+            return (string)json_encode([
+                'contents' => [
+                    [
+                        'role'  => 'user',
+                        'parts' => [
+                            ['text' => $prompt . $invariant],
+                            [
+                                'inlineData' => [
+                                    'mimeType' => 'image/jpeg',
+                                    'data'     => $b64Source,
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'generationConfig' => [
+                    'responseModalities' => ['IMAGE'],
+                ],
+            ], JSON_UNESCAPED_SLASHES);
+        };
+
+        $results = array_fill(0, count($prompts), null);
+        $primaryModel = 'gemini-2.5-flash-image';
+        $fallbackModel = 'gemini-3.1-flash-image';
+
+        // Injectable transport path for deterministic unit tests
+        $transport = $this->httpTransport;
+        if (is_callable($transport)) {
+            foreach ($prompts as $idx => $prompt) {
+                $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $primaryModel . ':generateContent';
+                $resp = $transport($url, ['Content-Type: application/json', 'x-goog-api-key: ' . $apiKey], $makePayload($prompt), 20);
+                $results[$idx] = $this->extractNormalisedImageFromGeminiBody($resp['code'], $resp['body'], $targetW, $targetH);
+            }
+            return $results;
+        }
+
+        $mh = curl_multi_init();
+        $handles = [];
+        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . $primaryModel . ':generateContent';
+
+        foreach ($prompts as $idx => $prompt) {
+            $ch = curl_init($endpoint);
+            if ($ch === false) {
+                continue;
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 20,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_HTTPHEADER     => [
+                    'Content-Type: application/json',
+                    'x-goog-api-key: ' . $apiKey,
+                ],
+                CURLOPT_POSTFIELDS     => $makePayload($prompt),
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[$idx] = $ch;
+        }
+
+        do {
+            $status = curl_multi_exec($mh, $active);
+            if ($active > 0) {
+                curl_multi_select($mh, 0.25);
+            }
+        } while ($active > 0 && $status === CURLM_OK);
+
+        $failedIndices = [];
+        $successCount = 0;
+        foreach ($handles as $idx => $ch) {
+            $body = (string)(curl_multi_getcontent($ch) ?: '');
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+
+            $imgBytes = $this->extractNormalisedImageFromGeminiBody($code, $body, $targetW, $targetH);
+            if ($imgBytes !== null) {
+                $results[$idx] = $imgBytes;
+                $successCount++;
+            } else {
+                $failedIndices[] = $idx;
+            }
+        }
+        curl_multi_close($mh);
+
+        // Retry failed slots only if fewer than 2 neural keyframes succeeded (keeps total latency well under HTTP gateway limits)
+        if ($successCount < 2 && !empty($failedIndices)) {
+            $fallbackEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . $fallbackModel . ':generateContent';
+            foreach ($failedIndices as $idx) {
+                $resp = $this->httpPostJson($fallbackEndpoint, ['x-goog-api-key: ' . $apiKey], $makePayload($prompts[$idx]), 12);
+                $imgBytes = $this->extractNormalisedImageFromGeminiBody($resp['code'], $resp['body'], $targetW, $targetH);
+                if ($imgBytes !== null) {
+                    $results[$idx] = $imgBytes;
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Synthesise a gentle procedural ambient music bed (Warm Piano or Gentle Strings) wrapped as 24kHz WAV.
+     */
+    public static function generateAmbientMusicWav(string $style, float $durationSec): ?string
+    {
+        $cleanStyle = self::sanitiseMusicBed($style);
+        if ($cleanStyle === 'none') {
+            return null;
+        }
+
+        $dur = max(1.0, min(32.0, $durationSec));
+        $sampleRate = 24000;
+        $totalSamples = (int)round($dur * $sampleRate);
+        if ($totalSamples <= 0) {
+            return null;
+        }
+
+        $chords = ($cleanStyle === 'warm_piano')
+            ? [
+                [261.63, 329.63, 392.00, 493.88, 587.33],
+                [174.61, 220.00, 261.63, 329.63, 440.00],
+                [220.00, 261.63, 329.63, 392.00, 523.25],
+                [196.00, 246.94, 293.66, 392.00, 493.88],
+            ]
+            : [
+                [130.81, 196.00, 261.63, 329.63],
+                [174.61, 261.63, 349.23, 440.00],
+                [220.00, 261.63, 329.63, 392.00],
+                [196.00, 246.94, 293.66, 392.00],
+            ];
+
+        $chordLen = 1.6;
+        $twoPi = 2.0 * M_PI;
+        $pcm = '';
+
+        for ($i = 0; $i < $totalSamples; $i++) {
+            $t = $i / $sampleRate;
+            $chordIdx = ((int)floor($t / $chordLen)) % count($chords);
+            $chordT = $t - ((int)floor($t / $chordLen)) * $chordLen;
+            $notes = $chords[$chordIdx];
+
+            $val = 0.0;
+            if ($cleanStyle === 'warm_piano') {
+                foreach ($notes as $nIdx => $freq) {
+                    $delay = $nIdx * 0.14;
+                    $nt = $chordT - $delay;
+                    if ($nt > 0.0) {
+                        $env = (1.0 - exp(-$nt * 55.0)) * exp(-$nt * 1.9);
+                        $tone = sin($twoPi * $freq * $nt) * 0.72 + sin($twoPi * $freq * 2.0 * $nt) * 0.18;
+                        $val += $tone * $env * 0.22;
+                    }
+                }
+            } else {
+                $padEnv = sin(min(1.0, $chordT / $chordLen) * M_PI);
+                $padEnv = 0.45 + 0.55 * $padEnv;
+                foreach ($notes as $freq) {
+                    $val += (sin($twoPi * $freq * $t) * 0.7 + sin($twoPi * $freq * 1.003 * $t) * 0.3) * 0.22 * $padEnv;
+                }
+            }
+
+            $masterFadeIn = min(1.0, $t / 0.55);
+            $masterFadeOut = min(1.0, max(0.0, ($dur - $t) / 0.85));
+            $sample = (int)max(-32000, min(32000, round($val * $masterFadeIn * $masterFadeOut * 9500.0)));
+            $pcm .= pack('v', $sample & 0xFFFF);
+        }
+
+        return self::pcmToWav($pcm, $sampleRate, 1, 16);
+    }
+
+    /**
+     * Render a sharp translucent heritage caption overlay PNG for FFmpeg compositing.
+     */
+    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 116): ?string
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? '');
+        if ($clean === '' || !function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
+            return null;
+        }
+        $clean = mb_substr($clean, 0, 140);
+        $wrapped = wordwrap($clean, 34, "\n", true);
+        $lines = array_slice(array_filter(explode("\n", $wrapped), static fn(string $l): bool => trim($l) !== ''), 0, 3);
+        if ($lines === []) {
+            return null;
+        }
+
+        $img = @imagecreatetruecolor(max(120, $width), max(60, $height));
+        if (!$img instanceof \GdImage) {
+            return null;
+        }
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+
+        $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefilledrectangle($img, 0, 0, $width, $height, $transparent);
+        }
+        imagealphablending($img, true);
+
+        $lineCount = count($lines);
+        $boxH = 26 + ($lineCount * 22);
+        $topY = max(8, $height - $boxH - 12);
+        $padX = 16;
+
+        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 26);
+        $borderCol = imagecolorallocatealpha($img, 245, 158, 11, 20);
+        $whiteCol = imagecolorallocatealpha($img, 255, 255, 255, 0);
+
+        if ($bgCol !== false) {
+            imagefilledrectangle($img, $padX, $topY, $width - $padX, $topY + $boxH, $bgCol);
+        }
+        if ($borderCol !== false) {
+            imagefilledrectangle($img, $padX, $topY, $width - $padX, $topY + 3, $borderCol);
+        }
+
+        $fontFile = null;
+        foreach ([
+            '/System/Library/Fonts/Supplemental/Arial.ttf',
+            '/System/Library/Fonts/Helvetica.ttc',
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        ] as $candidateFont) {
+            if (is_file($candidateFont)) {
+                $fontFile = $candidateFont;
+                break;
+            }
+        }
+
+        foreach ($lines as $i => $lineText) {
+            if ($whiteCol === false) {
+                continue;
+            }
+            if ($fontFile !== null && function_exists('imagettftext')) {
+                $fontSize = 13.0;
+                $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $lineText);
+                $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($lineText) * 8;
+                $x = max($padX + 12, (int)round(($width - $txtW) / 2));
+                $y = $topY + 25 + ($i * 22);
+                @imagettftext($img, $fontSize, 0.0, $x, $y, $whiteCol, $fontFile, $lineText);
+            } else {
+                $txtW = strlen($lineText) * 8;
+                $x = max($padX + 10, (int)round(($width - $txtW) / 2));
+                $y = $topY + 12 + ($i * 20);
+                @imagestring($img, 4, $x, $y, $lineText, $whiteCol);
+            }
+        }
+
+        ob_start();
+        imagepng($img);
+        $pngBytes = ob_get_clean();
+        imagedestroy($img);
+
+        return (is_string($pngBytes) && strlen($pngBytes) > 64) ? $pngBytes : null;
+    }
+
+    /**
+     * Restore & naturally colourise faded/scratched/B&W vintage photos before animating.
+     */
+    public function restoreAndColourisePortrait(
+        string $sourceJpeg,
+        bool $groupPhoto = false,
+        int $targetW = FamilyPortraitSynthesisService::TARGET_WIDTH,
+        int $targetH = FamilyPortraitSynthesisService::TARGET_HEIGHT
+    ): string {
+        $prompt = $groupPhoto
+            ? 'Restore this historical or family group photograph into clean, high-clarity, natural full colour while repairing scratches, dust, noise, and fading. Preserve every person\'s exact face and remove sepia or monochrome cast naturally and realistically.'
+            : 'Restore this historical or family portrait photo into clean, high-clarity, natural full colour while repairing scratches, dust, noise, and fading. Remove sepia or monochrome cast naturally and realistically.';
+        $out = $this->generateKeyframesParallel($sourceJpeg, [$prompt], $groupPhoto, $targetW, $targetH);
+        $restored = $out[0] ?? null;
+        if ($restored !== null && $restored !== '') {
+            return $restored;
+        }
+        return $sourceJpeg;
+    }
+
+    /**
+     * Compile sequential portrait/group keyframes (+ optional audio, music bed, caption overlay,
+     * cinema zoom & 9:16 WhatsApp Story vertical canvas) into a smooth H.264 MP4 using
+     * optical-flow motion interpolation (minterpolate) with xfade fallback.
+     *
+     * @param array<int, string> $framePaths Ordered local filesystem paths
+     * @param array{
+     *     cinematic_polish?: bool,
+     *     music_bed?: string,
+     *     caption_text?: string,
+     *     burn_captions?: bool,
+     *     output_format?: string,
+     *     group_photo?: bool,
+     *     ffmpeg_mode?: string
+     * } $options
+     */
+    public function compileOpticalFlowMp4(array $framePaths, ?string $audioPath, string $outputPath, string $preset = 'warm_smile', array $options = []): bool
+    {
+        $ffmpeg = self::resolveFfmpegBinary();
+        if ($ffmpeg === null || count($framePaths) < 2) {
+            return false;
+        }
+
+        $validFrames = array_values(array_filter($framePaths, static fn(string $p): bool => is_file($p) && filesize($p) > 0));
+        if (count($validFrames) < 2) {
+            return false;
+        }
+
+        $cinematicPolish = (bool)($options['cinematic_polish'] ?? false);
+        $musicBed = self::sanitiseMusicBed((string)($options['music_bed'] ?? 'none'));
+        $burnCaptions = (bool)($options['burn_captions'] ?? false);
+        $captionText = trim((string)($options['caption_text'] ?? ''));
+        $outputFormat = self::sanitiseOutputFormat((string)($options['output_format'] ?? 'portrait'));
+        $groupPhoto = (bool)($options['group_photo'] ?? ($preset === 'group_celebration'));
+        $ffmpegMode = self::resolveFfmpegMode(is_string($options['ffmpeg_mode'] ?? null) ? $options['ffmpeg_mode'] : null);
+        $useOpticalFlow = !$groupPhoto && $ffmpegMode === 'optical_flow';
+        $ffmpegThreads = self::resolveFfmpegThreads();
+        $isStory = $outputFormat === 'story_9_16';
+
+        // Determine optical-flow working dimensions & final canvas dimensions (always even for H.264)
+        $srcW = FamilyPortraitSynthesisService::TARGET_WIDTH;
+        $srcH = FamilyPortraitSynthesisService::TARGET_HEIGHT;
+        $f0Info = @getimagesize($validFrames[0]);
+        if ($groupPhoto && is_array($f0Info) && $f0Info[0] >= 64 && $f0Info[1] >= 64) {
+            $srcW = max(256, min(768, ((int)$f0Info[0]) & ~1));
+            $srcH = max(256, min(768, ((int)$f0Info[1]) & ~1));
+        }
+
+        $outW = $isStory ? self::OUTPUT_FORMATS['story_9_16']['width'] : $srcW;
+        $outH = $isStory ? self::OUTPUT_FORMATS['story_9_16']['height'] : $srcH;
+
+        $hasAudio = is_string($audioPath) && $audioPath !== '' && is_file($audioPath) && filesize($audioPath) > 0;
+        $audioDur = $hasAudio ? ($this->probeAudioDurationSec((string)$audioPath) ?: 4.5) : 0.0;
+        $minVideoSec = ($preset === 'talk_tribute') ? 3.6 : 5.4;
+        $targetDurationSec = $hasAudio ? max($minVideoSec, min(30.0, $audioDur)) : 6.2;
+
+        $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $audioPath : null);
+        $sequence = $choreo['sequence'];
+        $inputFps = $choreo['input_fps'];
+
+        $musicAbsPath = null;
+        if ($musicBed !== 'none') {
+            $musicWav = self::generateAmbientMusicWav($musicBed, $targetDurationSec + 1.0);
+            if ($musicWav !== null) {
+                $musicCandidate = $outputPath . '_bgm.wav';
+                if (@file_put_contents($musicCandidate, $musicWav) !== false) {
+                    $musicAbsPath = $musicCandidate;
+                }
+            }
+        }
+        $hasMusic = $musicAbsPath !== null && is_file($musicAbsPath) && filesize($musicAbsPath) > 0;
+
+        $captionAbsPath = null;
+        if ($burnCaptions && $captionText !== '') {
+            $captionPng = self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 140 : 116);
+            if ($captionPng !== null) {
+                $capCandidate = $outputPath . '_cap.png';
+                if (@file_put_contents($capCandidate, $captionPng) !== false) {
+                    $captionAbsPath = $capCandidate;
+                }
+            }
+        }
+        $hasCaption = $captionAbsPath !== null && is_file($captionAbsPath) && filesize($captionAbsPath) > 0;
+
+        $seqPrefix = $outputPath . '_seq_';
+        $seqPattern = $seqPrefix . '%03d.jpg';
+        $createdSeqFiles = [];
+        foreach ($sequence as $idx => $srcPath) {
+            $destSeq = sprintf('%s%03d.jpg', $seqPrefix, $idx);
+            if (@copy($srcPath, $destSeq)) {
+                $createdSeqFiles[] = $destSeq;
+            }
+        }
+
+        $ok = false;
+        try {
+            // Primary image-sequence path:
+            // - Solo portraits use optical-flow minterpolate (smooth head/smile/hand flow).
+            // - Multi-face group photos use pure temporal cross-dissolve (framerate=fps=24:scene=100,
+            //   ZERO block motion vectors so background faces/eyes/teeth NEVER warp!) + slow cinematic push-in & subtle parallax,
+            //   keeping exact audio/lip-sync duration even for 30s voice clips.
+            if (count($createdSeqFiles) >= 2) {
+                $baseScale = sprintf('scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d', $srcW, $srcH, $srcW, $srcH);
+                $motionChain = $useOpticalFlow
+                    ? ($baseScale . ',minterpolate=fps=24:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs:mb_size=16:search_param=16:scd=none')
+                    : ($baseScale . ',framerate=fps=24:interp_start=0:interp_end=255:scene=100');
+
+                /** @var list<string> $args1 */
+                $args1 = [
+                    $ffmpeg, '-y', '-loglevel', 'error',
+                    '-threads', (string)$ffmpegThreads,
+                    '-framerate', sprintf('%.3f', $inputFps),
+                    '-i', $seqPattern,
+                ];
+                $nextIdx = 1;
+                $voiceIdx = null;
+                $musicIdx = null;
+                $capIdx = null;
+                if ($hasAudio) {
+                    $voiceIdx = $nextIdx++;
+                    $args1[] = '-i';
+                    $args1[] = (string)$audioPath;
+                }
+                if ($hasMusic) {
+                    $musicIdx = $nextIdx++;
+                    $args1[] = '-i';
+                    $args1[] = (string)$musicAbsPath;
+                }
+                if ($hasCaption) {
+                    $capIdx = $nextIdx++;
+                    $args1[] = '-i';
+                    $args1[] = (string)$captionAbsPath;
+                }
+
+                $filterParts = [];
+                if ($isStory) {
+                    // 9:16 WhatsApp Story vertical canvas: blurred warm heritage backdrop + full aspect-preserved animated subject
+                    $filterParts[] = sprintf('[0:v]%s,split=2[fg0][bg0]', $motionChain);
+                    $filterParts[] = sprintf('[bg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:4,eq=brightness=-0.16:saturation=1.18[bg]', $outW, $outH, $outW, $outH);
+                    $filterParts[] = sprintf('[fg0]scale=%d:%d:force_original_aspect_ratio=decrease[fg]', $outW, $outH);
+                    $storyCompose = "[bg][fg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
+                    if ($cinematicPolish || $groupPhoto) {
+                        $storyX = $groupPhoto
+                            ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))'
+                            : 'iw/2-(iw/zoom/2)';
+                        $storyCompose .= sprintf(",zoompan=z='min(1.05,1+0.00032*on)':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6", $storyX, $outW, $outH);
+                    }
+                    if ($capIdx !== null) {
+                        $filterParts[] = $storyCompose . '[vmotion]';
+                        $filterParts[] = sprintf('[vmotion][%d:v]overlay=0:H-h-56,scale=out_range=tv,format=yuv420p[vout]', $capIdx);
+                    } else {
+                        $filterParts[] = $storyCompose . ',scale=out_range=tv,format=yuv420p[vout]';
+                    }
+                } else {
+                    $vfBase = $motionChain;
+                    if ($cinematicPolish || $groupPhoto) {
+                        // Gentle slow camera push-in + subtle horizontal parallax drift for group photos (zero face warping)
+                        $panX = $groupPhoto
+                            ? '(iw-iw/zoom)*(0.5+0.18*sin(on*0.022))'
+                            : 'iw/2-(iw/zoom/2)';
+                        $vfBase .= sprintf(
+                            ",zoompan=z='min(1.06,1+0.00036*on)':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6",
+                            $panX,
+                            $outW,
+                            $outH
+                        );
+                    }
+                    if ($capIdx !== null) {
+                        $filterParts[] = sprintf('[0:v]%s[vmotion]', $vfBase);
+                        $filterParts[] = sprintf('[vmotion][%d:v]overlay=0:H-h,scale=out_range=tv,format=yuv420p[vout]', $capIdx);
+                    } else {
+                        $filterParts[] = sprintf('[0:v]%s,scale=out_range=tv,format=yuv420p[vout]', $vfBase);
+                    }
+                }
+
+                $audioMap = null;
+                if ($voiceIdx !== null && $musicIdx !== null) {
+                    $filterParts[] = sprintf('[%d:a]apad[va]', $voiceIdx);
+                    $filterParts[] = sprintf('[%d:a]volume=0.16[ma]', $musicIdx);
+                    $filterParts[] = '[va][ma]amix=inputs=2:duration=first:dropout_transition=2[aout]';
+                    $audioMap = '[aout]';
+                } elseif ($voiceIdx !== null) {
+                    $filterParts[] = sprintf('[%d:a]apad[aout]', $voiceIdx);
+                    $audioMap = '[aout]';
+                } elseif ($musicIdx !== null) {
+                    $filterParts[] = sprintf('[%d:a]volume=0.28[aout]', $musicIdx);
+                    $audioMap = '[aout]';
+                }
+
+                array_push($args1, '-filter_complex', implode(';', $filterParts), '-map', '[vout]');
+                array_push(
+                    $args1,
+                    '-c:v', 'libx264',
+                    '-profile:v', 'main',
+                    '-level:v', '3.1',
+                    '-preset', 'veryfast',
+                    '-crf', '20',
+                    '-r', '24',
+                    '-color_range', 'tv',
+                    '-pix_fmt', 'yuv420p'
+                );
+                if ($audioMap !== null) {
+                    array_push($args1, '-map', $audioMap, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-shortest');
+                } else {
+                    array_push($args1, '-an');
+                }
+                array_push($args1, '-movflags', '+faststart', $outputPath);
+                $ok = $this->runProcessWithTimeout($args1, 45);
+            }
+
+            if (!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) {
+                // Smooth multi-input xfade dissolve fallback (capped to <=18 inputs to protect memory & stay duration-accurate)
+                $xfSeq = $sequence;
+                if (count($xfSeq) > 18) {
+                    $stride = (int)ceil(count($xfSeq) / 18);
+                    $down = [];
+                    for ($si = 0; $si < count($xfSeq); $si += $stride) {
+                        $down[] = $xfSeq[$si];
+                    }
+                    if (end($down) !== end($xfSeq)) {
+                        $down[] = $xfSeq[count($xfSeq) - 1];
+                    }
+                    $xfSeq = $down;
+                }
+                /** @var list<string> $args2 */
+                $args2 = [$ffmpeg, '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+                $n = count($xfSeq);
+                $segDur = max(0.18, $targetDurationSec / $n);
+                $xfadeDur = min(0.42, $segDur * 0.45);
+                foreach ($xfSeq as $fp) {
+                    array_push($args2, '-loop', '1', '-t', sprintf('%.3f', $segDur + $xfadeDur), '-i', $fp);
+                }
+                $nextIdx = $n;
+                $voiceIdx2 = null;
+                $musicIdx2 = null;
+                $capIdx2 = null;
+                if ($hasAudio) {
+                    $voiceIdx2 = $nextIdx++;
+                    array_push($args2, '-i', (string)$audioPath);
+                }
+                if ($hasMusic) {
+                    $musicIdx2 = $nextIdx++;
+                    array_push($args2, '-i', (string)$musicAbsPath);
+                }
+                if ($hasCaption) {
+                    $capIdx2 = $nextIdx++;
+                    array_push($args2, '-i', (string)$captionAbsPath);
+                }
+                $filters = [];
+                for ($i = 0; $i < $n; $i++) {
+                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=24,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $i);
+                }
+                $prev = '[v0]';
+                $offset = $segDur;
+                for ($i = 1; $i < $n; $i++) {
+                    $outTag = ($i === $n - 1) ? '[vxf]' : sprintf('[xf%d]', $i);
+                    $filters[] = sprintf('%s[v%d]xfade=transition=dissolve:duration=%.3f:offset=%.3f%s', $prev, $i, $xfadeDur, max(0.1, $offset), $outTag);
+                    $prev = $outTag;
+                    $offset += $segDur;
+                }
+                if ($isStory) {
+                    $filters[] = '[vxf]split=2[sfg0][sbg0]';
+                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:4,eq=brightness=-0.16:saturation=1.18[sbg]', $outW, $outH, $outW, $outH);
+                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease[sfg]', $outW, $outH);
+                    $storyCompose2 = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
+                    if ($cinematicPolish || $groupPhoto) {
+                        $storyCompose2 .= sprintf(",zoompan=z='min(1.05,1+0.00032*on)':x='iw/2-(iw/zoom/2)':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6", $outW, $outH);
+                    }
+                    if ($capIdx2 !== null) {
+                        $filters[] = $storyCompose2 . '[vst]';
+                        $filters[] = sprintf('[vst][%d:v]overlay=0:H-h-56,scale=out_range=tv,format=yuv420p[vout]', $capIdx2);
+                    } else {
+                        $filters[] = $storyCompose2 . ',scale=out_range=tv,format=yuv420p[vout]';
+                    }
+                } else {
+                    $motionTag = '[vxf]';
+                    if ($cinematicPolish || $groupPhoto) {
+                        // Gentle slow camera push-in + subtle horizontal parallax drift (never warps background faces)
+                        $xExpr = $groupPhoto
+                            ? '(iw-iw/zoom)*(0.5+0.18*sin(on*0.022))'
+                            : 'iw/2-(iw/zoom/2)';
+                        $filters[] = sprintf(
+                            "[vxf]zoompan=z='min(1.06,1+0.00036*on)':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6[vpan]",
+                            $xExpr,
+                            $outW,
+                            $outH
+                        );
+                        $motionTag = '[vpan]';
+                    }
+                    if ($capIdx2 !== null) {
+                        $filters[] = sprintf('%s[%d:v]overlay=0:H-h,scale=out_range=tv,format=yuv420p[vout]', $motionTag, $capIdx2);
+                    } else {
+                        $filters[] = $motionTag . 'scale=out_range=tv,format=yuv420p[vout]';
+                    }
+                }
+
+                $audioMap2 = null;
+                if ($voiceIdx2 !== null && $musicIdx2 !== null) {
+                    $filters[] = sprintf('[%d:a]apad[va]', $voiceIdx2);
+                    $filters[] = sprintf('[%d:a]volume=0.16[ma]', $musicIdx2);
+                    $filters[] = '[va][ma]amix=inputs=2:duration=first:dropout_transition=2[aout]';
+                    $audioMap2 = '[aout]';
+                } elseif ($voiceIdx2 !== null) {
+                    $filters[] = sprintf('[%d:a]apad[aout]', $voiceIdx2);
+                    $audioMap2 = '[aout]';
+                } elseif ($musicIdx2 !== null) {
+                    $filters[] = sprintf('[%d:a]volume=0.28[aout]', $musicIdx2);
+                    $audioMap2 = '[aout]';
+                }
+                array_push($args2, '-filter_complex', implode(';', $filters), '-map', '[vout]');
+                if ($audioMap2 !== null) {
+                    array_push($args2, '-map', $audioMap2, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-shortest');
+                } else {
+                    array_push($args2, '-an');
+                }
+                array_push(
+                    $args2,
+                    '-c:v', 'libx264',
+                    '-profile:v', 'main',
+                    '-level:v', '3.1',
+                    '-preset', 'veryfast',
+                    '-crf', '21',
+                    '-r', '24',
+                    '-color_range', 'tv',
+                    '-pix_fmt', 'yuv420p',
+                    '-movflags', '+faststart',
+                    $outputPath
+                );
+                $ok = $this->runProcessWithTimeout($args2, 45);
+            }
+        } finally {
+            foreach ($createdSeqFiles as $tmpF) {
+                @unlink($tmpF);
+            }
+            if ($musicAbsPath !== null) {
+                @unlink($musicAbsPath);
+            }
+            if ($captionAbsPath !== null) {
+                @unlink($captionAbsPath);
+            }
+        }
+
+        return $ok && is_file($outputPath) && filesize($outputPath) >= 1024;
+    }
+
+    /**
+     * Map real audio energy envelope & zero-crossing rate into closed/open/spread/round lip-sync frames.
+     *
+     * @param list<string> $validFrames
+     * @return array{sequence: list<string>, input_fps: float}|null
+     */
+    public function buildAudioDrivenVisemeSequence(array $validFrames, string $audioPath, float $targetDurationSec): ?array
+    {
+        $n = count($validFrames);
+        if ($n < 3 || !is_file($audioPath) || filesize($audioPath) <= 0) {
+            return null;
+        }
+
+        $pcmBytes = $this->extractMono8kPcm($audioPath);
+        if ($pcmBytes === null || strlen($pcmBytes) < 3200) {
+            return null;
+        }
+
+        $unpacked = @unpack('s*', $pcmBytes);
+        if (!is_array($unpacked) || empty($unpacked)) {
+            return null;
+        }
+        $samples = array_values($unpacked);
+        $totalSamples = count($samples);
+
+        $inputFps = 5.0; // 200ms buckets
+        $bucketSamples = (int)(8000 / $inputFps); // 1600 samples per step
+        $numBuckets = max(4, min(150, (int)ceil($targetDurationSec * $inputFps)));
+
+        /** @var list<array{rms: float, zcr: float}> $metrics */
+        $metrics = [];
+        /** @var list<float> $activeRms */
+        $activeRms = [];
+
+        for ($b = 0; $b < $numBuckets; $b++) {
+            $start = $b * $bucketSamples;
+            if ($start >= $totalSamples) {
+                $metrics[] = ['rms' => 0.0, 'zcr' => 0.0];
+                continue;
+            }
+            $end = min($totalSamples, $start + $bucketSamples);
+            $len = $end - $start;
+            $sumSq = 0.0;
+            $zeroCrossings = 0;
+            $prevSign = $samples[$start] >= 0;
+            for ($k = $start; $k < $end; $k++) {
+                $norm = $samples[$k] / 32768.0;
+                $sumSq += $norm * $norm;
+                $sign = $samples[$k] >= 0;
+                if ($sign !== $prevSign) {
+                    $zeroCrossings++;
+                    $prevSign = $sign;
+                }
+            }
+            $rms = sqrt($sumSq / max(1, $len));
+            $zcr = $zeroCrossings / max(1, $len - 1);
+            $metrics[] = ['rms' => $rms, 'zcr' => $zcr];
+            if ($rms > 0.014) {
+                $activeRms[] = $rms;
+            }
+        }
+
+        if (empty($activeRms)) {
+            return null;
+        }
+
+        sort($activeRms);
+        $medianActive = $activeRms[(int)floor(count($activeRms) / 2)];
+        $silenceFloor = max(0.014, 0.20 * $medianActive);
+        $highThreshold = $medianActive * 1.15;
+
+        $ooIdx = $n >= 4 ? 3 : 1;
+        $eeIdx = min(2, $n - 1);
+        $sequence = [];
+        foreach ($metrics as $m) {
+            if ($m['rms'] < $silenceFloor) {
+                $sequence[] = $validFrames[0];
+            } elseif ($m['zcr'] > 0.19) {
+                $sequence[] = $validFrames[$eeIdx];
+            } elseif ($m['rms'] >= $highThreshold) {
+                $sequence[] = $validFrames[1];
+            } else {
+                $sequence[] = $validFrames[$ooIdx];
+            }
+        }
+        $sequence[] = $validFrames[0];
+        $sequence[] = $validFrames[0]; // Tail pad for minterpolate
+
+        return ['sequence' => $sequence, 'input_fps' => $inputFps];
+    }
+
+    /**
+     * Extract mono 8000 Hz 16-bit PCM bytes from any WAV/MP3/WebM/M4A file (with pure-PHP WAV fallback).
+     */
+    private function extractMono8kPcm(string $audioPath): ?string
+    {
+        $ffmpeg = self::resolveFfmpegBinary();
+        if ($ffmpeg !== null) {
+            $tmpPcm = @tempnam(sys_get_temp_dir(), 'lm_pcm_');
+            if (is_string($tmpPcm)) {
+                $args = [$ffmpeg, '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', '8000', '-f', 's16le', $tmpPcm];
+                $ok = $this->runProcessWithTimeout($args, 10);
+                $bytes = $ok ? @file_get_contents($tmpPcm) : false;
+                @unlink($tmpPcm);
+                if (is_string($bytes) && strlen($bytes) >= 1600) {
+                    return $bytes;
+                }
+            }
+        }
+
+        // Pure-PHP RIFF/WAVE fallback for mono 16-bit PCM
+        $raw = @file_get_contents($audioPath);
+        if (!is_string($raw) || strlen($raw) < 48 || substr($raw, 0, 4) !== 'RIFF' || substr($raw, 8, 4) !== 'WAVE') {
+            return null;
+        }
+        $rateInfo = @unpack('Vsr/vbits', substr($raw, 24, 4) . substr($raw, 34, 2));
+        $srcRate = is_array($rateInfo) ? (int)($rateInfo['sr'] ?? 24000) : 24000;
+        $dataPos = strpos($raw, 'data');
+        if ($dataPos === false || $dataPos + 8 >= strlen($raw)) {
+            return null;
+        }
+        $pcmRaw = substr($raw, $dataPos + 8);
+        $stride = max(1, (int)round($srcRate / 8000));
+        if ($stride === 1) {
+            return $pcmRaw;
+        }
+        $out = '';
+        $stepBytes = $stride * 2;
+        $limit = strlen($pcmRaw) - 2;
+        for ($p = 0; $p <= $limit; $p += $stepBytes) {
+            $out .= substr($pcmRaw, $p, 2);
+        }
+        return $out;
+    }
+
+    /**
+     * Build a preset-aware keyframe sequence with real audio lip-sync & sustained multi-beat gesture arcs.
+     *
+     * @param list<string> $validFrames
+     * @return array{sequence: list<string>, input_fps: float}
+     */
+    private function buildChoreographySequence(array $validFrames, string $preset, bool $hasAudio, float $targetDurationSec, ?string $audioPath = null): array
+    {
+        $n = count($validFrames);
+
+        if ($preset === 'talk_tribute' && $n >= 3) {
+            if ($hasAudio && $audioPath !== null) {
+                $driven = $this->buildAudioDrivenVisemeSequence($validFrames, $audioPath, $targetDurationSec);
+                if ($driven !== null) {
+                    return $driven;
+                }
+            }
+            $visemePool = $n >= 4
+                ? [$validFrames[1], $validFrames[2], $validFrames[3], $validFrames[2], $validFrames[1], $validFrames[3]]
+                : [$validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2]];
+            $inputFps = 2.4;
+            $neededIntervals = max(count($visemePool) + 2, (int)ceil($targetDurationSec * $inputFps));
+            $sequence = [$validFrames[0]];
+            for ($i = 0; $i < $neededIntervals - 2; $i++) {
+                $sequence[] = $visemePool[$i % count($visemePool)];
+            }
+            $sequence[] = $validFrames[1];
+            $sequence[] = $validFrames[0];
+            $sequence[] = $validFrames[0];
+            return ['sequence' => $sequence, 'input_fps' => $inputFps];
+        }
+
+        if ($n >= 4) {
+            $middleArc = match ($preset) {
+                'wave_gesture'      => [$validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[3], $validFrames[3]],
+                'warm_smile'        => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[2]],
+                'joyful_laugh'      => [$validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[1]],
+                'loving_blessing'   => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[1]],
+                'group_celebration' => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2]],
+                default             => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[1]],
+            };
+        } elseif ($n === 3) {
+            $middleArc = [$validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[2]];
+        } else {
+            $middleArc = [$validFrames[1], $validFrames[1], $validFrames[1]];
+        }
+
+        $loops = $hasAudio && $targetDurationSec > 6.5 ? max(1, (int)ceil($targetDurationSec / 6.2)) : 1;
+        $sequence = [$validFrames[0]];
+        for ($l = 0; $l < $loops; $l++) {
+            foreach ($middleArc as $frame) {
+                $sequence[] = $frame;
+            }
+        }
+        $sequence[] = $validFrames[0];
+        // Trailing duplicate tail frame compensates for minterpolate stopping 1 step before final timestamp
+        $sequence[] = $validFrames[0];
+
+        $effectiveIntervals = max(2, count($sequence) - 2);
+        $inputFps = max(0.85, min(2.4, $effectiveIntervals / max(3.6, $targetDurationSec)));
+
+        return ['sequence' => $sequence, 'input_fps' => $inputFps];
+    }
+
+    /**
+     * Normalise any supported portrait source (JPEG/PNG/WEBP/GIF or SVG with embedded raster data URI),
+     * apply EXIF orientation, and cover-crop with upper-third portrait bias into 512x576 JPEG.
+     */
+    public function normaliseSourcePortrait(string $rawBytes): string
+    {
+        return $this->normaliseSourceImage($rawBytes, false)['jpeg'];
+    }
+
+    /**
+     * Normalise a portrait or wide group photo cleanly.
+     * - Solo mode ($groupPhoto === false): cover-crops with upper-third bias to 512x576.
+     * - Group mode ($groupPhoto === true): preserves the FULL natural aspect ratio (up to 768px wide/tall,
+     *   even-aligned to 16px) so nobody standing on the left or right edge of a family group photo is ever cropped out.
+     *
+     * @return array{jpeg: string, width: int, height: int}
+     */
+    public function normaliseSourceImage(string $rawBytes, bool $groupPhoto = false): array
+    {
+        if (strlen($rawBytes) > FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+            throw new InvalidArgumentException('Image exceeds maximum 4 MB size limit.');
+        }
+
+        // If SVG contains an embedded raster portrait (e.g. Living Profile SVG avatar), extract raster bytes
+        if (stripos($rawBytes, '<svg') !== false) {
+            if (preg_match('/href=["\']data:image\/(?:png|jpeg|jpg|webp|heic|heif);base64,([A-Za-z0-9+\/=\r\n]+)["\']/i', $rawBytes, $m) === 1) {
+                $decoded = base64_decode($m[1], true);
+                if (is_string($decoded) && strlen($decoded) >= 64) {
+                    $rawBytes = $decoded;
+                }
+            }
+        }
+
+        $rawBytes = FamilyPortraitSynthesisService::transcodeHeicToJpegIfNeeded($rawBytes);
+        FamilyPortraitSynthesisService::assertSafeImageDimensions($rawBytes);
+
+        $src = @imagecreatefromstring($rawBytes);
+        if (!$src instanceof \GdImage) {
+            throw new InvalidArgumentException('Unsupported or corrupted portrait image format.');
+        }
+
+        // Honour EXIF orientation on JPEG mobile photos
+        if (function_exists('exif_read_data') && str_starts_with($rawBytes, "\xFF\xD8")) {
+            $tmpExif = @tempnam(sys_get_temp_dir(), 'lm_exif_');
+            if (is_string($tmpExif)) {
+                @file_put_contents($tmpExif, $rawBytes);
+                $exif = @exif_read_data($tmpExif);
+                @unlink($tmpExif);
+                $orientation = is_array($exif) ? (int)($exif['Orientation'] ?? 1) : 1;
+                $rotated = match ($orientation) {
+                    3       => @imagerotate($src, 180, 0),
+                    6       => @imagerotate($src, -90, 0),
+                    8       => @imagerotate($src, 90, 0),
+                    default => false,
+                };
+                if ($rotated instanceof \GdImage) {
+                    imagedestroy($src);
+                    $src = $rotated;
+                }
+            }
+        }
+
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        if ($srcW < 16 || $srcH < 16) {
+            imagedestroy($src);
+            throw new InvalidArgumentException('Image dimensions are too small.');
+        }
+
+        if ($groupPhoto) {
+            $srcAspect = $srcW / $srcH;
+            if ($srcAspect >= 1.0) {
+                $targetW = 768;
+                $targetH = max(320, min(768, (int)(round(($targetW / $srcAspect) / 16) * 16)));
+            } else {
+                $targetH = 640;
+                $targetW = max(320, min(768, (int)(round(($targetH * $srcAspect) / 16) * 16)));
+            }
+        } else {
+            $targetW = FamilyPortraitSynthesisService::TARGET_WIDTH;
+            $targetH = FamilyPortraitSynthesisService::TARGET_HEIGHT;
+        }
+
+        $dst = imagecreatetruecolor($targetW, $targetH);
+        if (!$dst instanceof \GdImage) {
+            imagedestroy($src);
+            throw new InvalidArgumentException('Unable to allocate portrait canvas.');
+        }
+
+        $srcAspect = $srcW / $srcH;
+        $dstAspect = $targetW / $targetH;
+        if ($srcAspect > $dstAspect) {
+            $cropH = $srcH;
+            $cropW = (int)round($srcH * $dstAspect);
+            $cropX = (int)round(($srcW - $cropW) / 2);
+            $cropY = 0;
+        } else {
+            $cropW = $srcW;
+            $cropH = (int)round($srcW / $dstAspect);
+            $cropX = 0;
+            // Upper-third bias (0.25) so faces/heads are never cropped out on tall portraits
+            $cropY = (int)round(($srcH - $cropH) * 0.25);
+        }
+
+        imagecopyresampled($dst, $src, 0, 0, $cropX, $cropY, $targetW, $targetH, $cropW, $cropH);
+        imagedestroy($src);
+
+        ob_start();
+        imagejpeg($dst, null, 92);
+        $jpeg = (string)ob_get_clean();
+        imagedestroy($dst);
+
+        return ['jpeg' => $jpeg, 'width' => $targetW, 'height' => $targetH];
+    }
+
+    /**
+     * Normalise raw image bytes to exact target width x height JPEG (cover-crop centred).
+     */
+    private function normaliseImageToDimensions(string $rawBytes, int $targetW, int $targetH): string
+    {
+        if ($targetW < 1 || $targetH < 1) {
+            throw new InvalidArgumentException('Invalid target keyframe dimensions.');
+        }
+        if (strlen($rawBytes) > FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+            throw new InvalidArgumentException('Generated keyframe exceeds size limit.');
+        }
+        FamilyPortraitSynthesisService::assertSafeImageDimensions($rawBytes);
+        $src = @imagecreatefromstring($rawBytes);
+        if (!$src instanceof \GdImage) {
+            throw new InvalidArgumentException('Unsupported generated keyframe format.');
+        }
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        if ($srcW < 16 || $srcH < 16) {
+            imagedestroy($src);
+            throw new InvalidArgumentException('Generated keyframe dimensions too small.');
+        }
+
+        $dst = imagecreatetruecolor($targetW, $targetH);
+        if (!$dst instanceof \GdImage) {
+            imagedestroy($src);
+            throw new InvalidArgumentException('Unable to allocate keyframe canvas.');
+        }
+
+        $srcAspect = $srcW / $srcH;
+        $dstAspect = $targetW / $targetH;
+        if ($srcAspect > $dstAspect) {
+            $cropH = $srcH;
+            $cropW = (int)round($srcH * $dstAspect);
+            $cropX = (int)round(($srcW - $cropW) / 2);
+            $cropY = 0;
+        } else {
+            $cropW = $srcW;
+            $cropH = (int)round($srcW / $dstAspect);
+            $cropX = 0;
+            $cropY = (int)round(($srcH - $cropH) * 0.25);
+        }
+
+        imagecopyresampled($dst, $src, 0, 0, $cropX, $cropY, $targetW, $targetH, $cropW, $cropH);
+        imagedestroy($src);
+
+        ob_start();
+        imagejpeg($dst, null, 90);
+        $jpeg = (string)ob_get_clean();
+        imagedestroy($dst);
+
+        return $jpeg;
+    }
+
+    /**
+     * Start a Living Motion Photo-to-Video generation job.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function startGeneration(PDO $pdo, string $userId, string $famCode, array $payload): array
+    {
+        $this->ensureSchema($pdo);
+
+        $imageSource = (string)($payload['image_source'] ?? '');
+        $preset = self::sanitisePreset((string)($payload['motion_preset'] ?? 'warm_smile'));
+        $groupPhoto = (bool)($payload['group_photo'] ?? false) || ($preset === 'group_celebration');
+        $outputFormat = self::sanitiseOutputFormat((string)($payload['output_format'] ?? 'portrait'));
+        $customPrompt = trim(strip_tags((string)($payload['custom_prompt'] ?? '')));
+        $customPrompt = mb_substr(preg_replace('/\s+/', ' ', $customPrompt) ?? '', 0, 160);
+        $tributeText = trim(strip_tags((string)($payload['tribute_text'] ?? '')));
+        $tributeText = mb_substr(preg_replace('/\s+/', ' ', $tributeText) ?? '', 0, 500);
+        $voiceName = self::sanitiseVoice((string)($payload['voice_name'] ?? 'Kore'));
+        $audioBase64 = trim((string)($payload['audio_base64'] ?? ''));
+        $forceLocal = (bool)($payload['force_local'] ?? false);
+        $restoreVintage = (bool)($payload['restore_vintage'] ?? false);
+        $cinematicPolish = array_key_exists('cinematic_polish', $payload) ? (bool)$payload['cinematic_polish'] : true;
+        $burnCaptions = array_key_exists('burn_captions', $payload) ? (bool)$payload['burn_captions'] : ($tributeText !== '');
+        $musicBed = self::sanitiseMusicBed((string)($payload['music_bed'] ?? 'none'));
+
+        $resolvedSource = $this->normaliseLocalPostPath($imageSource);
+        $rawImageBytes = $this->portraitService->resolveSafeImageBytes($resolvedSource);
+        $normSource = $this->normaliseSourceImage($rawImageBytes, $groupPhoto);
+        $sourceJpeg = $normSource['jpeg'];
+        $sourceW = $normSource['width'];
+        $sourceH = $normSource['height'];
+
+        $outW = ($outputFormat === 'story_9_16') ? self::OUTPUT_FORMATS['story_9_16']['width'] : $sourceW;
+        $outH = ($outputFormat === 'story_9_16') ? self::OUTPUT_FORMATS['story_9_16']['height'] : $sourceH;
+        $aspectRatioLabel = ($outputFormat === 'story_9_16')
+            ? '9:16'
+            : ($groupPhoto ? sprintf('%d:%d', $sourceW, $sourceH) : self::OUTPUT_FORMATS['portrait']['aspect']);
+
+        // Validate optional uploaded/recorded audio bytes
+        $uploadedAudio = $this->decodeOptionalAudio($audioBase64);
+        $audioHash = $uploadedAudio !== null ? sha1($uploadedAudio['bytes']) : '';
+
+        $caps = $this->detectActiveProvider();
+        $activeProvider = $forceLocal ? 'deterministic_local' : $caps['provider'];
+
+        // Keyframe reuse key intentionally omits output_format so portrait -> 9:16 Story export reuses facial frames in ~2s
+        $kfCacheKey = hash('sha256', implode('|', [
+            'kf_v4',
+            sha1($sourceJpeg),
+            $preset,
+            $customPrompt,
+            $restoreVintage ? 'r1' : 'r0',
+            $groupPhoto ? 'g1' : 'g0',
+        ]));
+
+        $cacheKey = hash('sha256', implode('|', [
+            'choreo_v4_story_group',
+            sha1($sourceJpeg),
+            $activeProvider,
+            $preset,
+            $customPrompt,
+            $tributeText,
+            $voiceName,
+            $audioHash,
+            $restoreVintage ? 'r1' : 'r0',
+            $cinematicPolish ? 'c1' : 'c0',
+            ($burnCaptions && $tributeText !== '') ? 'b1' : 'b0',
+            $musicBed,
+            $outputFormat,
+            $groupPhoto ? 'g1' : 'g0',
+        ]));
+
+        // Return valid cached completed job for this user & family if files still exist
+        $cacheStmt = $pdo->prepare(
+            'SELECT * FROM family_living_motion_jobs WHERE user_id = ? AND fam_code = ? AND cache_key = ? AND status = ? ORDER BY id DESC LIMIT 1'
+        );
+        $cacheStmt->execute([$userId, $famCode, $cacheKey, 'completed']);
+        $cachedRow = $cacheStmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($cachedRow) && $this->jobAssetsExist($cachedRow)) {
+            $formatted = $this->formatJobResponse($cachedRow, true);
+            $formatted['cached'] = true;
+            return $formatted;
+        }
+
+        $jobId = 'lm_' . bin2hex(random_bytes(12));
+        $storageDir = $this->ensureStorageDirectory();
+        $prefix = $jobId;
+        $enqueueTier2 = $this->shouldEnqueueTier2($payload, $forceLocal);
+
+        // Prepare uploaded voice bytes immediately; defer synchronous Gemini TTS to worker when queuing Tier 2
+        $audioUrl = null;
+        $audioAbsPath = null;
+        if ($uploadedAudio !== null) {
+            $audName = $prefix . '_voice.' . $uploadedAudio['ext'];
+            $audioAbsPath = $storageDir . '/' . $audName;
+            file_put_contents($audioAbsPath, $uploadedAudio['bytes']);
+            $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+        } elseif ($tributeText !== '' && !$forceLocal && (!$enqueueTier2 || $caps['tier'] === 1)) {
+            $wavBytes = $this->synthesiseGeminiTts($tributeText, $voiceName);
+            if ($wavBytes !== null) {
+                $audName = $prefix . '_tts.wav';
+                $audioAbsPath = $storageDir . '/' . $audName;
+                file_put_contents($audioAbsPath, $wavBytes);
+                $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+            }
+        }
+
+        $presetMeta = self::PRESETS[$preset];
+        $videoPrompt = $presetMeta['video_prompt'];
+        if ($groupPhoto && $preset !== 'group_celebration') {
+            $videoPrompt = 'Group family photograph — bias strictly toward slow steady cinematic camera push-in, gentle parallax, and subtle natural micro-expressions (soft blinks, relaxed warm smiles, zero heavy head turns, zero warping of background faces or teeth/eyes): ' . $videoPrompt;
+        }
+        if ($customPrompt !== '') {
+            $videoPrompt .= ' Additional direction: ' . $customPrompt;
+        }
+
+        // Fast asynchronous Tier-2 enqueue path (moves CPU-heavy optical-flow FFmpeg & Gemini keyframes off PHP-FPM)
+        if ($caps['tier'] !== 1 && $enqueueTier2) {
+            $f0Name = $prefix . '_f0.jpg';
+            $f0Abs = $storageDir . '/' . $f0Name;
+            file_put_contents($f0Abs, $sourceJpeg);
+            $f0Url = '/public/uploads/heirloom-videos/' . $f0Name;
+
+            return $this->enqueueLocalTier2Job(
+                $pdo,
+                $userId,
+                $famCode,
+                $jobId,
+                $cacheKey,
+                $preset,
+                $presetMeta['label'],
+                $f0Url,
+                $audioUrl,
+                [
+                    'provider_label'   => $caps['label'],
+                    'label'            => $presetMeta['label'],
+                    'custom_prompt'    => $customPrompt,
+                    'tribute_text'     => $tributeText,
+                    'voice_name'       => $voiceName,
+                    'kf_cache_key'     => $kfCacheKey,
+                    'has_audio'        => ($audioUrl !== null) || ($tributeText !== '') || ($musicBed !== 'none'),
+                    'music_bed'        => $musicBed,
+                    'restore_vintage'  => $restoreVintage,
+                    'needs_restore'    => $restoreVintage,
+                    'cinematic_polish' => $cinematicPolish,
+                    'burn_captions'    => $burnCaptions && $tributeText !== '',
+                    'output_format'    => $outputFormat,
+                    'group_photo'      => $groupPhoto,
+                    'aspect_ratio'     => $aspectRatioLabel,
+                    'width'            => $outW,
+                    'height'           => $outH,
+                    'source_width'     => $sourceW,
+                    'source_height'    => $sourceH,
+                    'source_f0_rel'    => $f0Url,
+                    'source_audio_rel' => $audioUrl,
+                    'queue_state'      => 'queued',
+                    'queued_at'        => time(),
+                ],
+                $payload
+            );
+        }
+
+        // Reuse existing viseme / expression keyframes for this exact portrait & preset when available
+        // (Skip keyframe reuse if Tier 1 GPU sidecar / cloud diffusion is active so Tier 1 runs directly)
+        $reusedSources = ($forceLocal || $caps['tier'] === 1) ? null : $this->findReusableKeyframes($pdo, $userId, $famCode, $preset, $kfCacheKey);
+        $keyframesReused = false;
+        $keyframeUrls = [];
+        $keyframeAbsPaths = [];
+        $neuralCount = 0;
+
+        if (is_array($reusedSources) && count($reusedSources) >= 2) {
+            $keyframesReused = true;
+            foreach ($reusedSources as $slotIdx => $srcAbs) {
+                $slotName = $prefix . '_f' . $slotIdx . '.jpg';
+                $slotAbs = $storageDir . '/' . $slotName;
+                if (@copy($srcAbs, $slotAbs)) {
+                    $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $slotName;
+                    $keyframeAbsPaths[] = $slotAbs;
+                    if ($slotIdx > 0) {
+                        $neuralCount++;
+                    }
+                }
+            }
+        }
+
+        if (empty($keyframeAbsPaths)) {
+            $keyframesReused = false;
+            $basePortraitJpeg = ($restoreVintage && !$forceLocal)
+                ? $this->restoreAndColourisePortrait($sourceJpeg, $groupPhoto, $sourceW, $sourceH)
+                : $sourceJpeg;
+
+            $f0Name = $prefix . '_f0.jpg';
+            $f0Abs = $storageDir . '/' . $f0Name;
+            file_put_contents($f0Abs, $basePortraitJpeg);
+            $f0Url = '/public/uploads/heirloom-videos/' . $f0Name;
+
+            // Tier 1 async/sync cloud diffusion or self-hosted GPU sidecar dispatch when configured
+            if (!$forceLocal && $caps['tier'] === 1) {
+                $tier1Options = [
+                    'job_id'           => $jobId,
+                    'motion_preset'    => $preset,
+                    'group_photo'      => $groupPhoto,
+                    'output_format'    => $outputFormat,
+                    'aspect_ratio'     => $aspectRatioLabel,
+                    'tribute_text'     => $tributeText,
+                    'music_bed'        => $musicBed,
+                    'burn_captions'    => $burnCaptions && $tributeText !== '',
+                    'cinematic_polish' => $cinematicPolish,
+                ];
+                $tier1 = $this->dispatchTier1Job($activeProvider, $basePortraitJpeg, $videoPrompt, $audioAbsPath, $audioUrl, $tier1Options);
+                if ($tier1 !== null) {
+                    $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
+                    $providerLabel = (string)($tier1['provider_label'] ?? $caps['label']);
+                    $ins = $pdo->prepare(
+                        'INSERT INTO family_living_motion_jobs
+                         (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, external_job_id, video_url, poster_url, audio_url, keyframes_json, meta_json)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $ins->execute([
+                        $jobId,
+                        $userId,
+                        $famCode,
+                        $cacheKey,
+                        $activeProvider,
+                        $preset,
+                        $tier1['status'],
+                        $tier1['external_job_id'] ?? null,
+                        $tier1['video_url'] ?? null,
+                        $f0Url,
+                        $audioUrl,
+                        json_encode([$f0Url], JSON_UNESCAPED_SLASHES),
+                        json_encode([
+                            'provider_label'  => $providerLabel,
+                            'label'           => $presetMeta['label'],
+                            'custom_prompt'   => $customPrompt,
+                            'has_audio'       => $hasOutputAudio,
+                            'music_bed'       => $musicBed,
+                            'restore_vintage' => $restoreVintage,
+                            'output_format'   => $outputFormat,
+                            'group_photo'     => $groupPhoto,
+                            'aspect_ratio'    => $aspectRatioLabel,
+                            'width'           => $outW,
+                            'height'          => $outH,
+                        ], JSON_UNESCAPED_SLASHES),
+                    ]);
+
+                    return [
+                        'success'          => true,
+                        'job_id'           => $jobId,
+                        'status'           => $tier1['status'],
+                        'provider'         => $activeProvider,
+                        'provider_label'   => $providerLabel,
+                        'motion_preset'    => $preset,
+                        'label'            => $presetMeta['label'],
+                        'video_url'        => $tier1['video_url'] ?? null,
+                        'poster_url'       => $f0Url,
+                        'audio_url'        => $audioUrl,
+                        'has_audio'        => $hasOutputAudio,
+                        'music_bed'        => $musicBed,
+                        'output_format'    => $outputFormat,
+                        'group_photo'      => $groupPhoto,
+                        'aspect_ratio'     => $aspectRatioLabel,
+                        'width'            => $outW,
+                        'height'           => $outH,
+                        'keyframes_reused' => false,
+                        'keyframes'        => [$f0Url],
+                        'ffmpeg_compiled'  => false,
+                        'cached'           => false,
+                    ];
+                }
+                // Fall through gracefully to Tier 2 if Tier 1 dispatch failed
+                $activeProvider = 'gemini_neural_motion';
+                $cacheKey = hash('sha256', implode('|', [
+                    'choreo_v4_story_group',
+                    sha1($sourceJpeg),
+                    $activeProvider,
+                    $preset,
+                    $customPrompt,
+                    $tributeText,
+                    $voiceName,
+                    $audioHash,
+                    $restoreVintage ? 'r1' : 'r0',
+                    $cinematicPolish ? 'c1' : 'c0',
+                    ($burnCaptions && $tributeText !== '') ? 'b1' : 'b0',
+                    $musicBed,
+                    $outputFormat,
+                    $groupPhoto ? 'g1' : 'g0',
+                ]));
+                $caps['label'] = self::resolveFfmpegBinary() !== null
+                    ? 'ATG Neural Keyframes + Optical-Flow MP4'
+                    : 'ATG Neural Keyframes + WebGL2 Delaunay Morph';
+
+                // Check Tier 2 DB cache first so offline sidecar fallback doesn't waste Gemini API calls
+                $fbCacheStmt = $pdo->prepare(
+                    'SELECT * FROM family_living_motion_jobs WHERE user_id = ? AND fam_code = ? AND cache_key = ? AND status = ? ORDER BY id DESC LIMIT 1'
+                );
+                $fbCacheStmt->execute([$userId, $famCode, $cacheKey, 'completed']);
+                $fbCachedRow = $fbCacheStmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($fbCachedRow) && $this->jobAssetsExist($fbCachedRow)) {
+                    @unlink($f0Abs);
+                    if ($audioAbsPath !== null && is_file($audioAbsPath)) {
+                        @unlink($audioAbsPath);
+                    }
+                    $formatted = $this->formatJobResponse($fbCachedRow, true);
+                    $formatted['cached'] = true;
+                    return $formatted;
+                }
+
+                if ($enqueueTier2) {
+                    return $this->enqueueLocalTier2Job(
+                        $pdo,
+                        $userId,
+                        $famCode,
+                        $jobId,
+                        $cacheKey,
+                        $preset,
+                        $presetMeta['label'],
+                        $f0Url,
+                        $audioUrl,
+                        [
+                            'provider_label'   => $caps['label'],
+                            'label'            => $presetMeta['label'],
+                            'custom_prompt'    => $customPrompt,
+                            'tribute_text'     => $tributeText,
+                            'voice_name'       => $voiceName,
+                            'kf_cache_key'     => $kfCacheKey,
+                            'has_audio'        => ($audioUrl !== null) || ($tributeText !== '') || ($musicBed !== 'none'),
+                            'music_bed'        => $musicBed,
+                            'restore_vintage'  => $restoreVintage,
+                            'needs_restore'    => false,
+                            'cinematic_polish' => $cinematicPolish,
+                            'burn_captions'    => $burnCaptions && $tributeText !== '',
+                            'output_format'    => $outputFormat,
+                            'group_photo'      => $groupPhoto,
+                            'aspect_ratio'     => $aspectRatioLabel,
+                            'width'            => $outW,
+                            'height'           => $outH,
+                            'source_width'     => $sourceW,
+                            'source_height'    => $sourceH,
+                            'source_f0_rel'    => $f0Url,
+                            'source_audio_rel' => $audioUrl,
+                            'queue_state'      => 'queued',
+                            'queued_at'        => time(),
+                        ],
+                        $payload
+                    );
+                }
+
+                // Reuse existing Tier 2 neural keyframes if available (e.g. Portrait -> 9:16 Story while sidecar is offline)
+                $fbReused = $this->findReusableKeyframes($pdo, $userId, $famCode, $preset, $kfCacheKey);
+                if (is_array($fbReused) && count($fbReused) >= 2) {
+                    $keyframesReused = true;
+                    foreach ($fbReused as $slotIdx => $srcAbs) {
+                        $slotName = $prefix . '_f' . $slotIdx . '.jpg';
+                        $slotAbs = $storageDir . '/' . $slotName;
+                        if (@copy($srcAbs, $slotAbs)) {
+                            $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $slotName;
+                            $keyframeAbsPaths[] = $slotAbs;
+                            if ($slotIdx > 0) {
+                                $neuralCount++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (empty($keyframeAbsPaths)) {
+            // Tier 2 / Tier 3: Generate sequential neural keyframes
+            $framePrompts = $presetMeta['frame_prompts'];
+            if ($groupPhoto && $preset !== 'group_celebration') {
+                foreach ($framePrompts as $i => $fp) {
+                    $framePrompts[$i] = 'Group family photograph — apply ONLY subtle micro-expressions (soft eye crinkles, relaxed natural smile, steady head pose with NO heavy head turns and NO background face or teeth warping) across every person: ' . $fp;
+                }
+            }
+            if ($customPrompt !== '') {
+                foreach ($framePrompts as $i => $fp) {
+                    $framePrompts[$i] = $fp . ' User direction: ' . $customPrompt . '.';
+                }
+            }
+
+            $generatedBytesList = $forceLocal
+                ? array_fill(0, count($framePrompts), null)
+                : $this->generateKeyframesParallel($basePortraitJpeg, $framePrompts, $groupPhoto, $sourceW, $sourceH);
+
+            $keyframeUrls = [$f0Url];
+            $keyframeAbsPaths = [$f0Abs];
+            $neuralCount = 0;
+
+            foreach ($generatedBytesList as $idx => $kfBytes) {
+                if (is_string($kfBytes) && $kfBytes !== '') {
+                    $neuralCount++;
+                    $kfName = $prefix . '_f' . ($idx + 1) . '.jpg';
+                    $kfAbs = $storageDir . '/' . $kfName;
+                    file_put_contents($kfAbs, $kfBytes);
+                    $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $kfName;
+                    $keyframeAbsPaths[] = $kfAbs;
+                }
+            }
+            }
+        }
+
+        $f0Url = $keyframeUrls[0] ?? ('/public/uploads/heirloom-videos/' . $prefix . '_f0.jpg');
+
+        // Compile optical-flow MP4 (with cinema zoom, ambient music ducking, burned captions, group pan & 9:16 WhatsApp Story canvas)
+        $videoUrl = null;
+        $ffmpegCompiled = false;
+        if (count($keyframeAbsPaths) >= 2 && self::resolveFfmpegBinary() !== null) {
+            $mp4Name = $prefix . '.mp4';
+            $mp4Abs = $storageDir . '/' . $mp4Name;
+            $compileOpts = [
+                'cinematic_polish' => $cinematicPolish,
+                'music_bed'        => $musicBed,
+                'caption_text'     => $tributeText,
+                'burn_captions'    => $burnCaptions,
+                'output_format'    => $outputFormat,
+                'group_photo'      => $groupPhoto,
+            ];
+            if ($this->compileOpticalFlowMp4($keyframeAbsPaths, $audioAbsPath, $mp4Abs, $preset, $compileOpts)) {
+                $ffmpegCompiled = true;
+                $videoUrl = $this->maybeUploadToR2($mp4Abs, 'heirloom-videos/' . $mp4Name) ?? ('/public/uploads/heirloom-videos/' . $mp4Name);
+            }
+        }
+
+        $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
+
+        $meta = [
+            'provider_label'   => $neuralCount > 0 ? $caps['label'] : 'Sovereign Local Face-Mesh Morph',
+            'label'            => $presetMeta['label'],
+            'neural_frames'    => $neuralCount,
+            'ffmpeg_compiled'  => $ffmpegCompiled,
+            'custom_prompt'    => $customPrompt,
+            'tribute_text'     => $tributeText,
+            'kf_cache_key'     => $kfCacheKey,
+            'keyframes_reused' => $keyframesReused,
+            'has_audio'        => $hasOutputAudio,
+            'music_bed'        => $musicBed,
+            'restore_vintage'  => $restoreVintage,
+            'cinematic_polish' => $cinematicPolish,
+            'burn_captions'    => $burnCaptions && $tributeText !== '',
+            'output_format'    => $outputFormat,
+            'group_photo'      => $groupPhoto,
+            'aspect_ratio'     => $aspectRatioLabel,
+            'width'            => $outW,
+            'height'           => $outH,
+        ];
+
+        $ins = $pdo->prepare(
+            'INSERT INTO family_living_motion_jobs
+             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, video_url, poster_url, audio_url, keyframes_json, meta_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $ins->execute([
+            $jobId,
+            $userId,
+            $famCode,
+            $cacheKey,
+            $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local',
+            $preset,
+            'completed',
+            $videoUrl,
+            $f0Url,
+            $audioUrl,
+            json_encode($keyframeUrls, JSON_UNESCAPED_SLASHES),
+            json_encode($meta, JSON_UNESCAPED_SLASHES),
+        ]);
+
+        return [
+            'success'          => true,
+            'job_id'           => $jobId,
+            'status'           => 'completed',
+            'provider'         => $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local',
+            'provider_label'   => $meta['provider_label'],
+            'motion_preset'    => $preset,
+            'label'            => $presetMeta['label'],
+            'video_url'        => $videoUrl,
+            'poster_url'       => $f0Url,
+            'audio_url'        => $audioUrl,
+            'has_audio'        => $hasOutputAudio,
+            'music_bed'        => $musicBed,
+            'output_format'    => $outputFormat,
+            'group_photo'      => $groupPhoto,
+            'aspect_ratio'     => $aspectRatioLabel,
+            'width'            => $outW,
+            'height'           => $outH,
+            'keyframes_reused' => $keyframesReused,
+            'keyframes'        => $keyframeUrls,
+            'neural_frames'    => $neuralCount,
+            'ffmpeg_compiled'  => $ffmpegCompiled,
+            'cached'           => false,
+        ];
+    }
+
+    /**
+     * Poll a Living Motion job strictly scoped to user_id and fam_code (anti-IDOR).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getJobStatus(PDO $pdo, string $userId, string $famCode, string $jobId): ?array
+    {
+        $this->ensureSchema($pdo);
+        $cleanJobId = trim($jobId);
+        if ($cleanJobId === '' || preg_match('/^[a-zA-Z0-9_\-]+$/', $cleanJobId) !== 1) {
+            return null;
+        }
+
+        $stmt = $pdo->prepare(
+            'SELECT * FROM family_living_motion_jobs WHERE job_id = ? AND user_id = ? AND fam_code = ? LIMIT 1'
+        );
+        $stmt->execute([$cleanJobId, $userId, $famCode]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        if (($row['status'] ?? '') === 'processing' && !empty($row['external_job_id'])) {
+            $ext = (string)$row['external_job_id'];
+            if (str_starts_with($ext, self::LOCAL_QUEUE_PREFIX)) {
+                $meta = json_decode((string)($row['meta_json'] ?? '{}'), true);
+                if (!is_array($meta)) {
+                    $meta = [];
+                }
+                $queuedAtRaw = $meta['queued_at'] ?? null;
+                $queuedAt = is_numeric($queuedAtRaw)
+                    ? (int)$queuedAtRaw
+                    : (int)(strtotime((string)($row['created_at'] ?? '')) ?: time());
+                $age = time() - $queuedAt;
+
+                if ($age > self::STALE_LOCAL_JOB_SECONDS) {
+                    $errMsg = 'Background video render timed out. Please try again.';
+                    $upd = $pdo->prepare(
+                        'UPDATE family_living_motion_jobs SET status = ?, error_message = ?, external_job_id = NULL WHERE job_id = ? AND user_id = ? AND fam_code = ? AND status = ?'
+                    );
+                    $upd->execute(['failed', $errMsg, $cleanJobId, $userId, $famCode, 'processing']);
+                    $row['status'] = 'failed';
+                    $row['error_message'] = $errMsg;
+                    $row['external_job_id'] = null;
+                } elseif (
+                    $age >= 15
+                    && empty($meta['worker_respawned'])
+                    && strtolower(self::readEnv('LIVING_MOTION_WORKER_MODE')) !== 'daemon_only'
+                    && strtolower(self::readEnv('APP_ENV')) !== 'testing'
+                ) {
+                    $meta['worker_respawned'] = time();
+                    $updMeta = $pdo->prepare(
+                        'UPDATE family_living_motion_jobs SET meta_json = ? WHERE job_id = ? AND user_id = ? AND fam_code = ? AND external_job_id = ?'
+                    );
+                    $updMeta->execute([
+                        json_encode($meta, JSON_UNESCAPED_SLASHES),
+                        $cleanJobId,
+                        $userId,
+                        $famCode,
+                        $ext,
+                    ]);
+                    if ($updMeta->rowCount() > 0) {
+                        $row['meta_json'] = json_encode($meta, JSON_UNESCAPED_SLASHES);
+                        $this->dispatchLocalWorkerProcess($cleanJobId, []);
+                    }
+                }
+                return $this->formatJobResponse($row, false);
+            }
+            if (str_starts_with($ext, self::LOCAL_RUNNING_PREFIX)) {
+                $staleTs = $this->extractRunningTimestamp($ext);
+                if ($staleTs !== null && (time() - $staleTs) > self::STALE_LOCAL_JOB_SECONDS) {
+                    $errMsg = 'Background video render timed out. Please try again.';
+                    $upd = $pdo->prepare(
+                        'UPDATE family_living_motion_jobs SET status = ?, error_message = ?, external_job_id = NULL WHERE job_id = ? AND user_id = ? AND fam_code = ? AND status = ?'
+                    );
+                    $upd->execute(['failed', $errMsg, $cleanJobId, $userId, $famCode, 'processing']);
+                    $row['status'] = 'failed';
+                    $row['error_message'] = $errMsg;
+                    $row['external_job_id'] = null;
+                }
+                return $this->formatJobResponse($row, false);
+            }
+            $row = $this->pollTier1AndPersist($pdo, $row);
+        }
+
+        return $this->formatJobResponse($row, false);
+    }
+
+    /**
+     * Claim and process the next pending local Tier-2 queued job (CLI daemon & cron-safe).
+     */
+    public function claimAndProcessNextJob(PDO $pdo, ?string $workerId = null): ?string
+    {
+        $this->ensureSchema($pdo);
+        $this->recoverStaleLocalJobs($pdo);
+
+        $stmt = $pdo->prepare(
+            'SELECT job_id FROM family_living_motion_jobs WHERE status = ? AND external_job_id LIKE ? ORDER BY id ASC LIMIT 5'
+        );
+        $stmt->execute(['processing', self::LOCAL_QUEUE_PREFIX . '%']);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $candidateJobId = trim((string)($r['job_id'] ?? ''));
+            if ($candidateJobId !== '' && $this->processQueuedJob($pdo, $candidateJobId, $workerId)) {
+                return $candidateJobId;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Fail cleanly any local Tier-2 job stuck in local_running or local_queue past STALE_LOCAL_JOB_SECONDS.
+     */
+    public function recoverStaleLocalJobs(PDO $pdo, int $staleSeconds = self::STALE_LOCAL_JOB_SECONDS): int
+    {
+        $stmt = $pdo->prepare(
+            'SELECT job_id, external_job_id FROM family_living_motion_jobs WHERE status = ? AND external_job_id LIKE ?'
+        );
+        $stmt->execute(['processing', self::LOCAL_RUNNING_PREFIX . '%']);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $recovered = 0;
+        $now = time();
+
+        foreach ($rows as $r) {
+            $jobId = trim((string)($r['job_id'] ?? ''));
+            $ext = (string)($r['external_job_id'] ?? '');
+            $ts = $this->extractRunningTimestamp($ext);
+            if ($jobId !== '' && $ts !== null && ($now - $ts) > $staleSeconds) {
+                $upd = $pdo->prepare(
+                    'UPDATE family_living_motion_jobs SET status = ?, error_message = ?, external_job_id = NULL WHERE job_id = ? AND status = ? AND external_job_id = ?'
+                );
+                $upd->execute(['failed', 'Background video render timed out. Please try again.', $jobId, 'processing', $ext]);
+                if ($upd->rowCount() > 0) {
+                    $recovered++;
+                }
+            }
+        }
+
+        $qStmt = $pdo->prepare(
+            'SELECT job_id, external_job_id, meta_json, created_at FROM family_living_motion_jobs WHERE status = ? AND external_job_id LIKE ?'
+        );
+        $qStmt->execute(['processing', self::LOCAL_QUEUE_PREFIX . '%']);
+        $qRows = $qStmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($qRows as $qr) {
+            $jobId = trim((string)($qr['job_id'] ?? ''));
+            $ext = (string)($qr['external_job_id'] ?? '');
+            $meta = json_decode((string)($qr['meta_json'] ?? '{}'), true);
+            $queuedAtRaw = is_array($meta) ? ($meta['queued_at'] ?? null) : null;
+            $queuedAt = is_numeric($queuedAtRaw)
+                ? (int)$queuedAtRaw
+                : (int)(strtotime((string)($qr['created_at'] ?? '')) ?: $now);
+            if ($jobId !== '' && ($now - $queuedAt) > $staleSeconds) {
+                $upd = $pdo->prepare(
+                    'UPDATE family_living_motion_jobs SET status = ?, error_message = ?, external_job_id = NULL WHERE job_id = ? AND status = ? AND external_job_id = ?'
+                );
+                $upd->execute(['failed', 'Background video render timed out. Please try again.', $jobId, 'processing', $ext]);
+                if ($upd->rowCount() > 0) {
+                    $recovered++;
+                }
+            }
+        }
+
+        return $recovered;
+    }
+
+    /**
+     * Atomically claim and execute a queued Tier-2 Living Motion render job outside HTTP PHP-FPM.
+     */
+    public function processQueuedJob(PDO $pdo, string $jobId, ?string $workerId = null): bool
+    {
+        $this->ensureSchema($pdo);
+        $cleanJobId = trim($jobId);
+        if (preg_match('/^lm_[a-f0-9]+$/i', $cleanJobId) !== 1) {
+            return false;
+        }
+
+        $workerTag = preg_replace('/[^a-zA-Z0-9_\-]/', '', $workerId ?? ('w' . (int)getmypid())) ?: 'worker';
+        $runningMarker = self::LOCAL_RUNNING_PREFIX . $workerTag . ':' . time();
+
+        $claimStmt = $pdo->prepare(
+            'UPDATE family_living_motion_jobs SET external_job_id = ? WHERE job_id = ? AND status = ? AND external_job_id = ?'
+        );
+        $claimStmt->execute([$runningMarker, $cleanJobId, 'processing', self::LOCAL_QUEUE_PREFIX . $cleanJobId]);
+        if ($claimStmt->rowCount() !== 1) {
+            return false;
+        }
+
+        $rowStmt = $pdo->prepare('SELECT * FROM family_living_motion_jobs WHERE job_id = ? LIMIT 1');
+        $rowStmt->execute([$cleanJobId]);
+        $row = $rowStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return false;
+        }
+
+        try {
+            $meta = json_decode((string)($row['meta_json'] ?? '{}'), true);
+            if (!is_array($meta)) {
+                $meta = [];
+            }
+
+            $userId = (string)$row['user_id'];
+            $famCode = (string)$row['fam_code'];
+            $preset = self::sanitisePreset((string)($row['motion_preset'] ?? 'warm_smile'));
+            $presetMeta = self::PRESETS[$preset];
+            $outputFormat = self::sanitiseOutputFormat((string)($meta['output_format'] ?? 'portrait'));
+            $groupPhoto = (bool)($meta['group_photo'] ?? ($preset === 'group_celebration'));
+            $customPrompt = (string)($meta['custom_prompt'] ?? '');
+            $tributeText = (string)($meta['tribute_text'] ?? '');
+            $voiceName = self::sanitiseVoice((string)($meta['voice_name'] ?? 'Kore'));
+            $musicBed = self::sanitiseMusicBed((string)($meta['music_bed'] ?? 'none'));
+            $restoreVintage = (bool)($meta['restore_vintage'] ?? false);
+            $needsRestore = (bool)($meta['needs_restore'] ?? false);
+            $cinematicPolish = array_key_exists('cinematic_polish', $meta) ? (bool)$meta['cinematic_polish'] : true;
+            $burnCaptions = (bool)($meta['burn_captions'] ?? ($tributeText !== ''));
+            $kfCacheKey = (string)($meta['kf_cache_key'] ?? '');
+            $sourceW = max(128, (int)($meta['source_width'] ?? FamilyPortraitSynthesisService::TARGET_WIDTH));
+            $sourceH = max(128, (int)($meta['source_height'] ?? FamilyPortraitSynthesisService::TARGET_HEIGHT));
+
+            $storageDir = $this->ensureStorageDirectory();
+            $realStorageBase = realpath($storageDir);
+            if ($realStorageBase === false) {
+                throw new InvalidArgumentException('Storage directory unavailable.');
+            }
+            $storagePrefix = $realStorageBase . DIRECTORY_SEPARATOR;
+
+            $f0Url = (string)($row['poster_url'] ?? $meta['source_f0_rel'] ?? ('/public/uploads/heirloom-videos/' . $cleanJobId . '_f0.jpg'));
+            $f0Name = basename($f0Url);
+            $f0Abs = realpath($realStorageBase . '/' . $f0Name);
+            if ($f0Abs === false || !str_starts_with($f0Abs, $storagePrefix) || !is_file($f0Abs)) {
+                throw new InvalidArgumentException('Source portrait frame could not be located.');
+            }
+            $sourceJpeg = @file_get_contents($f0Abs);
+            if (!is_string($sourceJpeg) || $sourceJpeg === '') {
+                throw new InvalidArgumentException('Source portrait frame is empty.');
+            }
+
+            $audioUrl = !empty($row['audio_url']) ? (string)$row['audio_url'] : null;
+            $audioAbsPath = null;
+            if ($audioUrl !== null && str_starts_with($audioUrl, '/public/uploads/heirloom-videos/')) {
+                $candAudio = realpath($realStorageBase . '/' . basename($audioUrl));
+                if ($candAudio !== false && str_starts_with($candAudio, $storagePrefix) && is_file($candAudio)) {
+                    $audioAbsPath = $candAudio;
+                }
+            }
+            if ($audioAbsPath === null && $tributeText !== '') {
+                $wavBytes = $this->synthesiseGeminiTts($tributeText, $voiceName);
+                if ($wavBytes !== null) {
+                    $audName = $cleanJobId . '_tts.wav';
+                    $audioAbsPath = $realStorageBase . '/' . $audName;
+                    file_put_contents($audioAbsPath, $wavBytes);
+                    $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+                }
+            }
+
+            $reusedSources = $kfCacheKey !== '' ? $this->findReusableKeyframes($pdo, $userId, $famCode, $preset, $kfCacheKey) : null;
+            $keyframesReused = false;
+            $keyframeUrls = [];
+            $keyframeAbsPaths = [];
+            $neuralCount = 0;
+
+            if (is_array($reusedSources) && count($reusedSources) >= 2) {
+                $keyframesReused = true;
+                foreach ($reusedSources as $slotIdx => $srcAbs) {
+                    $slotName = $cleanJobId . '_f' . $slotIdx . '.jpg';
+                    $slotAbs = $realStorageBase . '/' . $slotName;
+                    if (@copy($srcAbs, $slotAbs)) {
+                        $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $slotName;
+                        $keyframeAbsPaths[] = $slotAbs;
+                        if ($slotIdx > 0) {
+                            $neuralCount++;
+                        }
+                    }
+                }
+            }
+
+            if (empty($keyframeAbsPaths)) {
+                $keyframesReused = false;
+                $basePortraitJpeg = $needsRestore
+                    ? $this->restoreAndColourisePortrait($sourceJpeg, $groupPhoto, $sourceW, $sourceH)
+                    : $sourceJpeg;
+                if ($needsRestore && $basePortraitJpeg !== $sourceJpeg) {
+                    file_put_contents($f0Abs, $basePortraitJpeg);
+                }
+
+                $framePrompts = $presetMeta['frame_prompts'];
+                if ($groupPhoto && $preset !== 'group_celebration') {
+                    foreach ($framePrompts as $i => $fp) {
+                        $framePrompts[$i] = 'Group family photograph — apply ONLY subtle micro-expressions (soft eye crinkles, relaxed natural smile, steady head pose with NO heavy head turns and NO background face or teeth warping) across every person: ' . $fp;
+                    }
+                }
+                if ($customPrompt !== '') {
+                    foreach ($framePrompts as $i => $fp) {
+                        $framePrompts[$i] = $fp . ' User direction: ' . $customPrompt . '.';
+                    }
+                }
+
+                $generatedBytesList = $this->generateKeyframesParallel($basePortraitJpeg, $framePrompts, $groupPhoto, $sourceW, $sourceH);
+                $keyframeUrls = [$f0Url];
+                $keyframeAbsPaths = [$f0Abs];
+                $neuralCount = 0;
+
+                foreach ($generatedBytesList as $idx => $kfBytes) {
+                    if (is_string($kfBytes) && $kfBytes !== '') {
+                        $neuralCount++;
+                        $kfName = $cleanJobId . '_f' . ($idx + 1) . '.jpg';
+                        $kfAbs = $realStorageBase . '/' . $kfName;
+                        file_put_contents($kfAbs, $kfBytes);
+                        $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $kfName;
+                        $keyframeAbsPaths[] = $kfAbs;
+                    }
+                }
+            }
+
+            $videoUrl = null;
+            $ffmpegCompiled = false;
+            if (count($keyframeAbsPaths) >= 2 && self::resolveFfmpegBinary() !== null) {
+                $mp4Name = $cleanJobId . '.mp4';
+                $mp4Abs = $realStorageBase . '/' . $mp4Name;
+                $compileOpts = [
+                    'cinematic_polish' => $cinematicPolish,
+                    'music_bed'        => $musicBed,
+                    'caption_text'     => $tributeText,
+                    'burn_captions'    => $burnCaptions,
+                    'output_format'    => $outputFormat,
+                    'group_photo'      => $groupPhoto,
+                ];
+                if ($this->compileOpticalFlowMp4($keyframeAbsPaths, $audioAbsPath, $mp4Abs, $preset, $compileOpts)) {
+                    $ffmpegCompiled = true;
+                    $videoUrl = $this->maybeUploadToR2($mp4Abs, 'heirloom-videos/' . $mp4Name) ?? ('/public/uploads/heirloom-videos/' . $mp4Name);
+                }
+            }
+
+            $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
+            $finalProvider = $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local';
+            $meta['provider_label'] = $neuralCount > 0
+                ? (self::resolveFfmpegBinary() !== null ? 'ATG Neural Keyframes + Optical-Flow MP4' : 'ATG Neural Keyframes + WebGL2 Delaunay Morph')
+                : 'Sovereign Local Face-Mesh Morph';
+            $meta['neural_frames'] = $neuralCount;
+            $meta['ffmpeg_compiled'] = $ffmpegCompiled;
+            $meta['keyframes_reused'] = $keyframesReused;
+            $meta['has_audio'] = $hasOutputAudio;
+            $meta['needs_restore'] = false;
+            $meta['queue_state'] = 'completed';
+            $meta['completed_at'] = time();
+
+            $upd = $pdo->prepare(
+                'UPDATE family_living_motion_jobs
+                 SET status = ?, provider = ?, video_url = ?, audio_url = ?, keyframes_json = ?, meta_json = ?, external_job_id = NULL, error_message = NULL
+                 WHERE job_id = ? AND user_id = ? AND fam_code = ?'
+            );
+            $upd->execute([
+                'completed',
+                $finalProvider,
+                $videoUrl,
+                $audioUrl,
+                json_encode($keyframeUrls, JSON_UNESCAPED_SLASHES),
+                json_encode($meta, JSON_UNESCAPED_SLASHES),
+                $cleanJobId,
+                $userId,
+                $famCode,
+            ]);
+
+            return true;
+        } catch (Throwable $e) {
+            error_log('[LivingMotionVideoService::processQueuedJob] ' . $cleanJobId . ': ' . $e->getMessage());
+            $failUpd = $pdo->prepare(
+                'UPDATE family_living_motion_jobs SET status = ?, error_message = ?, external_job_id = NULL WHERE job_id = ?'
+            );
+            $failUpd->execute(['failed', 'Unable to compile Living Motion video. Please try again.', $cleanJobId]);
+            return false;
+        }
+    }
+
+    /**
+     * Decide whether Tier-2 generation should be queued to the background worker instead of running inline.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function shouldEnqueueTier2(array $payload, bool $forceLocal): bool
+    {
+        if ($forceLocal || !empty($payload['sync'])) {
+            return false;
+        }
+        if (array_key_exists('async_queue', $payload)) {
+            return (bool)$payload['async_queue'];
+        }
+        if ($this->httpTransport !== null) {
+            return false;
+        }
+        $workerMode = strtolower(self::readEnv('LIVING_MOTION_WORKER_MODE'));
+        if ($workerMode !== 'daemon_only' && !self::canSpawnDetachedWorker()) {
+            return false;
+        }
+        $envFlag = strtolower(self::readEnv('LIVING_MOTION_ASYNC_QUEUE'));
+        if (in_array($envFlag, ['0', 'false', 'off', 'no'], true)) {
+            return false;
+        }
+        if (in_array($envFlag, ['1', 'true', 'on', 'yes'], true)) {
+            return true;
+        }
+        return PHP_SAPI !== 'cli' && strtolower(self::readEnv('APP_ENV')) !== 'testing';
+    }
+
+    private static function canSpawnDetachedWorker(): bool
+    {
+        if (!function_exists('exec')) {
+            return false;
+        }
+        $disabled = array_map('trim', explode(',', strtolower((string)ini_get('disable_functions'))));
+        if (in_array('exec', $disabled, true)) {
+            return false;
+        }
+        $workerScript = dirname(__DIR__, 2) . '/scripts/living_motion_worker.php';
+        return is_file($workerScript);
+    }
+
+    /**
+     * Persist a queued Tier-2 job row and spawn a detached CLI worker when allowed.
+     *
+     * @param array<string, mixed> $meta
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function enqueueLocalTier2Job(
+        PDO $pdo,
+        string $userId,
+        string $famCode,
+        string $jobId,
+        string $cacheKey,
+        string $preset,
+        string $presetLabel,
+        string $f0Url,
+        ?string $audioUrl,
+        array $meta,
+        array $payload
+    ): array {
+        $ins = $pdo->prepare(
+            'INSERT INTO family_living_motion_jobs
+             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, external_job_id, video_url, poster_url, audio_url, keyframes_json, meta_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)'
+        );
+        $ins->execute([
+            $jobId,
+            $userId,
+            $famCode,
+            $cacheKey,
+            'gemini_neural_motion',
+            $preset,
+            'processing',
+            self::LOCAL_QUEUE_PREFIX . $jobId,
+            $f0Url,
+            $audioUrl,
+            json_encode([$f0Url], JSON_UNESCAPED_SLASHES),
+            json_encode($meta, JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->dispatchLocalWorkerProcess($jobId, $payload);
+
+        return [
+            'success'          => true,
+            'job_id'           => $jobId,
+            'status'           => 'processing',
+            'queue_state'      => 'queued',
+            'provider'         => 'gemini_neural_motion',
+            'provider_label'   => (string)($meta['provider_label'] ?? 'ATG Neural Keyframes + Optical-Flow MP4'),
+            'motion_preset'    => $preset,
+            'label'            => $presetLabel,
+            'video_url'        => null,
+            'poster_url'       => $f0Url,
+            'audio_url'        => $audioUrl,
+            'has_audio'        => (bool)($meta['has_audio'] ?? false),
+            'music_bed'        => (string)($meta['music_bed'] ?? 'none'),
+            'output_format'    => (string)($meta['output_format'] ?? 'portrait'),
+            'group_photo'      => (bool)($meta['group_photo'] ?? false),
+            'aspect_ratio'     => (string)($meta['aspect_ratio'] ?? '8:9'),
+            'width'            => (int)($meta['width'] ?? FamilyPortraitSynthesisService::TARGET_WIDTH),
+            'height'           => (int)($meta['height'] ?? FamilyPortraitSynthesisService::TARGET_HEIGHT),
+            'keyframes_reused' => false,
+            'keyframes'        => [$f0Url],
+            'neural_frames'    => 0,
+            'ffmpeg_compiled'  => false,
+            'cached'           => false,
+        ];
+    }
+
+    /**
+     * Spawn detached scripts/living_motion_worker.php so FFmpeg compilation runs outside PHP-FPM.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function dispatchLocalWorkerProcess(string $jobId, array $payload): void
+    {
+        if (!empty($payload['skip_worker_spawn'])) {
+            return;
+        }
+        $workerMode = strtolower(self::readEnv('LIVING_MOTION_WORKER_MODE'));
+        if ($workerMode === 'daemon_only') {
+            return;
+        }
+        if (strtolower(self::readEnv('APP_ENV')) === 'testing' && empty($payload['allow_worker_spawn'])) {
+            return;
+        }
+        if (!function_exists('exec') || preg_match('/^lm_[a-f0-9]+$/i', $jobId) !== 1) {
+            return;
+        }
+        $workerScript = realpath(dirname(__DIR__, 2) . '/scripts/living_motion_worker.php');
+        if ($workerScript === false || !is_file($workerScript)) {
+            return;
+        }
+        $phpCli = self::resolvePhpCliBinary();
+        $cmd = sprintf(
+            '%s %s --job=%s > /dev/null 2>&1 &',
+            escapeshellarg($phpCli),
+            escapeshellarg($workerScript),
+            escapeshellarg($jobId)
+        );
+        @exec($cmd);
+    }
+
+    private function extractRunningTimestamp(string $externalJobId): ?int
+    {
+        if (!str_starts_with($externalJobId, self::LOCAL_RUNNING_PREFIX)) {
+            return null;
+        }
+        $pos = strrpos($externalJobId, ':');
+        if ($pos === false) {
+            return null;
+        }
+        $tsStr = substr($externalJobId, $pos + 1);
+        return ctype_digit($tsStr) ? (int)$tsStr : null;
+    }
+
+    private static function resolvePhpCliBinary(): string
+    {
+        if (PHP_SAPI === 'cli' && is_executable(PHP_BINARY)) {
+            return PHP_BINARY;
+        }
+        foreach (['/opt/homebrew/bin/php', '/usr/local/bin/php', '/usr/bin/php'] as $candidate) {
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+        return 'php';
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function formatJobResponse(array $row, bool $cached): array
+    {
+        $keyframes = json_decode((string)($row['keyframes_json'] ?? '[]'), true);
+        $meta = json_decode((string)($row['meta_json'] ?? '{}'), true);
+        $preset = (string)($row['motion_preset'] ?? 'warm_smile');
+        $presetMeta = self::PRESETS[$preset] ?? self::PRESETS['warm_smile'];
+
+        return [
+            'success'          => ($row['status'] ?? '') !== 'failed',
+            'job_id'           => (string)$row['job_id'],
+            'status'           => (string)$row['status'],
+            'provider'         => (string)$row['provider'],
+            'provider_label'   => (string)($meta['provider_label'] ?? $row['provider']),
+            'motion_preset'    => $preset,
+            'label'            => (string)($meta['label'] ?? $presetMeta['label']),
+            'video_url'        => $row['video_url'] ?: null,
+            'poster_url'       => $row['poster_url'] ?: null,
+            'audio_url'        => $row['audio_url'] ?: null,
+            'has_audio'        => (bool)($meta['has_audio'] ?? !empty($row['audio_url'])),
+            'music_bed'        => (string)($meta['music_bed'] ?? 'none'),
+            'output_format'    => (string)($meta['output_format'] ?? 'portrait'),
+            'group_photo'      => (bool)($meta['group_photo'] ?? ($preset === 'group_celebration')),
+            'aspect_ratio'     => (string)($meta['aspect_ratio'] ?? '8:9'),
+            'width'            => (int)($meta['width'] ?? FamilyPortraitSynthesisService::TARGET_WIDTH),
+            'height'           => (int)($meta['height'] ?? FamilyPortraitSynthesisService::TARGET_HEIGHT),
+            'keyframes_reused' => (bool)($meta['keyframes_reused'] ?? false),
+            'keyframes'        => is_array($keyframes) ? $keyframes : [],
+            'neural_frames'    => (int)($meta['neural_frames'] ?? 0),
+            'ffmpeg_compiled'  => (bool)($meta['ffmpeg_compiled'] ?? false),
+            'queue_state'      => (string)($meta['queue_state'] ?? ''),
+            'error'            => $row['error_message'] ?: null,
+            'cached'           => $cached,
+        ];
+    }
+
+    /**
+     * Find reusable verified keyframe files from an earlier completed job for the same user, family & photo.
+     *
+     * @return list<string>|null Absolute paths [F0, F1, ...] on disk
+     */
+    private function findReusableKeyframes(PDO $pdo, string $userId, string $famCode, string $preset, string $kfCacheKey): ?array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT keyframes_json, meta_json
+             FROM family_living_motion_jobs
+             WHERE user_id = ? AND fam_code = ? AND motion_preset = ? AND status = ?
+             ORDER BY id DESC
+             LIMIT 25'
+        );
+        $stmt->execute([$userId, $famCode, $preset, 'completed']);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (empty($rows)) {
+            return null;
+        }
+
+        $root = dirname(__DIR__, 2);
+        $expectedBase = realpath($root . '/' . self::STORAGE_SUBDIR);
+        if ($expectedBase === false) {
+            return null;
+        }
+
+        foreach ($rows as $row) {
+            $meta = json_decode((string)($row['meta_json'] ?? '{}'), true);
+            if (!is_array($meta) || ($meta['kf_cache_key'] ?? '') !== $kfCacheKey || (int)($meta['neural_frames'] ?? 0) <= 0) {
+                continue;
+            }
+            $kfs = json_decode((string)($row['keyframes_json'] ?? '[]'), true);
+            if (!is_array($kfs) || count($kfs) < 2) {
+                continue;
+            }
+            $absList = [];
+            $valid = true;
+            foreach ($kfs as $kfUrl) {
+                if (!is_string($kfUrl) || !str_starts_with($kfUrl, '/public/uploads/heirloom-videos/') || str_contains($kfUrl, '..')) {
+                    $valid = false;
+                    break;
+                }
+                $real = realpath($root . $kfUrl);
+                if ($real === false || !str_starts_with($real, $expectedBase . DIRECTORY_SEPARATOR) || !is_file($real) || filesize($real) < 256) {
+                    $valid = false;
+                    break;
+                }
+                $absList[] = $real;
+            }
+            if ($valid && count($absList) >= 2) {
+                return $absList;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function jobAssetsExist(array $row): bool
+    {
+        $root = dirname(__DIR__, 2);
+        $videoUrl = (string)($row['video_url'] ?? '');
+        if ($videoUrl !== '' && str_starts_with($videoUrl, '/public/uploads/')) {
+            if (!is_file($root . $videoUrl)) {
+                return false;
+            }
+        }
+        $keyframes = json_decode((string)($row['keyframes_json'] ?? '[]'), true);
+        if (!is_array($keyframes) || empty($keyframes)) {
+            return false;
+        }
+        foreach ($keyframes as $kf) {
+            if (is_string($kf) && str_starts_with($kf, '/public/uploads/') && !is_file($root . $kf)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Dispatch to Tier 1 Cloud I2V provider or self-hosted GPU sidecar when configured.
+     *
+     * @param array<string, mixed> $options
+     * @return array{status: string, external_job_id?: string, video_url?: string, provider_label?: string}|null
+     */
+    private function dispatchTier1Job(
+        string $provider,
+        string $jpegBytes,
+        string $prompt,
+        ?string $audioAbsPath,
+        ?string $audioUrl,
+        array $options = []
+    ): ?array {
+        $dataUri = 'data:image/jpeg;base64,' . base64_encode($jpegBytes);
+        $outputFormat = self::sanitiseOutputFormat((string)($options['output_format'] ?? 'portrait'));
+        $groupPhoto = (bool)($options['group_photo'] ?? false);
+        $jobId = (string)($options['job_id'] ?? ('lm_' . bin2hex(random_bytes(8))));
+
+        if ($provider === 'fal_kling') {
+            $falKey = self::readEnv('FAL_KEY');
+            if ($falKey === '') {
+                return null;
+            }
+            $useAudio = $audioAbsPath !== null && is_file($audioAbsPath);
+            $endpoint = $useAudio
+                ? 'https://queue.fal.run/fal-ai/bytedance/omnihuman'
+                : 'https://queue.fal.run/fal-ai/kling-video/v2.1/standard/image-to-video';
+            $falAspect = $outputFormat === 'story_9_16' ? '9:16' : ($groupPhoto ? '16:9' : '3:4');
+            $body = $useAudio
+                ? [
+                    'image_url' => $dataUri,
+                    'audio_url' => 'data:audio/wav;base64,' . base64_encode((string)file_get_contents($audioAbsPath)),
+                ]
+                : [
+                    'prompt'       => $prompt,
+                    'image_url'    => $dataUri,
+                    'duration'     => '5',
+                    'aspect_ratio' => $falAspect,
+                ];
+            $res = $this->httpPostJson($endpoint, ['Authorization: Key ' . $falKey], (string)json_encode($body), 20);
+            $decoded = json_decode($res['body'], true);
+            if ($res['code'] >= 200 && $res['code'] < 300 && !empty($decoded['status_url'])) {
+                return [
+                    'status'          => 'processing',
+                    'external_job_id' => 'fal:' . (string)$decoded['status_url'],
+                ];
+            }
+        } elseif ($provider === 'veo') {
+            $veoKey = self::readEnv('VEO_API_KEY');
+            if ($veoKey === '') {
+                return null;
+            }
+            $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/veo-3.1-fast-generate-preview:predictLongRunning';
+            $veoAspect = ($outputFormat === 'story_9_16') ? '9:16' : ($groupPhoto ? '16:9' : '9:16');
+            $body = [
+                'instances' => [
+                    [
+                        'prompt' => $prompt,
+                        'image'  => [
+                            'bytesBase64Encoded' => base64_encode($jpegBytes),
+                            'mimeType'           => 'image/jpeg',
+                        ],
+                    ],
+                ],
+                'parameters' => [
+                    'sampleCount'     => 1,
+                    'aspectRatio'     => $veoAspect,
+                    'durationSeconds' => 5,
+                ],
+            ];
+            $res = $this->httpPostJson($endpoint, ['x-goog-api-key: ' . $veoKey], (string)json_encode($body), 20);
+            $decoded = json_decode($res['body'], true);
+            if ($res['code'] >= 200 && $res['code'] < 300 && !empty($decoded['name'])) {
+                return [
+                    'status'          => 'processing',
+                    'external_job_id' => 'veo:' . (string)$decoded['name'],
+                ];
+            }
+        } elseif ($provider === 'replicate') {
+            $repKey = self::readEnv('REPLICATE_API_TOKEN');
+            if ($repKey === '') {
+                return null;
+            }
+            $endpoint = 'https://api.replicate.com/v1/models/kwaivgi/kling-v2.1/predictions';
+            $body = [
+                'input' => [
+                    'prompt'       => $prompt,
+                    'start_image'  => $dataUri,
+                    'duration'     => 5,
+                    'aspect_ratio' => $outputFormat === 'story_9_16' ? '9:16' : ($groupPhoto ? '16:9' : '3:4'),
+                ],
+            ];
+            $res = $this->httpPostJson($endpoint, ['Authorization: Bearer ' . $repKey], (string)json_encode($body), 20);
+            $decoded = json_decode($res['body'], true);
+            if ($res['code'] >= 200 && $res['code'] < 300 && !empty($decoded['urls']['get'])) {
+                return [
+                    'status'          => 'processing',
+                    'external_job_id' => 'replicate:' . (string)$decoded['urls']['get'],
+                ];
+            }
+        } elseif ($provider === 'sidecar') {
+            $sidecarUrl = self::readEnv('ATG_VIDEO_SIDECAR_URL');
+            if (!self::isValidSidecarBaseUrl($sidecarUrl)) {
+                return null;
+            }
+
+            $audioDataUri = null;
+            if ($audioAbsPath !== null && is_file($audioAbsPath) && filesize($audioAbsPath) > 0 && filesize($audioAbsPath) <= self::MAX_AUDIO_BYTES) {
+                $audioRaw = @file_get_contents($audioAbsPath);
+                if (is_string($audioRaw) && $audioRaw !== '') {
+                    $ext = strtolower(pathinfo($audioAbsPath, PATHINFO_EXTENSION));
+                    $aMime = match ($ext) {
+                        'mp3'   => 'audio/mpeg',
+                        'webm'  => 'audio/webm',
+                        'ogg'   => 'audio/ogg',
+                        'm4a'   => 'audio/mp4',
+                        default => 'audio/wav',
+                    };
+                    $audioDataUri = 'data:' . $aMime . ';base64,' . base64_encode($audioRaw);
+                }
+            }
+
+            $sidecarDur = 5.0;
+            if ($audioAbsPath !== null && is_file($audioAbsPath)) {
+                $probedAudioDur = $this->probeAudioDurationSec($audioAbsPath);
+                if ($probedAudioDur !== null && $probedAudioDur > 0.5) {
+                    $sidecarDur = max(4.0, min(30.0, round($probedAudioDur, 2)));
+                }
+            }
+
+            $bodyArr = [
+                'job_id'           => $jobId,
+                'image_data_uri'   => $dataUri,
+                'prompt'           => $prompt,
+                'motion_preset'    => (string)($options['motion_preset'] ?? 'warm_smile'),
+                'group_photo'      => $groupPhoto,
+                'output_format'    => $outputFormat,
+                'aspect_ratio'     => (string)($options['aspect_ratio'] ?? ($outputFormat === 'story_9_16' ? '9:16' : '8:9')),
+                'duration_sec'     => $sidecarDur,
+                'audio_url'        => $audioUrl,
+                'audio_base64'     => $audioDataUri,
+                'tribute_text'     => (string)($options['tribute_text'] ?? ''),
+                'music_bed'        => (string)($options['music_bed'] ?? 'none'),
+                'burn_captions'    => (bool)($options['burn_captions'] ?? false),
+                'cinematic_polish' => (bool)($options['cinematic_polish'] ?? true),
+            ];
+            $jsonBody = (string)json_encode($bodyArr, JSON_UNESCAPED_SLASHES);
+            $headers = $this->buildSidecarAuthHeaders($jsonBody);
+            $timeout = max(5, min(120, (int)(self::readEnv('ATG_VIDEO_SIDECAR_TIMEOUT') ?: 30)));
+
+            $res = $this->httpPostJson(rtrim($sidecarUrl, '/') . '/api/image-to-video', $headers, $jsonBody, $timeout);
+            $decoded = json_decode($res['body'], true);
+            if ($res['code'] < 200 || $res['code'] >= 300 || !is_array($decoded)) {
+                return null;
+            }
+
+            $sidecarLabel = !empty($decoded['backend'])
+                ? ('ATG Sovereign GPU Sidecar (' . trim(strip_tags((string)$decoded['backend'])) . ')')
+                : 'ATG Sovereign GPU Sidecar';
+
+            // 1. Synchronous inline base64 MP4 response (zero outbound download hop)
+            if (!empty($decoded['video_base64']) && is_string($decoded['video_base64'])) {
+                $rawB64 = preg_replace('#^data:video/[a-z0-9.+-]+;base64,#i', '', trim($decoded['video_base64'])) ?? '';
+                $videoBytes = base64_decode($rawB64, true);
+                if (is_string($videoBytes)) {
+                    $localUrl = $this->storeValidatedVideoBytes($videoBytes, $jobId);
+                    if ($localUrl !== null) {
+                        return [
+                            'status'         => 'completed',
+                            'video_url'      => $localUrl,
+                            'provider_label' => $sidecarLabel,
+                        ];
+                    }
+                }
+            }
+
+            // 2. Synchronous completed video_url (origin-pinned to ATG_VIDEO_SIDECAR_URL)
+            if (!empty($decoded['video_url']) && is_string($decoded['video_url'])) {
+                $localUrl = $this->downloadValidatedSidecarMp4($sidecarUrl, (string)$decoded['video_url'], $jobId);
+                if ($localUrl !== null) {
+                    return [
+                        'status'         => 'completed',
+                        'video_url'      => $localUrl,
+                        'provider_label' => $sidecarLabel,
+                    ];
+                }
+            }
+
+            // 3. Asynchronous GPU queue job (polled via GET /api/jobs/{remoteId})
+            $remoteStatus = strtolower((string)($decoded['status'] ?? ''));
+            $remoteJobId = trim((string)($decoded['job_id'] ?? ''));
+            if (in_array($remoteStatus, ['processing', 'queued', 'pending'], true) && $remoteJobId !== '' && preg_match('/^[a-zA-Z0-9_\-]{3,96}$/', $remoteJobId) === 1) {
+                return [
+                    'status'          => 'processing',
+                    'external_job_id' => 'sidecar:' . $remoteJobId,
+                    'provider_label'  => $sidecarLabel,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Poll Tier 1 upstream job status and download validated MP4 locally on completion.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function pollTier1AndPersist(PDO $pdo, array $row): array
+    {
+        $ext = (string)($row['external_job_id'] ?? '');
+        $jobId = (string)$row['job_id'];
+        $remoteVideoUrl = null;
+        $inlineVideoBytes = null;
+        $isSidecarJob = false;
+        $failedMessage = null;
+
+        if (str_starts_with($ext, 'fal:')) {
+            $statusUrl = substr($ext, 4);
+            $falKey = self::readEnv('FAL_KEY');
+            if (preg_match('#^https://queue\.fal\.run/#i', $statusUrl) === 1 && $falKey !== '') {
+                $res = $this->httpGet($statusUrl, ['Authorization: Key ' . $falKey], 12);
+                $d = json_decode($res['body'], true);
+                if (($d['status'] ?? '') === 'COMPLETED' && !empty($d['response_url'])) {
+                    $respUrl = (string)$d['response_url'];
+                    if (preg_match('#^https://queue\.fal\.run/#i', $respUrl) === 1) {
+                        $outRes = $this->httpGet($respUrl, ['Authorization: Key ' . $falKey], 15);
+                        $outJson = json_decode($outRes['body'], true);
+                        $remoteVideoUrl = $outJson['video']['url'] ?? null;
+                    }
+                } elseif (($d['status'] ?? '') === 'FAILED') {
+                    $failedMessage = 'External video provider could not process this portrait.';
+                }
+            }
+        } elseif (str_starts_with($ext, 'veo:')) {
+            $opName = substr($ext, 4);
+            $veoKey = self::readEnv('VEO_API_KEY');
+            if ($veoKey !== '' && preg_match('#^[a-zA-Z0-9_\-/]+$#', $opName) === 1) {
+                $opUrl = 'https://generativelanguage.googleapis.com/v1beta/' . ltrim($opName, '/');
+                $res = $this->httpGet($opUrl, ['x-goog-api-key: ' . $veoKey], 12);
+                $d = json_decode($res['body'], true);
+                if (!empty($d['done'])) {
+                    $remoteVideoUrl = $d['response']['generateVideoResponse']['generatedSamples'][0]['video']['uri'] ?? null;
+                    if ($remoteVideoUrl === null) {
+                        $failedMessage = 'Veo video generation did not return a playable clip.';
+                    }
+                }
+            }
+        } elseif (str_starts_with($ext, 'replicate:')) {
+            $getUrl = substr($ext, 10);
+            $repKey = self::readEnv('REPLICATE_API_TOKEN');
+            if (preg_match('#^https://api\.replicate\.com/#i', $getUrl) === 1 && $repKey !== '') {
+                $res = $this->httpGet($getUrl, ['Authorization: Bearer ' . $repKey], 12);
+                $d = json_decode($res['body'], true);
+                if (($d['status'] ?? '') === 'succeeded') {
+                    $out = $d['output'] ?? null;
+                    $remoteVideoUrl = is_array($out) ? ($out[0] ?? null) : (is_string($out) ? $out : null);
+                } elseif (in_array(($d['status'] ?? ''), ['failed', 'canceled'], true)) {
+                    $failedMessage = 'Replicate video job did not complete.';
+                }
+            }
+        } elseif (str_starts_with($ext, 'sidecar:')) {
+            $isSidecarJob = true;
+            $remoteJobId = substr($ext, 8);
+            $sidecarUrl = self::readEnv('ATG_VIDEO_SIDECAR_URL');
+            if (!self::isValidSidecarBaseUrl($sidecarUrl) || preg_match('/^[a-zA-Z0-9_\-]{3,96}$/', $remoteJobId) !== 1) {
+                $failedMessage = 'GPU sidecar configuration is invalid or unavailable.';
+            } else {
+                $pollUrl = rtrim($sidecarUrl, '/') . '/api/jobs/' . rawurlencode($remoteJobId);
+                $res = $this->httpGet($pollUrl, $this->buildSidecarAuthHeaders(''), 12);
+                $d = json_decode($res['body'], true);
+                if ($res['code'] === 404) {
+                    $failedMessage = 'GPU sidecar job expired or was not found. Please generate again.';
+                } elseif ($res['code'] === 401 || $res['code'] === 403) {
+                    $failedMessage = 'GPU sidecar authentication failed. Check ATG_VIDEO_SIDECAR_TOKEN.';
+                } elseif ($res['code'] >= 400) {
+                    $errTxt = is_array($d) ? trim(strip_tags((string)($d['error'] ?? ''))) : '';
+                    $failedMessage = $errTxt !== '' ? $errTxt : ('GPU sidecar returned HTTP ' . $res['code'] . '.');
+                } elseif (is_array($d)) {
+                    $st = strtolower((string)($d['status'] ?? ''));
+                    if ($st === 'completed') {
+                        if (!empty($d['video_base64']) && is_string($d['video_base64'])) {
+                            $rawB64 = preg_replace('#^data:video/[a-z0-9.+-]+;base64,#i', '', trim($d['video_base64'])) ?? '';
+                            $decodedBytes = base64_decode($rawB64, true);
+                            if (is_string($decodedBytes)) {
+                                $inlineVideoBytes = $decodedBytes;
+                            }
+                        } elseif (!empty($d['video_url']) && is_string($d['video_url'])) {
+                            $remoteVideoUrl = (string)$d['video_url'];
+                        } else {
+                            $failedMessage = 'GPU sidecar completed without returning a playable video.';
+                        }
+                    } elseif ($st === 'failed') {
+                        $failedMessage = trim(strip_tags((string)($d['error'] ?? 'GPU sidecar render failed.')));
+                    }
+                }
+            }
+        }
+
+        $localUrl = null;
+        if ($inlineVideoBytes !== null) {
+            $localUrl = $this->storeValidatedVideoBytes($inlineVideoBytes, $jobId);
+            if ($localUrl === null) {
+                $failedMessage = 'GPU sidecar video failed security validation.';
+            }
+        } elseif (is_string($remoteVideoUrl) && $remoteVideoUrl !== '') {
+            if ($isSidecarJob) {
+                $sidecarUrl = self::readEnv('ATG_VIDEO_SIDECAR_URL');
+                $localUrl = $this->downloadValidatedSidecarMp4($sidecarUrl, $remoteVideoUrl, $jobId);
+            } else {
+                $allowedVideoDomains = [];
+                $extraHeaders = [];
+                if (str_starts_with($ext, 'veo:')) {
+                    $allowedVideoDomains = ['googleapis.com'];
+                    $extraHeaders = ['x-goog-api-key: ' . self::readEnv('VEO_API_KEY')];
+                } elseif (str_starts_with($ext, 'fal:')) {
+                    $allowedVideoDomains = ['fal.media', 'fal.ai', 'fal.run'];
+                } elseif (str_starts_with($ext, 'replicate:')) {
+                    $allowedVideoDomains = ['replicate.delivery', 'replicate.com'];
+                }
+                $localUrl = $this->downloadValidatedMp4($remoteVideoUrl, $jobId, $extraHeaders, $allowedVideoDomains);
+            }
+
+            if ($localUrl === null) {
+                $failedMessage = 'Generated video failed security validation.';
+            }
+        }
+
+        if ($localUrl !== null) {
+            $upd = $pdo->prepare(
+                'UPDATE family_living_motion_jobs SET status = ?, video_url = ? WHERE job_id = ? AND user_id = ? AND fam_code = ?'
+            );
+            $upd->execute(['completed', $localUrl, $jobId, (string)$row['user_id'], (string)$row['fam_code']]);
+            $row['status'] = 'completed';
+            $row['video_url'] = $localUrl;
+            return $row;
+        }
+
+        if ($failedMessage !== null) {
+            $upd = $pdo->prepare(
+                'UPDATE family_living_motion_jobs SET status = ?, error_message = ? WHERE job_id = ? AND user_id = ? AND fam_code = ?'
+            );
+            $upd->execute(['failed', $failedMessage, $jobId, (string)$row['user_id'], (string)$row['fam_code']]);
+            $row['status'] = 'failed';
+            $row['error_message'] = $failedMessage;
+        }
+
+        return $row;
+    }
+
+    /**
+     * Build optional Bearer + HMAC-SHA256 authentication headers for the self-hosted GPU sidecar.
+     *
+     * @return list<string>
+     */
+    private function buildSidecarAuthHeaders(string $body): array
+    {
+        $headers = ['Accept: application/json'];
+        $token = self::readEnv('ATG_VIDEO_SIDECAR_TOKEN');
+        if ($token !== '') {
+            $ts = (string)time();
+            $sig = hash_hmac('sha256', $ts . '.' . $body, $token);
+            $headers[] = 'Authorization: Bearer ' . $token;
+            $headers[] = 'X-ATG-Timestamp: ' . $ts;
+            $headers[] = 'X-ATG-Signature: sha256=' . $sig;
+        }
+        return $headers;
+    }
+
+    /**
+     * Validate MP4/WebM magic bytes & MIME type, persist locally, and upload to R2 when configured.
+     */
+    private function storeValidatedVideoBytes(string $bytes, string $jobId): ?string
+    {
+        if (strlen($bytes) < 512 || strlen($bytes) > self::MAX_VIDEO_DOWNLOAD_BYTES) {
+            return null;
+        }
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string)($finfo->buffer($bytes) ?: ''));
+        if (!in_array($mime, ['video/mp4', 'video/webm', 'application/octet-stream'], true)) {
+            return null;
+        }
+        $ext = $mime === 'video/webm' ? 'webm' : 'mp4';
+        if ($ext === 'mp4' && !str_contains(substr($bytes, 0, 32), 'ftyp')) {
+            return null;
+        }
+
+        $dir = $this->ensureStorageDirectory();
+        $fileName = $jobId . '.' . $ext;
+        $absPath = $dir . '/' . $fileName;
+        if (@file_put_contents($absPath, $bytes) === false) {
+            return null;
+        }
+
+        $contentType = $ext === 'webm' ? 'video/webm' : 'video/mp4';
+        return $this->maybeUploadToR2($absPath, 'heirloom-videos/' . $fileName, $contentType) ?? ('/public/uploads/heirloom-videos/' . $fileName);
+    }
+
+    /**
+     * Origin-pinned download from the explicitly configured ATG_VIDEO_SIDECAR_URL (blocks SSRF/redirects).
+     */
+    private function downloadValidatedSidecarMp4(string $sidecarBaseUrl, string $videoUrl, string $jobId): ?string
+    {
+        if (!self::isValidSidecarBaseUrl($sidecarBaseUrl)) {
+            return null;
+        }
+        $cleanVideo = trim($videoUrl);
+        if (
+            $cleanVideo === ''
+            || preg_match('/[\r\n\0]/', $cleanVideo) === 1
+            || str_contains($cleanVideo, '..')
+            || str_starts_with($cleanVideo, '//')
+        ) {
+            return null;
+        }
+
+        $baseParts = parse_url($sidecarBaseUrl);
+        if (!is_array($baseParts) || empty($baseParts['scheme']) || empty($baseParts['host'])) {
+            return null;
+        }
+        $baseOrigin = strtolower((string)$baseParts['scheme']) . '://' . strtolower((string)$baseParts['host'])
+            . (isset($baseParts['port']) ? (':' . (int)$baseParts['port']) : '');
+
+        if (str_starts_with($cleanVideo, '/')) {
+            $targetUrl = $baseOrigin . $cleanVideo;
+        } else {
+            $vidParts = parse_url($cleanVideo);
+            if (!is_array($vidParts) || empty($vidParts['scheme']) || empty($vidParts['host'])) {
+                return null;
+            }
+            $vidOrigin = strtolower((string)$vidParts['scheme']) . '://' . strtolower((string)$vidParts['host'])
+                . (isset($vidParts['port']) ? (':' . (int)$vidParts['port']) : '');
+            if ($vidOrigin !== $baseOrigin) {
+                return null;
+            }
+            $targetUrl = $cleanVideo;
+        }
+
+        $headers = $this->buildSidecarAuthHeaders('');
+        $transport = $this->httpTransport;
+        if (is_callable($transport)) {
+            $resp = $transport($targetUrl, $headers, '', 30);
+            if ($resp['code'] < 200 || $resp['code'] >= 300) {
+                return null;
+            }
+            return $this->storeValidatedVideoBytes($resp['body'], $jobId);
+        }
+
+        $ch = curl_init($targetUrl);
+        if ($ch === false) {
+            return null;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_MAXFILESIZE    => self::MAX_VIDEO_DOWNLOAD_BYTES,
+            CURLOPT_HTTPHEADER     => $headers,
+        ]);
+        $bytes = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if (!is_string($bytes) || $code < 200 || $code >= 300) {
+            return null;
+        }
+        return $this->storeValidatedVideoBytes($bytes, $jobId);
+    }
+
+    /**
+     * @param array<int, string> $headers
+     * @param array<int, string> $allowedDomains
+     */
+    private function downloadValidatedMp4(string $httpsUrl, string $jobId, array $headers = [], array $allowedDomains = []): ?string
+    {
+        if (!self::isSafeExternalMediaUrl($httpsUrl, $allowedDomains)) {
+            return null;
+        }
+        $ch = curl_init($httpsUrl);
+        if ($ch === false) {
+            return null;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 30,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_MAXFILESIZE    => self::MAX_VIDEO_DOWNLOAD_BYTES,
+            CURLOPT_HTTPHEADER     => $headers,
+        ]);
+        $bytes = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if (!is_string($bytes) || $code < 200 || $code >= 300) {
+            return null;
+        }
+        return $this->storeValidatedVideoBytes($bytes, $jobId);
+    }
+
+    private function maybeUploadToR2(string $localPath, string $objectKey, string $contentType = 'video/mp4'): ?string
+    {
+        if (!class_exists(R2StorageService::class) || !R2StorageService::isConfigured()) {
+            return null;
+        }
+        try {
+            $ticket = R2StorageService::generatePresignedUploadUrl($objectKey, $contentType);
+            if (empty($ticket['is_cloud']) || empty($ticket['upload_url'])) {
+                return null;
+            }
+            $bytes = @file_get_contents($localPath);
+            if (!is_string($bytes) || $bytes === '') {
+                return null;
+            }
+            $ch = curl_init((string)$ticket['upload_url']);
+            if ($ch === false) {
+                return null;
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_CUSTOMREQUEST  => 'PUT',
+                CURLOPT_POSTFIELDS     => $bytes,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 30,
+                CURLOPT_HTTPHEADER     => ['Content-Type: ' . $contentType],
+            ]);
+            curl_exec($ch);
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($code >= 200 && $code < 300) {
+                return (string)$ticket['public_url'];
+            }
+        } catch (Throwable) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * @return array{bytes: string, ext: string}|null
+     */
+    private function decodeOptionalAudio(string $dataUri): ?array
+    {
+        if ($dataUri === '') {
+            return null;
+        }
+        if (preg_match('/^data:(?:audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9=.,\s-]+)*;base64,([A-Za-z0-9+\/=\r\n]+)$/i', $dataUri, $m) !== 1) {
+            throw new InvalidArgumentException('Voice clip must be a valid base64 audio payload.');
+        }
+        $bytes = base64_decode($m[1], true);
+        if (!is_string($bytes) || strlen($bytes) < 64) {
+            throw new InvalidArgumentException('Voice clip payload is corrupted or too short.');
+        }
+        if (strlen($bytes) > self::MAX_AUDIO_BYTES) {
+            throw new InvalidArgumentException('Voice clip exceeds the 8 MB limit.');
+        }
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string)($finfo->buffer($bytes) ?: ''));
+        $extMap = [
+            'audio/wav'       => 'wav',
+            'audio/x-wav'     => 'wav',
+            'audio/mpeg'      => 'mp3',
+            'audio/mp3'       => 'mp3',
+            'audio/webm'      => 'webm',
+            'video/webm'      => 'webm',
+            'audio/ogg'       => 'ogg',
+            'application/ogg' => 'ogg',
+            'audio/mp4'       => 'm4a',
+            'audio/x-m4a'     => 'm4a',
+            'audio/aac'       => 'aac',
+            'audio/x-aac'     => 'aac',
+        ];
+        if (!isset($extMap[$mime])) {
+            // Safari MediaRecorder often writes MP4/M4A audio-only containers that finfo reports as video/mp4 or octet-stream with ftyp
+            if (($mime === 'video/mp4' || $mime === 'application/octet-stream') && str_contains(substr($bytes, 0, 32), 'ftyp')) {
+                return ['bytes' => $bytes, 'ext' => 'm4a'];
+            }
+            throw new InvalidArgumentException('Unsupported audio format. Please use WAV, MP3, WebM, OGG, or M4A.');
+        }
+        return ['bytes' => $bytes, 'ext' => $extMap[$mime]];
+    }
+
+    private function extractNormalisedImageFromGeminiBody(
+        int $httpCode,
+        string $body,
+        int $targetW = FamilyPortraitSynthesisService::TARGET_WIDTH,
+        int $targetH = FamilyPortraitSynthesisService::TARGET_HEIGHT
+    ): ?string {
+        if ($httpCode < 200 || $httpCode >= 300 || $body === '') {
+            return null;
+        }
+        $decoded = json_decode($body, true);
+        $parts = $decoded['candidates'][0]['content']['parts'] ?? null;
+        if (!is_array($parts)) {
+            return null;
+        }
+        foreach ($parts as $part) {
+            if (!is_array($part)) {
+                continue;
+            }
+            $inline = $part['inlineData'] ?? $part['inline_data'] ?? null;
+            $b64 = is_array($inline) ? ($inline['data'] ?? null) : null;
+            if (is_string($b64) && $b64 !== '') {
+                $bytes = base64_decode($b64, true);
+                if (is_string($bytes) && $bytes !== '') {
+                    try {
+                        if ($targetW !== FamilyPortraitSynthesisService::TARGET_WIDTH || $targetH !== FamilyPortraitSynthesisService::TARGET_HEIGHT) {
+                            return $this->normaliseImageToDimensions($bytes, $targetW, $targetH);
+                        }
+                        return $this->portraitService->normaliseToJpeg($bytes);
+                    } catch (Throwable) {
+                        continue;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private function ensureStorageDirectory(): string
+    {
+        $dir = dirname(__DIR__, 2) . '/' . self::STORAGE_SUBDIR;
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new InvalidArgumentException('Unable to prepare heirloom video storage directory.');
+        }
+        return $dir;
+    }
+
+    private static function resolveFfmpegBinary(): ?string
+    {
+        foreach (['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'] as $bin) {
+            if (is_file($bin) && is_executable($bin)) {
+                return $bin;
+            }
+        }
+        return null;
+    }
+
+    private function probeAudioDurationSec(string $audioPath): ?float
+    {
+        $ffprobe = null;
+        foreach (['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'] as $bin) {
+            if (is_file($bin) && is_executable($bin)) {
+                $ffprobe = $bin;
+                break;
+            }
+        }
+        if ($ffprobe === null) {
+            return null;
+        }
+        $proc = @proc_open(
+            [$ffprobe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $audioPath],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!is_resource($proc)) {
+            return null;
+        }
+        fclose($pipes[0]);
+        $out = trim((string)stream_get_contents($pipes[1]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        return is_numeric($out) ? (float)$out : null;
+    }
+
+    /**
+     * Execute a binary command safely using argv array (zero shell interpolation) with timeout watchdog.
+     *
+     * @param list<string> $argv
+     */
+    private function runProcessWithTimeout(array $argv, int $timeoutSec): bool
+    {
+        $proc = @proc_open(
+            $argv,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!is_resource($proc)) {
+            return false;
+        }
+        fclose($pipes[0]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $deadline = microtime(true) + $timeoutSec;
+        $exitCode = -1;
+        while (true) {
+            $status = proc_get_status($proc);
+            if (!$status['running']) {
+                $exitCode = (int)$status['exitcode'];
+                break;
+            }
+            if (microtime(true) > $deadline) {
+                proc_terminate($proc, 9);
+                break;
+            }
+            usleep(50_000);
+        }
+
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($proc);
+        return $exitCode === 0;
+    }
+
+    /**
+     * @param array<int, string> $headers
+     * @return array{code: int, body: string}
+     */
+    private function httpPostJson(string $url, array $headers, string $body, int $timeoutSec): array
+    {
+        $allHeaders = array_merge(['Content-Type: application/json'], $headers);
+        $transport = $this->httpTransport;
+        if (is_callable($transport)) {
+            return $transport($url, $allHeaders, $body, $timeoutSec);
+        }
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return ['code' => 0, 'body' => ''];
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => $timeoutSec,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_HTTPHEADER     => $allHeaders,
+            CURLOPT_POSTFIELDS     => $body,
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        return ['code' => $code, 'body' => is_string($resp) ? $resp : ''];
+    }
+
+    /**
+     * @param array<int, string> $headers
+     * @return array{code: int, body: string}
+     */
+    private function httpGet(string $url, array $headers, int $timeoutSec): array
+    {
+        $transport = $this->httpTransport;
+        if (is_callable($transport)) {
+            return $transport($url, $headers, '', $timeoutSec);
+        }
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return ['code' => 0, 'body' => ''];
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => $timeoutSec,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_HTTPHEADER     => $headers,
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        return ['code' => $code, 'body' => is_string($resp) ? $resp : ''];
+    }
+
+    /**
+     * Resolve /resources/images/post/* paths across fallback directories & URL-decoded filenames.
+     */
+    private function normaliseLocalPostPath(string $imageSource): string
+    {
+        $clean = trim($imageSource);
+        $pathOnly = preg_replace('#/+#', '/', str_replace('\\', '/', rawurldecode((string)(strtok($clean, '?') ?: $clean)))) ?? '';
+        if (!str_starts_with($pathOnly, '/resources/images/post/')) {
+            return $imageSource;
+        }
+
+        $safeName = basename(rawurldecode(substr($pathOnly, strlen('/resources/images/post/'))));
+        if ($safeName === '' || str_contains($safeName, '..')) {
+            return $imageSource;
+        }
+
+        $root = dirname(__DIR__, 2);
+        $candidates = [
+            '/resources/images/post/' . $safeName,
+            '/resources/images/' . $safeName,
+            '/resources/images/profile/' . $safeName,
+            '/public/images/' . $safeName,
+            '/public/images/journals/' . $safeName,
+        ];
+        foreach ($candidates as $relPath) {
+            if (is_file($root . $relPath)) {
+                return $relPath;
+            }
+        }
+        return $imageSource;
+    }
+
+    private static function resolveGeminiKey(): string
+    {
+        $key = self::readEnv('GEMINI_API_KEY');
+        return $key !== '' ? $key : self::readEnv('GOOGLE_AI_STUDIO_API_KEY');
+    }
+
+    private static function readEnv(string $name): string
+    {
+        return trim((string)($_ENV[$name] ?? $_SERVER[$name] ?? getenv($name) ?: ''));
+    }
+}

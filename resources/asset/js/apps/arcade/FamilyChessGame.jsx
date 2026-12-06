@@ -45,7 +45,7 @@ export function FamilyChessGame({ puzzle, onProgress, onComplete, submitting, so
     const [capturedBlack, setCapturedBlack] = useState([]); // pieces Black captured
     const [inCheck, setInCheck] = useState(null); // 'w' | 'b' | null
     const [gameOver, setGameOver] = useState(false);
-    const [statusNote, setStatusNote] = useState('Your turn (White). Select a piece to see legal moves.');
+    const [statusNote, setStatusNote] = useState('Your turn (White, bottom). Tap any white piece to highlight its legal squares, then tap a highlighted square. Checkmate the black King to win!');
     const [elapsedMs, setElapsedMs] = useState(0);
 
     const difficulty = puzzle?.difficulty || 'medium';
@@ -62,7 +62,7 @@ export function FamilyChessGame({ puzzle, onProgress, onComplete, submitting, so
         setCapturedBlack([]);
         setInCheck(null);
         setGameOver(false);
-        setStatusNote('Your turn (White). Select a piece to see legal moves.');
+        setStatusNote('Your turn (White, bottom). Tap any white piece to highlight its legal squares, then tap a highlighted square. Checkmate the black King to win!');
         setElapsedMs(0);
         startTimeRef.current = Date.now();
         completedRef.current = false;

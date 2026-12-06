@@ -263,26 +263,48 @@ export const feedPostNormalizer = {
         extractImages(p) {
             if (!p || typeof p !== 'object') return [];
             const collected = [];
+            const seenKeys = new Set();
+
+            const canonicalImageKey = (rawVal) => {
+                if (!rawVal || typeof rawVal !== 'string') return '';
+                const resolved = rawVal.trim().startsWith('blob:') ? rawVal.trim() : (getPostImageUrl(rawVal) || rawVal.trim());
+                if (!resolved) return '';
+                if (resolved.includes('googleusercontent.com') || resolved.includes('ggpht.com')) {
+                    return resolved.replace(/=[^/?#]+$/i, '');
+                }
+                if (resolved.startsWith('/resources/images/post/')) {
+                    try {
+                        return decodeURIComponent(resolved);
+                    } catch {
+                        return resolved;
+                    }
+                }
+                return resolved;
+            };
+
+            const pushCandidate = (rawVal) => {
+                if (!rawVal || typeof rawVal !== 'string') return;
+                const trimmed = rawVal.trim();
+                if (!trimmed || trimmed === 'null' || trimmed === 'undefined' || trimmed === 'none' || trimmed.includes('no_image') || this.isVideoAsset(trimmed)) {
+                    return;
+                }
+                const key = canonicalImageKey(trimmed);
+                if (!key || seenKeys.has(key)) return;
+                seenKeys.add(key);
+                collected.push(trimmed);
+            };
 
             if (Array.isArray(p.images)) {
-                p.images.forEach(img => {
-                    if (img && typeof img === 'string') {
-                        const trimmed = img.trim();
-                        if (trimmed && !collected.includes(trimmed)) collected.push(trimmed);
-                    }
-                });
+                p.images.forEach(pushCandidate);
             }
 
             Object.keys(p).forEach(k => {
                 if (k.startsWith('post_img') && p[k] !== null && p[k] !== '' && typeof p[k] === 'string') {
-                    const val = p[k].trim();
-                    if (val && !collected.includes(val)) {
-                        collected.push(val);
-                    }
+                    pushCandidate(p[k]);
                 }
             });
 
-            return collected.filter(img => img && img !== 'null' && img !== 'undefined' && img !== 'none' && !img.includes('no_image') && !this.isVideoAsset(img));
+            return collected;
         },
 
         extractVideosFromSlots(p) {

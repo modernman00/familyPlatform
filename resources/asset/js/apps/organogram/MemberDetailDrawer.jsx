@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { HONORIFIC_PREFIX_RE } from '../../components/allMembers/kinshipDrafts';
+import { formatDisplayNameClient, mapRelationToHonorificClient } from '../feed/kinshipMentions';
 import { apiFetch } from '../shared/apiClient';
 import { notifyToast } from '../shared/bootstrap';
 import styles from './OrganogramShell.module.css';
@@ -46,10 +48,21 @@ export function MemberDetailDrawer({
 
     if (!node) return null;
 
-    const displayName = (dossier && (dossier.fullName || dossier.name))
+    const rawDisplayName = (dossier && (dossier.fullName || dossier.name))
         || node.fullName
         || node.name
         || 'Family Member';
+    const roleLabel = (dossier && (dossier.relationLabel || dossier.relationship))
+        || node.relationLabel
+        || node.relationship
+        || node.role
+        || '';
+    const honorificsEnabled = String(bootstrap?.kinshipHonorifics || 'on').toLowerCase() !== 'off';
+    const hasExistingTitle = HONORIFIC_PREFIX_RE.test(rawDisplayName.trim());
+    const honorific = (!hasExistingTitle && honorificsEnabled)
+        ? (node.honorific || mapRelationToHonorificClient(roleLabel, bootstrap?.userId || '', node.user_id || node.id || ''))
+        : null;
+    const displayName = honorific ? formatDisplayNameClient(rawDisplayName, honorific) : rawDisplayName;
 
     const handleDelete = async () => {
         setDeleting(true);

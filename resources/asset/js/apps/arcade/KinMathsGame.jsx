@@ -109,6 +109,8 @@ export function KinMathsGame({ puzzle, onProgress, onComplete, submitting, sound
                 </div>
             </div>
 
+            <p className={styles.gameInstruction}>Tap the right answer from the 4 choices below — speed and accuracy both boost your Family Cup score.</p>
+
             <div className={styles.quizCard}>
                 <div className={styles.quizEyebrow}>Quick Mental Arithmetic</div>
                 <div className={styles.quizPromptMaths}>{currentRound.prompt}</div>

@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { HONORIFIC_PREFIX_RE } from '../../components/allMembers/kinshipDrafts';
+import { formatDisplayNameClient, mapRelationToHonorificClient } from '../feed/kinshipMentions';
 import styles from './OrganogramShell.module.css';
 
 function getInitials(name) {
@@ -16,8 +18,11 @@ export function PersonNodeCard({
     onAddBranch,
 }) {
     const [imgFailed, setImgFailed] = useState(false);
-    const fullName = node.fullName || node.name || `${node.first_name || ''} ${node.last_name || ''}`.trim() || 'Family Member';
+    const rawFullName = node.fullName || node.name || `${node.first_name || ''} ${node.last_name || ''}`.trim() || 'Family Member';
     const roleLabel = node.relationLabel || node.relationship || node.role || 'Relative';
+    const hasExistingTitle = HONORIFIC_PREFIX_RE.test(rawFullName.trim());
+    const honorific = hasExistingTitle ? null : (node.honorific || mapRelationToHonorificClient(roleLabel, '', node.user_id || node.id || ''));
+    const fullName = honorific ? formatDisplayNameClient(rawFullName, honorific) : rawFullName;
     const avatarUrl = node.avatar || node.profileImg || node.photo || '';
 
     return (

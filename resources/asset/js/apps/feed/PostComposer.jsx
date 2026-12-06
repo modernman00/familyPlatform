@@ -74,7 +74,16 @@ export function PostComposer({ bootstrap, onOptimisticInsert, onReplaceOptimisti
 
     const handleFileSelect = (e) => {
         const picked = Array.from(e.target.files || []).slice(0, 6);
-        setFiles((prev) => [...prev, ...picked].slice(0, 6));
+        setFiles((prev) => {
+            const seen = new Set(prev.map((f) => `${f.name}_${f.size}_${f.lastModified}`));
+            const uniquePicked = picked.filter((f) => {
+                const key = `${f.name}_${f.size}_${f.lastModified}`;
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+            return [...prev, ...uniquePicked].slice(0, 6);
+        });
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 

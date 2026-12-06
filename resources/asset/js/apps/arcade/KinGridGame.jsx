@@ -19,7 +19,7 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
     const [history, setHistory] = useState([]);
     const [hintsUsed, setHintsUsed] = useState(0);
     const [elapsedMs, setElapsedMs] = useState(0);
-    const [statusNote, setStatusNote] = useState(`Fill every row and column with numbers 1–${size} (no repeats) and follow the > and < signs.`);
+    const [statusNote, setStatusNote] = useState(`Tap any blank square, then tap 1–${size} below (no repeats per row or column; open end of > or < faces the bigger number).`);
     const [showStrategy, setShowStrategy] = useState(false);
     const [lastFilledCell, setLastFilledCell] = useState(null);
     const [sweepingCells, setSweepingCells] = useState(() => new Set());
@@ -29,16 +29,78 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
     const completedRef = useRef(false);
     const completedLinesRef = useRef(new Set());
 
+    const findFirstEditableCell = () => {
+        for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+                if (!givenMap.has(`${r},${c}`)) {
+                    return [r, c];
+                }
+            }
+        }
+        return null;
+    };
+
+    const describeCellCoach = (r, c, currentGrid) => {
+        if (r < 0 || c < 0 || !currentGrid.length) {
+            return `Tap any blank square, then tap 1–${size} below.`;
+        }
+        const constraints = [];
+        for (const ineq of inequalities) {
+            if (ineq.r1 === r && ineq.c1 === c) {
+                const other = currentGrid[ineq.r2]?.[ineq.c2] || 0;
+                if (other > 0) {
+                    constraints.push(
+                        ineq.op === '>'
+                            ? `must be bigger than ${other} (> ${other})`
+                            : `must be smaller than ${other} (< ${other})`
+                    );
+                }
+            } else if (ineq.r2 === r && ineq.c2 === c) {
+                const other = currentGrid[ineq.r1]?.[ineq.c1] || 0;
+                if (other > 0) {
+                    constraints.push(
+                        ineq.op === '>'
+                            ? `must be smaller than ${other} (${other} > □)`
+                            : `must be bigger than ${other} (${other} < □)`
+                    );
+                }
+            }
+        }
+        const used = new Set();
+        for (let k = 0; k < size; k++) {
+            if (k !== c && (currentGrid[r]?.[k] || 0) > 0) used.add(currentGrid[r][k]);
+            if (k !== r && (currentGrid[k]?.[c] || 0) > 0) used.add(currentGrid[k][c]);
+        }
+        const available = [];
+        for (let v = 1; v <= size; v++) {
+            if (!used.has(v)) available.push(v);
+        }
+        const availText = available.length > 0
+            ? `Available in this row & column: ${available.join(', ')}.`
+            : 'No unused digits left in this row & column — clear a conflict first.';
+
+        if (constraints.length > 0) {
+            return `Row ${r + 1}, Col ${c + 1} selected — ${constraints.join(' and ')}. ${availText}`;
+        }
+        return `Row ${r + 1}, Col ${c + 1} selected — tap 1–${size} below. ${availText}`;
+    };
+
     const initGrid = () => {
         const next = Array.from({ length: size }, (_, r) =>
             Array.from({ length: size }, (__, c) => givenMap.get(`${r},${c}`) || 0)
         );
+        const firstEmpty = findFirstEditableCell();
         setGrid(next);
         setHistory([]);
-        setSelected(null);
+        setSelected(firstEmpty);
         setLastFilledCell(null);
         setSweepingCells(new Set());
         completedLinesRef.current = new Set();
+        if (firstEmpty) {
+            setStatusNote(describeCellCoach(firstEmpty[0], firstEmpty[1], next));
+        } else {
+            setStatusNote(`Tap any blank square, then tap 1–${size} below.`);
+        }
     };
 
     useEffect(() => {
@@ -48,7 +110,6 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
         startTimeRef.current = Date.now();
         replayRef.current = [];
         completedRef.current = false;
-        setStatusNote(`Fill every row and column with numbers 1–${size} (no repeats) and follow the > and < signs.`);
     }, [puzzle?.seedKey, puzzle?.difficulty, size]);
 
     useEffect(() => {
@@ -67,9 +128,54 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
     }, [grid]);
 
     useEffect(() => {
-        const pct = Math.min(100, Math.round((filledCount / (size * size)) * 100));
+        const totalPlayable = Math.max(1, size * size - givenMap.size);
+        const playerFilled = Math.max(0, filledCount - givenMap.size);
+        const pct = Math.min(100, Math.round((playerFilled / totalPlayable) * 100));
         if (onProgress) onProgress(pct, elapsedMs);
-    }, [filledCount, size]);
+    }, [filledCount, size, givenMap.size]);
+
+    // Live duplicate detection across rows & columns
+    const duplicateCells = useMemo(() => {
+        const dups = new Set();
+        for (let r = 0; r < size; r++) {
+            const byVal = new Map();
+            for (let c = 0; c < size; c++) {
+                const v = grid[r]?.[c] || 0;
+                if (v > 0) {
+                    if (!byVal.has(v)) byVal.set(v, []);
+                    byVal.get(v).push(`${r},${c}`);
+                }
+            }
+            byVal.forEach((cells) => {
+                if (cells.length > 1) cells.forEach((k) => dups.add(k));
+            });
+        }
+        for (let c = 0; c < size; c++) {
+            const byVal = new Map();
+            for (let r = 0; r < size; r++) {
+                const v = grid[r]?.[c] || 0;
+                if (v > 0) {
+                    if (!byVal.has(v)) byVal.set(v, []);
+                    byVal.get(v).push(`${r},${c}`);
+                }
+            }
+            byVal.forEach((cells) => {
+                if (cells.length > 1) cells.forEach((k) => dups.add(k));
+            });
+        }
+        return dups;
+    }, [grid, size]);
+
+    const usedInSelectedLine = useMemo(() => {
+        const used = new Set();
+        if (!selected || !grid.length) return used;
+        const [sr, sc] = selected;
+        for (let k = 0; k < size; k++) {
+            if (k !== sc && (grid[sr]?.[k] || 0) > 0) used.add(grid[sr][k]);
+            if (k !== sr && (grid[k]?.[sc] || 0) > 0) used.add(grid[k][sc]);
+        }
+        return used;
+    }, [selected, grid, size]);
 
     // Live inequality validation status (neutral | satisfied | invalid)
     const ineqStatusMap = useMemo(() => {
@@ -161,11 +267,12 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
         return null;
     };
 
-    const applyMove = (r, c, val, { recordHistory = true } = {}) => {
+    const applyMove = (r, c, val, { recordHistory = true, preserveNote = false } = {}) => {
         if (completedRef.current || submitting) return;
         if (givenMap.has(`${r},${c}`)) {
             triggerHaptic(16);
             sound?.playError?.();
+            setStatusNote(`Gold square (${grid[r]?.[c] || ''}) is a locked starting clue — tap a blank square to enter a number.`);
             return;
         }
         const prevVal = grid[r]?.[c] ?? 0;
@@ -182,6 +289,8 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
         }
         replayRef.current.push({ t: Date.now() - startTimeRef.current, r, c, v: val });
 
+        const hasRowDup = val > 0 && next[r].some((v, colIdx) => colIdx !== c && v === val);
+        const hasColDup = val > 0 && next.some((rowArr, rowIdx) => rowIdx !== r && rowArr[c] === val);
         const hasIneqViolation = val > 0 && inequalities.some((ineq) => {
             if (ineq.r1 === r && ineq.c1 === c) {
                 const other = next[ineq.r2]?.[ineq.c2] || 0;
@@ -194,15 +303,27 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
             return false;
         });
 
-        if (hasIneqViolation) {
+        if (hasRowDup || hasColDup || hasIneqViolation) {
             triggerHaptic(18);
             sound?.playError?.();
+            if (!preserveNote) {
+                if (hasRowDup) {
+                    setStatusNote(`Row ${r + 1} already has a ${val} — each row can only contain 1–${size} once.`);
+                } else if (hasColDup) {
+                    setStatusNote(`Column ${c + 1} already has a ${val} — each column can only contain 1–${size} once.`);
+                } else {
+                    setStatusNote('Check the red sign! The wide open end of > or < always faces the BIGGER number.');
+                }
+            }
         } else {
             triggerHaptic(12);
             if (val > 0) {
                 sound?.playConnect?.(filledCount + 1);
             } else {
                 sound?.playTap?.();
+            }
+            if (!preserveNote) {
+                setStatusNote(describeCellCoach(r, c, next));
             }
         }
 
@@ -243,6 +364,7 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
     useEffect(() => {
         const onKeyDown = (e) => {
             if (!selected || completedRef.current || submitting) return;
+            if (typeof document !== 'undefined' && document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
             const tag = (e.target?.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
@@ -436,7 +558,7 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
             setHintsUsed((h) => h + 1);
             setSelected([r, c]);
             setStatusNote(`Hint: placed ${val} at Row ${r + 1}, Col ${c + 1}. ${rationale}`);
-            applyMove(r, c, val);
+            applyMove(r, c, val, { preserveNote: true });
         }
     };
 
@@ -479,7 +601,9 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
                     row.map((val, c) => {
                         const isGiven = givenMap.has(`${r},${c}`);
                         const isSel = selected && selected[0] === r && selected[1] === c;
+                        const isPeer = !isSel && !isGiven && selected && (selected[0] === r || selected[1] === c);
                         const cellKey = `${r},${c}`;
+                        const isConflict = duplicateCells.has(cellKey);
                         const isPopping = lastFilledCell === cellKey;
                         const isSweeping = sweepingCells.has(cellKey);
                         const rightIneq = c + 1 < size ? ineqBetween(r, c, r, c + 1) : null;
@@ -494,11 +618,22 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
                                     className={[
                                         styles.logicCell,
                                         isGiven ? styles.logicCellGiven : '',
+                                        isPeer ? styles.logicCellPeer : '',
+                                        isConflict ? styles.logicCellConflict : '',
                                         isSel ? styles.logicCellSelected : '',
                                         isPopping ? styles.logicCellPop : '',
                                         isSweeping ? styles.logicCellSweep : '',
                                     ].filter(Boolean).join(' ')}
-                                    onClick={() => { triggerHaptic(10); sound?.playTap?.(); setSelected([r, c]); }}
+                                    onClick={() => {
+                                        triggerHaptic(10);
+                                        sound?.playTap?.();
+                                        if (isGiven) {
+                                            setStatusNote(`Gold square (${val}) is a locked starting clue — tap a blank square to enter a number.`);
+                                            return;
+                                        }
+                                        setSelected([r, c]);
+                                        setStatusNote(describeCellCoach(r, c, grid));
+                                    }}
                                     onAnimationEnd={() => {
                                         if (isPopping) setLastFilledCell(null);
                                         if (isSweeping) {
@@ -545,17 +680,22 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
             </div>
 
             <div className={styles.numPad} role="group" aria-label="Number input pad">
-                {Array.from({ length: size }, (_, i) => i + 1).map((n) => (
-                    <button
-                        key={n}
-                        type="button"
-                        className={styles.numBtn}
-                        onClick={() => setCellValue(n)}
-                        disabled={!selected || submitting}
-                    >
-                        {n}
-                    </button>
-                ))}
+                {Array.from({ length: size }, (_, i) => i + 1).map((n) => {
+                    const alreadyUsed = usedInSelectedLine.has(n);
+                    return (
+                        <button
+                            key={n}
+                            type="button"
+                            className={`${styles.numBtn} ${alreadyUsed ? styles.numBtnUsed : ''}`}
+                            onClick={() => setCellValue(n)}
+                            disabled={!selected || submitting}
+                            aria-description={alreadyUsed ? 'Already used in this row or column' : undefined}
+                            title={alreadyUsed ? `${n} is already used in this row or column` : `Enter ${n}`}
+                        >
+                            {n}
+                        </button>
+                    );
+                })}
                 <button
                     type="button"
                     className={styles.numBtn}
@@ -603,29 +743,29 @@ export function KinGridGame({ puzzle, onProgress, onComplete, submitting, sound 
                         <div className={styles.howToThinkItem}>
                             <span className={styles.howToThinkIcon}><i className="bi bi-bullseye" aria-hidden="true" /></span>
                             <div>
-                                <strong>1. Hunt Bounded Clues First</strong>
-                                <p>Look for <code>2 &gt; [?]</code> (forces 1) or <code>[?] &lt; 4</code> (forces 5) for instant freebies without guessing.</p>
+                                <strong>1. Spot Guaranteed Clues First</strong>
+                                <p>Look for <code>2 &gt; [?]</code> (must be 1) or <code>4 &lt; [?]</code> (must be 5) — instant free numbers with zero guessing.</p>
                             </div>
                         </div>
                         <div className={styles.howToThinkItem}>
                             <span className={styles.howToThinkIcon}><i className="bi bi-123" aria-hidden="true" /></span>
                             <div>
-                                <strong>2. The Extreme Digits Rule</strong>
-                                <p><strong>1</strong> can never point away to a smaller square. <strong>5</strong> can never be pointed at as smaller.</p>
+                                <strong>2. Remember 1 and 5 Limits</strong>
+                                <p><strong>1</strong> is the smallest (it can never sit on the wide open side of <code>&gt;</code> or <code>&lt;</code>). <strong>{size}</strong> is the biggest (never on the pointy side).</p>
                             </div>
                         </div>
                         <div className={styles.howToThinkItem}>
                             <span className={styles.howToThinkIcon}><i className="bi bi-grid-3x3" aria-hidden="true" /></span>
                             <div>
-                                <strong>3. Naked Singles in Rows/Cols</strong>
-                                <p>Scan for any row or column with 4 numbers filled — the 5th number is free and determined automatically.</p>
+                                <strong>3. Finish Almost-Full Lines</strong>
+                                <p>If a row or column already has {size - 1} numbers filled, the missing number must go in the last blank square.</p>
                             </div>
                         </div>
                         <div className={styles.howToThinkItem}>
                             <span className={styles.howToThinkIcon}><i className="bi bi-arrows-angle-expand" aria-hidden="true" /></span>
                             <div>
-                                <strong>4. Inequality Chains</strong>
-                                <p>In chains like <code>A &lt; B &lt; C</code>, A can never be 4 or 5, C can never be 1 or 2, and B is trapped in between.</p>
+                                <strong>4. Follow Chains of Signs</strong>
+                                <p>In a chain like <code>A &lt; B &lt; C</code>, A can never be {size - 1} or {size}, and C can never be 1 or 2.</p>
                             </div>
                         </div>
                     </div>

@@ -355,6 +355,13 @@ final class PostDto implements JsonSerializable
                 }, $allVideoUrls);
                 $row['videos'] = $rowVideos;
                 $row['video'] = $rowVideos[0];
+                if (!isset($row['displayMessage'])) {
+                    $cleanedDisplay = $message;
+                    foreach ($rowVideos as $vidDesc) {
+                        $cleanedDisplay = \App\classes\VideoParser::cleanPostMessage($cleanedDisplay, $vidDesc);
+                    }
+                    $row['displayMessage'] = trim($cleanedDisplay);
+                }
             }
         }
 
@@ -376,6 +383,7 @@ final class PostDto implements JsonSerializable
         // Hydrate images array from post_img0..5 slots if not already hydrated, filtering out video streams
         if (empty($row['images'])) {
             $slotImages = [];
+            $seenSlotKeys = [];
             for ($i = 0; $i < 6; $i++) {
                 $colVal = trim((string)($row['post_img' . $i] ?? ''));
                 if (
@@ -385,12 +393,34 @@ final class PostDto implements JsonSerializable
                     && !\App\classes\VideoParser::isVideoUrl($colVal)
                     && !\App\classes\VideoParser::isNonImageShareUrl($colVal)
                 ) {
-                    $slotImages[] = $colVal;
+                    $dedupKey = self::normalizeImageDedupKey($colVal);
+                    if ($dedupKey !== '' && !isset($seenSlotKeys[$dedupKey])) {
+                        $seenSlotKeys[$dedupKey] = true;
+                        $slotImages[] = $colVal;
+                    }
                 }
             }
             if (!empty($slotImages)) {
                 $row['images'] = $slotImages;
             }
+        } elseif (is_array($row['images'])) {
+            $dedupedImages = [];
+            $seenKeys = [];
+            foreach ($row['images'] as $imgItem) {
+                if (!is_string($imgItem)) {
+                    continue;
+                }
+                $trimmedImg = trim($imgItem);
+                if ($trimmedImg === '') {
+                    continue;
+                }
+                $dedupKey = self::normalizeImageDedupKey($trimmedImg);
+                if ($dedupKey !== '' && !isset($seenKeys[$dedupKey])) {
+                    $seenKeys[$dedupKey] = true;
+                    $dedupedImages[] = $trimmedImg;
+                }
+            }
+            $row['images'] = $dedupedImages;
         }
 
         /** @var array<int, mixed> $postTags */
@@ -461,6 +491,33 @@ final class PostDto implements JsonSerializable
             normalizedMedia: $normalizedMedia,
             allowSharing: $allowSharing
         );
+    }
+
+    /**
+     * Compute a canonical deduplication key for image URLs and bare filenames.
+     */
+    private static function normalizeImageDedupKey(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return '';
+        }
+        if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+            if (str_contains($trimmed, 'googleusercontent.com') || str_contains($trimmed, 'ggpht.com')) {
+                return (string)preg_replace('/=[^\/?#]+$/', '', $trimmed);
+            }
+            return $trimmed;
+        }
+        if (str_starts_with($trimmed, 'data:') || str_starts_with($trimmed, 'blob:')) {
+            return $trimmed;
+        }
+        if (!str_contains($trimmed, '/')) {
+            return '/resources/images/post/' . rawurldecode($trimmed);
+        }
+        if (str_starts_with($trimmed, 'resources/images/post/') || str_starts_with($trimmed, '/resources/images/post/')) {
+            return '/resources/images/post/' . rawurldecode(basename($trimmed));
+        }
+        return $trimmed;
     }
 
     /**

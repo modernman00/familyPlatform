@@ -1794,25 +1794,46 @@ if (composerTextarea) {
         if (!clipboard) return;
 
         // 1. Check for binary image files (pasted stickers, Memojis, mobile keyboard GIFs, screenshots, files)
+        const PREFERRED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         const pastedImages = [];
+        const seenFileKeys = new Set();
         if (clipboard.files && clipboard.files.length) {
             for (let i = 0; i < clipboard.files.length; i++) {
                 const f = clipboard.files[i];
                 if (f && f.type && f.type.startsWith('image/')) {
-                    pastedImages.push(f);
+                    const key = `${f.name}_${f.size}_${f.type}`;
+                    if (!seenFileKeys.has(key)) {
+                        seenFileKeys.add(key);
+                        pastedImages.push(f);
+                    }
                 }
             }
         }
         if (!pastedImages.length && clipboard.items && clipboard.items.length) {
+            const itemCandidates = [];
             for (let i = 0; i < clipboard.items.length; i++) {
                 const item = clipboard.items[i];
                 if (item && item.kind === 'file' && item.type && item.type.startsWith('image/')) {
                     const blob = item.getAsFile();
                     if (blob) {
-                        const ext = item.type.split('/')[1] ? item.type.split('/')[1].replace('+xml', '') : 'png';
-                        const file = new File([blob], `pasted_image_${Date.now()}_${i}.${ext}`, { type: item.type });
-                        pastedImages.push(file);
+                        itemCandidates.push({ type: item.type, blob, idx: i });
                     }
+                }
+            }
+            if (itemCandidates.length > 0) {
+                const hasDistinctNames = new Set(itemCandidates.map(c => c.blob.name).filter(Boolean)).size > 1;
+                const preferredType = PREFERRED_MIMES.find(pm => itemCandidates.some(x => x.type === pm));
+                const chosen = hasDistinctNames
+                    ? itemCandidates
+                    : [itemCandidates.find(c => c.type === preferredType) || itemCandidates[0]];
+                const seenBlobKeys = new Set();
+                for (const entry of chosen) {
+                    const blobKey = `${entry.blob.name || ''}_${entry.blob.size}_${entry.type}`;
+                    if (seenBlobKeys.has(blobKey)) continue;
+                    seenBlobKeys.add(blobKey);
+                    const ext = entry.type.split('/')[1] ? entry.type.split('/')[1].replace('+xml', '') : 'png';
+                    const file = new File([entry.blob], entry.blob.name || `pasted_image_${Date.now()}_${entry.idx}.${ext}`, { type: entry.type });
+                    pastedImages.push(file);
                 }
             }
         }

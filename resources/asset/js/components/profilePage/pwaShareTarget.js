@@ -299,17 +299,22 @@ export function initSmartClipboardPaste() {
         }
 
         try {
+            const PREFERRED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
             const items = await navigator.clipboard.read();
             const files = [];
+            const seenBlobKeys = new Set();
             for (const item of items) {
-                for (const type of item.types) {
-                    if (type.startsWith('image/')) {
-                        const blob = await item.getType(type);
-                        const ext = type.split('/')[1] ? type.split('/')[1].replace('+xml', '') : 'png';
-                        const file = new File([blob], `clipboard_photo_${Date.now()}.${ext}`, { type });
-                        files.push(file);
-                    }
-                }
+                const imageTypes = (item.types || []).filter((t) => typeof t === 'string' && t.startsWith('image/'));
+                if (!imageTypes.length) continue;
+                const chosenType = PREFERRED_IMAGE_MIMES.find((pref) => imageTypes.includes(pref)) || imageTypes[0];
+                const blob = await item.getType(chosenType);
+                if (!blob) continue;
+                const blobKey = `${blob.size}_${chosenType}`;
+                if (seenBlobKeys.has(blobKey)) continue;
+                seenBlobKeys.add(blobKey);
+                const ext = chosenType.split('/')[1] ? chosenType.split('/')[1].replace('+xml', '') : 'png';
+                const file = new File([blob], `clipboard_photo_${Date.now()}_${files.length}.${ext}`, { type: chosenType });
+                files.push(file);
             }
 
             if (files.length > 0) {

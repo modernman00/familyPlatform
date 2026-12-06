@@ -7,7 +7,9 @@ namespace App\controller\members;
 use App\controller\BaseController;
 use App\services\AncestralReverseEngine;
 use App\services\FamilyPortraitSynthesisService;
+use App\services\LivingMotionVideoService;
 use InvalidArgumentException;
+use Src\AuditLogger;
 use Src\Db;
 use Src\Limiter;
 use Src\SelectFn;
@@ -44,17 +46,8 @@ final class LivingHeirloomController extends BaseController
         $data = $userData;
 
         $pdo = Db::connect2();
-        $pdo->exec("CREATE TABLE IF NOT EXISTS `family_living_heirlooms` (
-            `id` INT AUTO_INCREMENT PRIMARY KEY,
-            `user_id` VARCHAR(64) NOT NULL,
-            `fam_code` VARCHAR(64) NOT NULL,
-            `ancestor_name` VARCHAR(255) NOT NULL,
-            `era_year` VARCHAR(50) NULL,
-            `image_url` TEXT NOT NULL,
-            `story_note` TEXT NULL,
-            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            INDEX `idx_fam` (`fam_code`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+        $videoService = new LivingMotionVideoService();
+        $videoService->ensureSchema($pdo);
 
         $stmt = $pdo->prepare("SELECT * FROM family_living_heirlooms WHERE fam_code = ? ORDER BY id DESC LIMIT 20");
         $stmt->execute([$this->famCode]);
@@ -63,7 +56,21 @@ final class LivingHeirloomController extends BaseController
         $reverseEngine = new AncestralReverseEngine();
         $treeInventory = $reverseEngine->getTreePortraitInventory($pdo, $this->famCode);
 
-        view('member.livingHeirloom', compact('data', 'userData', 'heirlooms', 'treeInventory'));
+        $livingMotionCaps = $videoService->detectActiveProvider();
+        $motionPresets = LivingMotionVideoService::getPresetsForUi();
+        $ttsVoices = LivingMotionVideoService::TTS_VOICES;
+        $outputFormats = LivingMotionVideoService::OUTPUT_FORMATS;
+
+        view('member.livingHeirloom', compact(
+            'data',
+            'userData',
+            'heirlooms',
+            'treeInventory',
+            'livingMotionCaps',
+            'motionPresets',
+            'ttsVoices',
+            'outputFormats'
+        ));
     }
 
     /**
@@ -82,28 +89,44 @@ final class LivingHeirloomController extends BaseController
             $eraYear = trim(strip_tags((string)($json['era_year'] ?? $_POST['era_year'] ?? 'Circa 1950')));
             $imageUrl = trim((string)($json['image_url'] ?? $_POST['image_url'] ?? ''));
             $storyNote = trim(strip_tags((string)($json['story_note'] ?? $_POST['story_note'] ?? '')));
+            $rawVideoUrl = trim((string)($json['video_url'] ?? $_POST['video_url'] ?? ''));
+            $motionPreset = trim((string)($json['motion_preset'] ?? $_POST['motion_preset'] ?? ''));
 
-            if ($imageUrl === '') {
+            if ($imageUrl === '' || !LivingMotionVideoService::isAllowedImageUrl($imageUrl)) {
                 http_response_code(400);
                 echo json_encode(['success' => false, 'error' => 'Valid portrait image required.']);
                 return;
             }
 
             $pdo = Db::connect2();
-            $pdo->exec("CREATE TABLE IF NOT EXISTS `family_living_heirlooms` (
-                `id` INT AUTO_INCREMENT PRIMARY KEY,
-                `user_id` VARCHAR(64) NOT NULL,
-                `fam_code` VARCHAR(64) NOT NULL,
-                `ancestor_name` VARCHAR(255) NOT NULL,
-                `era_year` VARCHAR(50) NULL,
-                `image_url` TEXT NOT NULL,
-                `story_note` TEXT NULL,
-                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                INDEX `idx_fam` (`fam_code`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+            if (!self::userCanAccessPostImage($pdo, $this->userId, $this->famCode, $imageUrl)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Unauthorised portrait image reference.']);
+                return;
+            }
+            (new LivingMotionVideoService())->ensureSchema($pdo);
 
-            $stmt = $pdo->prepare("INSERT INTO family_living_heirlooms (user_id, fam_code, ancestor_name, era_year, image_url, story_note) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$this->userId, $this->famCode, $ancestorName, $eraYear, $imageUrl, $storyNote]);
+            $videoUrl = null;
+            if ($rawVideoUrl !== '') {
+                if (!LivingMotionVideoService::isAllowedVideoUrl($rawVideoUrl)) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => 'Invalid heirloom video URL.']);
+                    return;
+                }
+                if (!$this->verifyHeirloomVideoOwnership($pdo, $rawVideoUrl)) {
+                    http_response_code(403);
+                    echo json_encode(['success' => false, 'error' => 'Unauthorised heirloom video reference.']);
+                    return;
+                }
+                $videoUrl = $rawVideoUrl;
+            }
+            $cleanPreset = $motionPreset !== '' ? LivingMotionVideoService::sanitisePreset($motionPreset) : null;
+
+            $stmt = $pdo->prepare(
+                "INSERT INTO family_living_heirlooms (user_id, fam_code, ancestor_name, era_year, image_url, story_note, video_url, motion_preset)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            );
+            $stmt->execute([$this->userId, $this->famCode, $ancestorName, $eraYear, $imageUrl, $storyNote, $videoUrl, $cleanPreset]);
 
             echo json_encode([
                 'success' => true,
@@ -111,9 +134,14 @@ final class LivingHeirloomController extends BaseController
                 'message' => "Living Heirloom for {$ancestorName} saved to family archive.",
             ]);
         } catch (Throwable $e) {
-            $code = ($e instanceof \Src\Exceptions\UnauthorisedException) ? 403 : 500;
-            http_response_code($code);
-            echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            if ($e instanceof \Src\Exceptions\UnauthorisedException) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } else {
+                error_log('[LivingHeirloomController::savePortrait] ' . $e->getMessage());
+                http_response_code(500);
+                echo json_encode(['success' => false, 'error' => 'Unable to save Living Heirloom right now.']);
+            }
         }
         return;
     }
@@ -294,31 +322,81 @@ final class LivingHeirloomController extends BaseController
             }
 
             $imageSource = (string)($json['image_source'] ?? '');
+            $rawVideoUrl = trim((string)($json['video_url'] ?? ''));
             $caption = trim(strip_tags((string)($json['caption'] ?? '')));
             $modeLabel = trim(strip_tags((string)($json['mode_label'] ?? 'Living Heirloom Portrait')));
 
-            if ($imageSource === '') {
+            $pdo = Db::connect2();
+            $feedVideoUrl = null;
+            if ($rawVideoUrl !== '') {
+                if (!LivingMotionVideoService::isAllowedVideoUrl($rawVideoUrl)) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => 'Invalid video attachment URL.']);
+                    return;
+                }
+                if (!$this->verifyHeirloomVideoOwnership($pdo, $rawVideoUrl)) {
+                    http_response_code(403);
+                    echo json_encode(['success' => false, 'error' => 'Unauthorised heirloom video reference.']);
+                    return;
+                }
+                if (str_starts_with($rawVideoUrl, '/public/uploads/heirloom-videos/')) {
+                    $rootDir = dirname(__DIR__, 3);
+                    $srcFile = realpath($rootDir . $rawVideoUrl);
+                    $expectedDir = realpath($rootDir . '/public/uploads/heirloom-videos');
+                    if ($srcFile === false || $expectedDir === false || !str_starts_with($srcFile, $expectedDir . DIRECTORY_SEPARATOR) || !is_file($srcFile)) {
+                        http_response_code(400);
+                        echo json_encode(['success' => false, 'error' => 'Generated video file could not be located.']);
+                        return;
+                    }
+                    $ext = strtolower(pathinfo($srcFile, PATHINFO_EXTENSION)) === 'webm' ? 'webm' : 'mp4';
+                    $videoPostsDir = $rootDir . '/resources/videos/posts';
+                    if (!is_dir($videoPostsDir) && !@mkdir($videoPostsDir, 0755, true) && !is_dir($videoPostsDir)) {
+                        http_response_code(500);
+                        echo json_encode(['success' => false, 'error' => 'Post video storage is unavailable right now.']);
+                        return;
+                    }
+                    $destName = 'heirloom_' . bin2hex(random_bytes(10)) . '.' . $ext;
+                    if (!@copy($srcFile, $videoPostsDir . '/' . $destName)) {
+                        http_response_code(500);
+                        echo json_encode(['success' => false, 'error' => 'Unable to copy video for feed post.']);
+                        return;
+                    }
+                    $feedVideoUrl = '/resources/videos/posts/' . $destName;
+                } else {
+                    $feedVideoUrl = $rawVideoUrl;
+                }
+            }
+
+            if ($feedVideoUrl === null && $imageSource === '') {
                 http_response_code(400);
-                echo json_encode(['success' => false, 'error' => 'A portrait image is required to post to the feed.']);
+                echo json_encode(['success' => false, 'error' => 'A portrait image or video is required to post to the feed.']);
+                return;
+            }
+            if ($imageSource !== '' && !self::userCanAccessPostImage($pdo, $this->userId, $this->famCode, $imageSource)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Unauthorised portrait image reference.']);
                 return;
             }
 
-            $service = new FamilyPortraitSynthesisService();
-            $bytes = $service->resolveSafeImageBytes($imageSource);
-            $jpegBytes = $service->normaliseToJpeg($bytes);
+            $fileName = null;
+            if ($feedVideoUrl === null) {
+                $service = new FamilyPortraitSynthesisService();
+                $bytes = $service->resolveSafeImageBytes($imageSource);
+                $jpegBytes = $service->normaliseToJpeg($bytes);
 
-            $postDir = dirname(__DIR__, 3) . '/resources/images/post';
-            if (!is_dir($postDir) && !@mkdir($postDir, 0755, true) && !is_dir($postDir)) {
-                http_response_code(500);
-                echo json_encode(['success' => false, 'error' => 'Post image storage is unavailable right now.']);
-                return;
-            }
+                $postDir = dirname(__DIR__, 3) . '/resources/images/post';
+                if (!is_dir($postDir) && !@mkdir($postDir, 0755, true) && !is_dir($postDir)) {
+                    http_response_code(500);
+                    echo json_encode(['success' => false, 'error' => 'Post image storage is unavailable right now.']);
+                    return;
+                }
 
-            $fileName = 'heirloom_' . bin2hex(random_bytes(10)) . '.jpg';
-            if (@file_put_contents($postDir . '/' . $fileName, $jpegBytes) === false) {
-                http_response_code(500);
-                echo json_encode(['success' => false, 'error' => 'Unable to save portrait image for feed post.']);
-                return;
+                $fileName = 'heirloom_' . bin2hex(random_bytes(10)) . '.jpg';
+                if (@file_put_contents($postDir . '/' . $fileName, $jpegBytes) === false) {
+                    http_response_code(500);
+                    echo json_encode(['success' => false, 'error' => 'Unable to save portrait image for feed post.']);
+                    return;
+                }
             }
 
             $pdo = Db::connect2();
@@ -332,6 +410,9 @@ final class LivingHeirloomController extends BaseController
             $profileImg = (string)($author['profile_img'] ?? 'default.png');
 
             $postMessage = $caption !== '' ? $caption : "🏛️ {$modeLabel} — shared from the Heritage & Portrait Studio.";
+            if ($feedVideoUrl !== null && !str_contains($postMessage, $feedVideoUrl)) {
+                $postMessage .= "\n\n" . $feedVideoUrl;
+            }
             $postTime = function_exists('milliSeconds') ? (string)milliSeconds() : date('Y-m-d H:i:s');
 
             $ins = $pdo->prepare(
@@ -340,10 +421,28 @@ final class LivingHeirloomController extends BaseController
             );
             $ins->execute([$this->userId, $fullName, $profileImg, $postMessage, $this->famCode, $postTime, 'published', $fileName]);
 
+            $postNo = (int)$pdo->lastInsertId();
+
             echo json_encode([
-                'success' => true,
-                'post_no' => (int)$pdo->lastInsertId(),
-                'message' => 'Published to your Family Feed!',
+                'success'   => true,
+                'post_no'   => $postNo,
+                'video_url' => $feedVideoUrl,
+                'message'   => 'Published to your Family Feed!',
+                'post'      => [
+                    'post_no'      => (string)$postNo,
+                    'id'           => $this->userId,
+                    'fullName'     => $fullName,
+                    'firstName'    => (string)($author['firstName'] ?? ''),
+                    'lastName'     => (string)($author['lastName'] ?? ''),
+                    'profileImg'   => $profileImg,
+                    'postMessage'  => $postMessage,
+                    'postFamCode'  => $this->famCode,
+                    'post_likes'   => 0,
+                    'comments'     => [],
+                    'post_time'    => $postTime,
+                    'date_created' => date('Y-m-d H:i:s'),
+                    'videos'       => $feedVideoUrl !== null ? [$feedVideoUrl] : [],
+                ],
             ]);
         } catch (InvalidArgumentException $e) {
             http_response_code(400);
@@ -353,5 +452,292 @@ final class LivingHeirloomController extends BaseController
             http_response_code($code);
             echo json_encode(['success' => false, 'error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * API: Generate a real Photo-to-Video Living Motion clip (smile, talk, wave/gesture, laugh, nod).
+     * Route: POST /api/heirloom/generate-video
+     */
+    public function generateVideo(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            self::validateCsrf(is_array($json) ? $json : []);
+
+            if (class_exists(Limiter::class)) {
+                Limiter::limit($this->userId, 'heirloom_photo_to_video');
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $pdo = Db::connect2();
+            $imageSource = (string)($json['image_source'] ?? '');
+            if (!self::userCanAccessPostImage($pdo, $this->userId, $this->famCode, $imageSource)) {
+                throw new \Src\Exceptions\UnauthorisedException('Unauthorised image reference.');
+            }
+
+            $service = new LivingMotionVideoService();
+            $result = $service->startGeneration($pdo, $this->userId, $this->famCode, is_array($json) ? $json : []);
+
+            if (class_exists(AuditLogger::class)) {
+                AuditLogger::log('living_motion.video_generated', [
+                    'user_id'       => $this->userId,
+                    'fam_code'      => $this->famCode,
+                    'job_id'        => $result['job_id'] ?? '',
+                    'provider'      => $result['provider'] ?? '',
+                    'motion_preset' => $result['motion_preset'] ?? '',
+                    'output_format' => $result['output_format'] ?? 'portrait',
+                    'group_photo'   => (bool)($result['group_photo'] ?? false),
+                    'cached'        => $result['cached'] ?? false,
+                ]);
+            }
+
+            echo json_encode($result);
+        } catch (InvalidArgumentException $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            if ($e instanceof \Src\Exceptions\UnauthorisedException) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } else {
+                error_log('[LivingHeirloomController::generateVideo] ' . $e->getMessage());
+                http_response_code(500);
+                echo json_encode(['success' => false, 'error' => 'Unable to generate Living Motion video right now.']);
+            }
+        }
+    }
+
+    /**
+     * API: Poll status of a Photo-to-Video Living Motion job (strictly tenant/owner scoped).
+     * Route: GET /api/heirloom/video-status/{jobId}
+     */
+    public function videoStatus(string $jobId = ''): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $cleanJobId = trim($jobId);
+            if ($cleanJobId === '') {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Job identifier is required.']);
+                return;
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $pdo = Db::connect2();
+            $service = new LivingMotionVideoService();
+            $result = $service->getJobStatus($pdo, $this->userId, $this->famCode, $cleanJobId);
+
+            if ($result === null) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'Video generation job not found.']);
+                return;
+            }
+
+            echo json_encode($result);
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::videoStatus] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Unable to retrieve video generation status right now.']);
+        }
+    }
+
+    /**
+     * API: Check active Living Motion video engine & self-hosted GPU sidecar health (no internal URLs/secrets exposed).
+     * Route: GET /api/heirloom/sidecar-status
+     */
+    public function sidecarStatus(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            $service = new LivingMotionVideoService();
+            $health = $service->checkSidecarHealth();
+            echo json_encode([
+                'success' => true,
+                'sidecar' => $health,
+            ]);
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::sidecarStatus] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Unable to check video engine status right now.']);
+        }
+    }
+
+    /**
+     * Enforce family/owner scoping when a client references a protected image path or URL.
+     */
+    public static function userCanAccessPostImage(\PDO $pdo, string $userId, string $famCode, string $imageSource): bool
+    {
+        $clean = trim($imageSource);
+        if ($clean === '') {
+            return true;
+        }
+        if (str_contains($clean, "\0") || str_contains($clean, '..')) {
+            return false;
+        }
+        if (preg_match('/^data:image\/(png|jpeg|jpg|webp|heic|heif);base64,[A-Za-z0-9+\/=\r\n]+$/i', $clean) === 1) {
+            return true;
+        }
+
+        // Canonicalise HTTPS URLs to their path component after allowlist check
+        $pathRaw = $clean;
+        if (preg_match('#^https?://#i', $clean) === 1) {
+            $parsedPath = parse_url($clean, PHP_URL_PATH);
+            $pathRaw = is_string($parsedPath) ? $parsedPath : '';
+        }
+
+        $pathNoQuery = (string)(strtok($pathRaw, '?') ?: $pathRaw);
+        $decodedPath = str_replace('\\', '/', rawurldecode($pathNoQuery));
+        $canonicalPath = preg_replace('#/+#', '/', $decodedPath) ?? '';
+        if ($canonicalPath === '' || str_contains($canonicalPath, '..') || str_contains($canonicalPath, '/./') || str_ends_with($canonicalPath, '/.')) {
+            return false;
+        }
+
+        if (str_starts_with($canonicalPath, '/public/uploads/heirloom-videos/')) {
+            if (preg_match('#^/public/uploads/heirloom-videos/(lm_[a-f0-9]+)(?:_f\d+)?\.(?:jpg|jpeg|png|webp|mp4|webm)$#i', $canonicalPath, $m) !== 1) {
+                return false;
+            }
+            $jobStmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE job_id = ? AND fam_code = ? LIMIT 1');
+            $jobStmt->execute([$m[1], $famCode]);
+            return $jobStmt->fetchColumn() !== false;
+        }
+
+        if (str_starts_with($canonicalPath, '/resources/images/profile/')) {
+            $safeProfile = basename($canonicalPath);
+            if (in_array(strtolower($safeProfile), ['avatarm.png', 'avatarf.png', 'default.png', 'avatar.png'], true)) {
+                return true;
+            }
+            $pStmt = $pdo->prepare(
+                'SELECT 1 FROM profilePics pp
+                 LEFT JOIN personal p ON p.id = pp.id
+                 WHERE pp.img = ? AND (pp.id = ? OR p.famCode = ?)
+                 LIMIT 1'
+            );
+            $pStmt->execute([$safeProfile, $userId, $famCode]);
+            if ($pStmt->fetchColumn() !== false) {
+                return true;
+            }
+            $nodeStmt = $pdo->prepare(
+                'SELECT 1 FROM family_nodes WHERE family_code = ? AND (avatar_url = ? OR avatar_url LIKE ?) LIMIT 1'
+            );
+            $nodeStmt->execute([$famCode, $canonicalPath, '%/' . $safeProfile]);
+            return $nodeStmt->fetchColumn() !== false;
+        }
+
+        if (str_starts_with($canonicalPath, '/resources/images/')) {
+            $rawSub = ltrim(substr($canonicalPath, strlen('/resources/images/post/')), '/');
+            if (!str_starts_with($canonicalPath, '/resources/images/post/')) {
+                $rawSub = ltrim(substr($canonicalPath, strlen('/resources/images/')), '/');
+            }
+            if ($rawSub === '' || str_contains($rawSub, '/')) {
+                return false;
+            }
+
+            $decoded = basename($rawSub);
+            $encoded = rawurlencode($decoded);
+
+            $stmt = $pdo->prepare(
+                'SELECT 1 FROM post
+                 WHERE date_deleted IS NULL
+                   AND (postFamCode = ? OR id = ?)
+                   AND (post_img0 IN (?, ?) OR post_img1 IN (?, ?) OR post_img2 IN (?, ?)
+                        OR post_img3 IN (?, ?) OR post_img4 IN (?, ?) OR post_img5 IN (?, ?))
+                 LIMIT 1'
+            );
+            $stmt->execute([
+                $famCode,
+                $userId,
+                $decoded, $encoded,
+                $decoded, $encoded,
+                $decoded, $encoded,
+                $decoded, $encoded,
+                $decoded, $encoded,
+                $decoded, $encoded,
+            ]);
+            if ($stmt->fetchColumn() !== false) {
+                return true;
+            }
+
+            try {
+                $imgStmt = $pdo->prepare(
+                    'SELECT 1 FROM images WHERE img IN (?, ?) AND (id = ? OR is_public = 1) LIMIT 1'
+                );
+                $imgStmt->execute([$decoded, $encoded, $userId]);
+                if ($imgStmt->fetchColumn() !== false) {
+                    return true;
+                }
+            } catch (\PDOException $e) {
+                $imgStmt = $pdo->prepare(
+                    'SELECT 1 FROM images WHERE img IN (?, ?) AND id = ? LIMIT 1'
+                );
+                $imgStmt->execute([$decoded, $encoded, $userId]);
+                if ($imgStmt->fetchColumn() !== false) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    /**
+     * Strictly verify fail-closed that any referenced video URL belongs to the caller's family.
+     */
+    private function verifyHeirloomVideoOwnership(\PDO $pdo, string $videoUrl): bool
+    {
+        $clean = trim($videoUrl);
+        if ($clean === '' || str_contains($clean, "\0") || str_contains($clean, '..')) {
+            return false;
+        }
+
+        if (str_starts_with($clean, '/public/uploads/heirloom-videos/')) {
+            $jobId = null;
+            if (preg_match('#^/public/uploads/heirloom-videos/(lm_[a-f0-9]+)\.(?:mp4|webm)$#i', $clean, $m) === 1) {
+                $jobId = $m[1];
+            }
+            if ($jobId !== null) {
+                $stmt = $pdo->prepare(
+                    'SELECT 1 FROM family_living_motion_jobs WHERE fam_code = ? AND (video_url = ? OR job_id = ?) LIMIT 1'
+                );
+                $stmt->execute([$this->famCode, $clean, $jobId]);
+                return $stmt->fetchColumn() !== false;
+            }
+            $stmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE fam_code = ? AND video_url = ? LIMIT 1');
+            $stmt->execute([$this->famCode, $clean]);
+            return $stmt->fetchColumn() !== false;
+        }
+
+        if (str_starts_with($clean, '/resources/videos/posts/')) {
+            $stmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE fam_code = ? AND video_url = ? LIMIT 1');
+            $stmt->execute([$this->famCode, $clean]);
+            if ($stmt->fetchColumn() !== false) {
+                return true;
+            }
+            $postStmt = $pdo->prepare(
+                'SELECT 1 FROM post WHERE date_deleted IS NULL AND (postFamCode = ? OR id = ?) AND postMessage LIKE ? LIMIT 1'
+            );
+            $postStmt->execute([$this->famCode, $this->userId, '%' . addcslashes($clean, '%_\\') . '%']);
+            return $postStmt->fetchColumn() !== false;
+        }
+
+        if (preg_match('#^https://#i', $clean) === 1) {
+            $stmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE fam_code = ? AND video_url = ? LIMIT 1');
+            $stmt->execute([$this->famCode, $clean]);
+            return $stmt->fetchColumn() !== false;
+        }
+
+        return false;
     }
 }

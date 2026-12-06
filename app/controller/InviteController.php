@@ -156,9 +156,12 @@ final class InviteController
 
             // Beautiful WhatsApp View Format
             $codeLabel = $isBirthLineage ? 'Birth Family Code' : 'Family Code';
+            $titlePrefixRe = '/^(grandpa|grandad|granddad|grandfather|grandma|gran|nanny|nan|grandmother|grandparent|mama|baba|nana|papa|mummy|daddy|uncle|aunt|aunty|auntie|elder|chief|oba|eze|obi|emir|alhaji|alhaja|pst|pastor|rev|reverend|bishop|deacon|deaconess|imam|sheikh|dr|prof|engr|arch|barr|hon|sen|justice|capt|col|gen|mr|mrs|ms|mx|sir|ma|lady|lord)\.?\b/iu';
+            $hasExistingTitle = $relativeName !== '' && preg_match($titlePrefixRe, $relativeName) === 1;
+
             if ($hasExplicitCustomRelationship && $relationship !== '') {
                 $salutationTarget = $relativeName !== ''
-                    ? (stripos($relativeName, $relationship) === 0 ? $relativeName : "{$relationship} {$relativeName}")
+                    ? ($hasExistingTitle || stripos($relativeName, $relationship) === 0 ? $relativeName : "{$relationship} {$relativeName}")
                     : $relationship;
                 $whatsappMessage = "🌳 *Family Heritage Invitation for {$salutationTarget}* 🌳\n\n" .
                     "Dear {$salutationTarget},\n\n" .
@@ -168,8 +171,27 @@ final class InviteController
                     "👉 Tap here to join our family sanctuary:\n{$inviteUrl}\n\n" .
                     "Welcome to our living family legacy! 🏰";
             } elseif ($relativeName !== '') {
-                $whatsappMessage = "🌳 *Family Heritage Invitation* 🌳\n\n" .
-                    "Hello {$relativeName},\n\n" .
+                $mappedHonorific = null;
+                if (!$hasExistingTitle && $relationship !== '') {
+                    $mappedHonorific = \App\services\KinshipHonorificService::mapRelationToHonorific($relationship);
+                    if ($mappedHonorific === null) {
+                        $relLower = strtolower($relationship);
+                        if (str_contains($relLower, 'grandparent') || str_contains($relLower, 'elder')) {
+                            $genderLower = strtolower(trim((string)($input['gender'] ?? '')));
+                            $mappedHonorific = $genderLower === 'male' ? 'Grandpa' : ($genderLower === 'female' ? 'Grandma' : 'Elder');
+                        }
+                    }
+                }
+                $isRespectful = $hasExistingTitle || $mappedHonorific !== null || (
+                    $relationship !== '' && preg_match('/\b(parent-in-law|father-in-law|mother-in-law|godparent|godfather|godmother)\b/iu', $relationship) === 1
+                );
+                $salutationTarget = $mappedHonorific !== null
+                    ? \App\services\KinshipHonorificService::formatDisplayName($relativeName, $mappedHonorific)
+                    : $relativeName;
+                $greetingLine = $isRespectful ? "Dear {$salutationTarget}," : "Hello {$salutationTarget},";
+
+                $whatsappMessage = "🌳 *Family Heritage Invitation for {$salutationTarget}* 🌳\n\n" .
+                    "{$greetingLine}\n\n" .
                     "You are invited to connect with the *{$treeLabel}* on FamilyPlatform.\n\n" .
                     "🔑 *{$codeLabel}:* #{$familyCode}\n\n" .
                     "✨ Claim your spot on the live family tree, share photos, and connect across generations:\n\n" .

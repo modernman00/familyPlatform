@@ -672,7 +672,8 @@ final class WeeklyActivityVideoCuratorService
                     if ($heroThumbnail === null) {
                         $heroThumbnail = $imgUrl;
                     }
-                    $snippet = !empty($post['postMessage']) ? mb_substr(strip_tags((string)$post['postMessage']), 0, 80) : 'Family moment';
+                    $cleanedSceneMsg = trim(strip_tags(\App\model\Post::cleanDisplayCaption((string)($post['postMessage'] ?? ''))));
+                    $snippet = $cleanedSceneMsg !== '' ? mb_substr($cleanedSceneMsg, 0, 80) : 'Family moment';
                     $mediaScenes[] = [
                         'type' => 'photo',
                         'duration' => 5,

@@ -370,6 +370,16 @@ export function stripStyleToken(text) {
     return text.replace(/\[style:[a-z0-9_]+\]\s*/gi, '').trim();
 }
 
+export function stripLocalVideoPaths(text) {
+    if (!text || typeof text !== 'string') return '';
+    return text
+        .replace(/(?:\/resources\/videos\/posts\/|\/public\/uploads\/)[^\s"'<>]+/gi, '')
+        .replace(/\bpost_vid_[a-zA-Z0-9_\-.]+\.(?:mp4|webm|ogg|mov|m4v|m3u8)(?:\?[^\s"'<>#]*)?(?:#t=[0-9.,]+)?(?=\s|$)/gi, '')
+        .replace(/[ \t]*\n[ \t]*/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+}
+
 export function extractPostStyle(rawText, explicitStyle = null, postObj = null) {
     const allowed = new Set(TEXT_STAGE_CATALOG.map((s) => s.slug));
     if (explicitStyle && typeof explicitStyle === 'string') {
@@ -580,6 +590,22 @@ export function resolveVideoPlaybackSrc(vDesc) {
     return String(vDesc.videoSrc || vDesc.embedUrl || vDesc.embedSrc || vDesc.originalUrl || '');
 }
 
+export function normalizeImageDedupKey(url) {
+    const normalized = normalizeMediaUrl(url);
+    if (!normalized) return '';
+    if (normalized.includes('googleusercontent.com') || normalized.includes('ggpht.com')) {
+        return normalized.replace(/=[^/?#]+$/i, '');
+    }
+    if (normalized.startsWith('/resources/images/post/')) {
+        try {
+            return decodeURIComponent(normalized);
+        } catch {
+            return normalized;
+        }
+    }
+    return normalized;
+}
+
 const VALID_RENDER_MODES = new Set(['image', 'native_video', 'inline_iframe', 'external_card']);
 
 export function normalizeMediaItem(item, fallbackId = 'media-0') {
@@ -605,9 +631,18 @@ export function normalizeMediaItem(item, fallbackId = 'media-0') {
 
 export function buildNormalizedMedia(raw, media = { images: [], videos: [] }, linkPreview = null) {
     if (Array.isArray(raw?.normalized_media) && raw.normalized_media.length > 0) {
+        const seenImageKeys = new Set();
         return raw.normalized_media
             .map((item, idx) => normalizeMediaItem(item, `post-${raw?.post_no ?? '0'}-media-${idx}`))
-            .filter(Boolean);
+            .filter((item) => {
+                if (!item) return false;
+                if (item.renderMode === 'image') {
+                    const key = normalizeImageDedupKey(item.posterUrl || item.originalUrl);
+                    if (!key || seenImageKeys.has(key)) return false;
+                    seenImageKeys.add(key);
+                }
+                return true;
+            });
     }
 
     const postKey = String(raw?.post_no ?? '0');
@@ -708,10 +743,18 @@ export function extractRawMedia(raw, cleanMsg = '') {
     const isNonImageShareUrl = (item) => typeof item === 'string'
         && /^https?:\/\/(?:www\.|m\.|web\.)?facebook\.com\/share\/[a-z]+\/[^\s"'<>]+/i.test(item.trim());
 
-    const images = rawImageSlots
+    const seenImageKeys = new Set();
+    const images = [];
+    rawImageSlots
         .filter((item) => !isVideoPath(item) && !isNonImageShareUrl(item))
-        .map((item) => normalizeMediaUrl(item))
-        .filter(Boolean);
+        .forEach((item) => {
+            const normalized = normalizeMediaUrl(item);
+            if (!normalized) return;
+            const dedupKey = normalizeImageDedupKey(normalized);
+            if (!dedupKey || seenImageKeys.has(dedupKey)) return;
+            seenImageKeys.add(dedupKey);
+            images.push(normalized);
+        });
 
     const videos = [];
     const normalizeVideoDedupKey = (u) => {
@@ -887,9 +930,16 @@ export function extractRawMedia(raw, cleanMsg = '') {
 
     // Linked photo hydration when there are no videos
     if (images.length === 0 && videos.length === 0) {
+        const pushUniqueLinkedImage = (candidate) => {
+            const normalized = normalizeMediaUrl(candidate);
+            const key = normalizeImageDedupKey(normalized);
+            if (!normalized || !key || seenImageKeys.has(key) || images.length >= 6) return;
+            seenImageKeys.add(key);
+            images.push(normalized);
+        };
         if (lp && Array.isArray(lp.album_images) && lp.album_images.length > 0) {
             lp.album_images.forEach((img) => {
-                if (img && !images.includes(img) && images.length < 6) images.push(img);
+                if (img) pushUniqueLinkedImage(img);
             });
         } else if (
             lp &&
@@ -898,14 +948,12 @@ export function extractRawMedia(raw, cleanMsg = '') {
             (!Array.isArray(lp.album_videos) || lp.album_videos.length === 0)
         ) {
             const photoAsset = lp.photo_url || lp.image;
-            if (photoAsset) images.push(photoAsset);
+            if (photoAsset) pushUniqueLinkedImage(photoAsset);
         }
         const directImgRegex = /https?:\/\/[^\s<>"']+\.(?:jpe?g|png|webp|avif|gif)(?:\?[^\s<>"']*)?/gi;
         const directMatches = cleanMsg.match(directImgRegex);
         if (directMatches) {
-            directMatches.forEach((m) => {
-                if (!images.includes(m) && images.length < 6) images.push(m);
-            });
+            directMatches.forEach((m) => pushUniqueLinkedImage(m));
         }
     }
 

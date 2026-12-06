@@ -35,6 +35,9 @@ public/js/*
 !public/js/telemetry.js
 !public/js/atg-emoji-engine.js
 !public/js/smart-nav-scroll.js
+!public/js/atg-living-motion-engine.js
+!public/js/heirloom-animator.js
+!public/js/studio-pip.js
 olaogun.test-key.pem
 olaogun.test.pem 
 

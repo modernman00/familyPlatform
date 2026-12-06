@@ -19,7 +19,7 @@ export function WordieGame({ puzzle, onProgress, onComplete, submitting, sound }
     const [currentGuess, setCurrentGuess] = useState('');
     const [gameStatus, setGameStatus] = useState('playing'); // 'playing' | 'won' | 'lost'
     const [elapsedMs, setElapsedMs] = useState(0);
-    const [statusNote, setStatusNote] = useState('Guess the 5-letter family word in 6 tries. Green is correct, gold is misplaced.');
+    const [statusNote, setStatusNote] = useState('Type a 5-letter word and press ENTER (6 tries). Green = right spot · Gold = in word, wrong spot · Grey = not in word.');
 
     const startTimeRef = useRef(Date.now());
     const completedRef = useRef(false);
@@ -33,7 +33,7 @@ export function WordieGame({ puzzle, onProgress, onComplete, submitting, sound }
         startTimeRef.current = Date.now();
         completedRef.current = false;
         replayRef.current = [];
-        setStatusNote('Guess the 5-letter family word in 6 tries. Green is correct, gold is misplaced.');
+        setStatusNote('Type a 5-letter word and press ENTER (6 tries). Green = right spot · Gold = in word, wrong spot · Grey = not in word.');
     }, [puzzle?.seedKey, puzzle?.difficulty]);
 
     useEffect(() => {
@@ -54,6 +54,7 @@ export function WordieGame({ puzzle, onProgress, onComplete, submitting, sound }
     useEffect(() => {
         const handleKeyDown = (e) => {
             if (completedRef.current || gameStatus !== 'playing' || submitting) return;
+            if (typeof document !== 'undefined' && document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
             const key = e.key.toUpperCase();
             if (key === 'ENTER') {
                 handleSubmitGuess();

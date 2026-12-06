@@ -476,4 +476,65 @@ class CronController
             fclose($lockHandle);
         }
     }
+
+    /**
+     * Endpoint to prune expired unreferenced Living Motion video assets, scratch files,
+     * and R2-offloaded local copies. Enforces CRON_SECRET auth and non-blocking process lock.
+     */
+    public function pruneHeirloomVideos(): void
+    {
+        header('Content-Type: application/json');
+
+        $rawSecret = $_REQUEST['secret'] ?? ($_SERVER['HTTP_X_CRON_SECRET'] ?? '');
+        $providedSecret = is_string($rawSecret) ? $rawSecret : '';
+        $expectedSecret = (string) ($_ENV['CRON_SECRET'] ?? (getenv('CRON_SECRET') ?: ''));
+
+        if (empty($expectedSecret) || !hash_equals($expectedSecret, $providedSecret)) {
+            http_response_code(403);
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'Unauthorized. Invalid or missing secret.',
+            ]);
+            return;
+        }
+
+        $lockPath = sys_get_temp_dir() . '/familyplatform-heirloom-prune-cron.lock';
+        $lockHandle = fopen($lockPath, 'c');
+        if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
+            if (is_resource($lockHandle)) {
+                fclose($lockHandle);
+            }
+            http_response_code(409);
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'Heirloom media prune cron is currently running on another process.',
+            ]);
+            return;
+        }
+
+        try {
+            $dryRun = filter_var($_REQUEST['dry_run'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $ttlDays = isset($_REQUEST['ttl_days'])
+                ? (int) $_REQUEST['ttl_days']
+                : \App\services\HeirloomMediaCleanupService::DEFAULT_TTL_DAYS;
+            $service = new \App\services\HeirloomMediaCleanupService(Db::connect2());
+            $stats = $service->prune($ttlDays, $dryRun);
+
+            http_response_code(200);
+            echo json_encode([
+                'status' => 'success',
+                'data'   => $stats,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('CronController::pruneHeirloomVideos error: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'Failed to run heirloom media prune cron.',
+            ]);
+        } finally {
+            flock($lockHandle, LOCK_UN);
+            fclose($lockHandle);
+        }
+    }
 }

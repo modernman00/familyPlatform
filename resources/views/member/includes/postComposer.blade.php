@@ -80,6 +80,15 @@
       </button>
 
       <button type="button"
+              class="btn composer-pill-btn composer-pill-btn--living"
+              onclick="window.location.href='/family/living-heirloom'"
+              title="Living Video - Turn any family photo into a smiling, waving, or talking video with your own voice"
+              aria-label="Living Video — Photo to Video Studio">
+        @include('member.includes.composerActionIcon', ['type' => 'living', 'prefix' => $svgPrefix])
+        <span>Living Video</span>
+      </button>
+
+      <button type="button"
               class="btn composer-pill-btn composer-pill-btn--backdrop"
               data-bs-toggle="modal"
               data-bs-target="#postModal"

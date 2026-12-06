@@ -38,7 +38,7 @@ export function AyoGame({ puzzle, onProgress, onComplete, submitting, sound }) {
     const [animating, setAnimating] = useState(false);
     const [highlightedPit, setHighlightedPit] = useState(null);
     const [lastCaptureNote, setLastCaptureNote] = useState('');
-    const [statusNote, setStatusNote] = useState('Ẹ káàbọ̀! Tap any pit on your side (South) with seeds to sow anti-clockwise.');
+    const [statusNote, setStatusNote] = useState('Ẹ káàbọ̀! Tap any pit on your bottom row to sow anti-clockwise. Land your last seed on the top row to make exactly 4 seeds and capture — first to 25 wins!');
     const [proverb, setProverb] = useState(YORUBA_PROVERBS[0]);
     const [elapsedMs, setElapsedMs] = useState(0);
 
@@ -57,7 +57,7 @@ export function AyoGame({ puzzle, onProgress, onComplete, submitting, sound }) {
         setAnimating(false);
         setHighlightedPit(null);
         setLastCaptureNote('');
-        setStatusNote('Ẹ káàbọ̀! Tap any pit on your side (South) with seeds to sow anti-clockwise.');
+        setStatusNote('Ẹ káàbọ̀! Tap any pit on your bottom row to sow anti-clockwise. Land your last seed on the top row to make exactly 4 seeds and capture — first to 25 wins!');
         setProverb(YORUBA_PROVERBS[Math.floor(Math.random() * YORUBA_PROVERBS.length)]);
         setElapsedMs(0);
         startTimeRef.current = Date.now();

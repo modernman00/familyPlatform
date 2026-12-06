@@ -18,7 +18,7 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
     const [flagMode, setFlagMode] = useState(false); // toggle between Dig and Flag mode
     const [gameOver, setGameOver] = useState(false);
     const [elapsedMs, setElapsedMs] = useState(0);
-    const [statusNote, setStatusNote] = useState(`Uncover all ${safeCellsCount} safe squares. Avoid the ${totalMines} hidden mines!`);
+    const [statusNote, setStatusNote] = useState(`Tap a square to uncover it. Numbers (1–8) show how many hidden mines touch that square. Clear all ${safeCellsCount} safe squares without hitting the ${totalMines} mines!`);
 
     const startTimeRef = useRef(Date.now());
     const completedRef = useRef(false);
@@ -34,7 +34,7 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
         startTimeRef.current = Date.now();
         completedRef.current = false;
         replayRef.current = [];
-        setStatusNote(`Uncover all ${safeCellsCount} safe squares. Avoid the ${totalMines} hidden mines!`);
+        setStatusNote(`Tap a square to uncover it. Numbers (1–8) show how many hidden mines touch that square. Clear all ${safeCellsCount} safe squares without hitting the ${totalMines} mines!`);
     }, [puzzle?.seedKey, puzzle?.difficulty, rows, cols]);
 
     useEffect(() => {
@@ -207,7 +207,7 @@ export function MinesweeperGame({ puzzle, onProgress, onComplete, submitting, so
         completedRef.current = false;
         replayRef.current = [];
         playArcadeSfx('error');
-        setStatusNote(`Uncover all ${safeCellsCount} safe squares. Avoid the ${totalMines} hidden mines!`);
+        setStatusNote(`Tap a square to uncover it. Numbers (1–8) show how many hidden mines touch that square. Clear all ${safeCellsCount} safe squares without hitting the ${totalMines} mines!`);
     };
 
     return (

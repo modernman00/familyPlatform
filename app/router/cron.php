@@ -8,3 +8,4 @@ $router->map('GET|POST', '/api/cron/commitments', 'App\controller\CronController
 $router->map('GET|POST', '/api/cron/content-engine', 'App\controller\CronController@contentEngine', 'cron-content-engine');
 $router->map('GET|POST', '/api/cron/family-historian', 'App\controller\CronController@familyHistorian', 'cron-family-historian');
 $router->map('GET|POST', '/api/cron/arcade-daily', 'App\controller\CronController@arcadeDailyNudge', 'cron-arcade-daily');
+$router->map('GET|POST', '/api/cron/prune-heirloom-videos', 'App\controller\CronController@pruneHeirloomVideos', 'cron-prune-heirloom-videos');

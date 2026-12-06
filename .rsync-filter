@@ -44,6 +44,9 @@ P /bootstrap/cache/***
 + /resources/fonts/***
 + /scripts/
 + /scripts/run_migrations.php
++ /scripts/living_motion_worker.php
++ /scripts/post_background_worker.php
++ /scripts/gpu_video_sidecar_server.py
 + /vendor/***
 + /index.php
 + /service-worker.js

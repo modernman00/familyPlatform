@@ -1462,7 +1462,10 @@
     // Global helper: Prompt member to build their family tree (available unconditionally)
     window.promptMemberToBuildTree = function() {
         const memberName = window.__VIEWED_MEMBER_NAME__ || 'This Member';
-        const firstName = memberName.split(' ')[0] || memberName;
+        const titlePrefixRe = /^(grandpa|grandad|granddad|grandfather|grandma|gran|nanny|nan|grandmother|grandparent|mama|baba|nana|papa|mummy|daddy|uncle|aunt|aunty|auntie|elder|chief|oba|eze|obi|emir|alhaji|alhaja|pst|pastor|rev|reverend|bishop|deacon|deaconess|imam|sheikh|dr|prof|engr|arch|barr|hon|sen|justice|capt|col|gen|mr|mrs|ms|mx|sir|ma|lady|lord)\.?\b/i;
+        const hasTitle = titlePrefixRe.test(memberName.trim());
+        const firstName = hasTitle ? memberName.trim() : (memberName.split(' ')[0] || memberName);
+        const promptGreeting = hasTitle ? `Dear ${firstName}` : `Hello ${firstName}`;
         const targetUserId = window.__ROOT_USER_ID__;
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ $_SESSION['token'] ?? '' }}';
 
@@ -1488,7 +1491,7 @@
                     </p>
                     <div class="text-start mb-2">
                         <label class="form-label small fw-semibold text-secondary" for="swal-prompt-note">Add an optional message:</label>
-                        <textarea id="swal-prompt-note" class="form-control" rows="3" maxlength="300" placeholder="e.g. Hello ${escapeHtmlText(firstName)}, let's connect our branches on the family tree!"></textarea>
+                        <textarea id="swal-prompt-note" class="form-control" rows="3" maxlength="300" placeholder="e.g. ${escapeHtmlText(promptGreeting)}, let's connect our branches on the family tree!"></textarea>
                     </div>
                 `,
                 icon: 'info',
@@ -2916,6 +2919,28 @@
                 }
 
                 const cleanName = (node.name || 'Relative').replace(/\s+/g, ' ').trim();
+                const relativeRole = node.title || node.ego_relation || 'Family Relative';
+                const nodeGender = String(node.gender || '').trim().toLowerCase();
+                const treeTitlePrefixRe = /^(grandpa|grandad|granddad|grandfather|grandma|gran|nanny|nan|grandmother|grandparent|mama|baba|nana|papa|mummy|daddy|uncle|aunt|aunty|auntie|elder|chief|oba|eze|obi|emir|alhaji|alhaja|pst|pastor|rev|reverend|bishop|deacon|deaconess|imam|sheikh|dr|prof|engr|arch|barr|hon|sen|justice|capt|col|gen|mr|mrs|ms|mx|sir|ma|lady|lord)\.?\b/i;
+                const composeTreeSalutationTarget = (nameVal, roleVal, genderVal) => {
+                    if (!nameVal) return 'Relative';
+                    if (treeTitlePrefixRe.test(nameVal)) return nameVal;
+                    const r = String(roleVal || '').toLowerCase();
+                    if (r.includes('great-grandfather')) return `Great-Grandpa ${nameVal}`;
+                    if (r.includes('great-grandmother')) return `Great-Grandma ${nameVal}`;
+                    if (r.includes('grandfather')) return `Grandpa ${nameVal}`;
+                    if (r.includes('grandmother')) return `Grandma ${nameVal}`;
+                    if (r.includes('grandparent') || r.includes('elder')) {
+                        if (genderVal === 'male') return `Grandpa ${nameVal}`;
+                        if (genderVal === 'female') return `Grandma ${nameVal}`;
+                        return `Elder ${nameVal}`;
+                    }
+                    if (r.includes('uncle')) return `Uncle ${nameVal}`;
+                    if (r.includes('aunt')) return `Aunty ${nameVal}`;
+                    return nameVal;
+                };
+                const salutationTarget = composeTreeSalutationTarget(cleanName, relativeRole, nodeGender);
+                const isRespectfulTreeInvite = treeTitlePrefixRe.test(cleanName) || salutationTarget !== cleanName || /\b(parent-in-law|father-in-law|mother-in-law|godparent|godfather|godmother)\b/i.test(relativeRole);
 
                 // Update card subtitle to clarify Marital vs Birth family code
                 const claimSubtitle = document.querySelector('#cardClaimSpotSection .claim-spot-subtitle');
@@ -2941,6 +2966,8 @@
                         family_surname: familySurname,
                         first_name: cleanName.split(' ')[0] || '',
                         last_name: cleanName.split(' ').slice(1).join(' ') || '',
+                        relationship: relativeRole !== 'Family Relative' ? relativeRole : '',
+                        gender: nodeGender,
                         node_id: node.id || null,
                         type: 'organogram',
                         token: csrfToken
@@ -2952,10 +2979,9 @@
                         const inviteLink = data.invite_url;
                         currentInviteLink = inviteLink;
 
-                        const relativeRole = node.title || node.ego_relation || 'Family Relative';
                         const inviteMessageText = data.whatsapp_message || (
-                            `🌳 *Family Heritage Invitation for ${cleanName}* 🌳\n\n` +
-                            `Hello ${cleanName},\n\n` +
+                            `🌳 *Family Heritage Invitation for ${salutationTarget}* 🌳\n\n` +
+                            `${isRespectfulTreeInvite ? `Dear ${salutationTarget}` : `Hello ${salutationTarget}`},\n\n` +
                             `You have been honoured as our *${relativeRole}* in the *${treeContextLabel}* on FamilyPlatform.\n\n` +
                             `🔑 *Family Code:* #${familyCode}\n\n` +
                             `✨ Claim your spot on the live family tree, share photos, record your living voice capsule, and preserve our ancestral heritage:\n\n` +

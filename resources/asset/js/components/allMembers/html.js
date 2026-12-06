@@ -160,6 +160,7 @@ export const renderHtml = (el) => {
                         id="addFamily${idSafe}"
                         data-target-id="${idSafe}"
                         data-target-name="${fullName}"
+                        data-target-gender="${esc(el.gender || '')}"
                         data-target-img="${imgSafe}"
                         ${disableButton}>
                     <i class="bi bi-person-plus-fill" style="pointer-events: none;"></i> ${statusButtonHTML}

@@ -126,6 +126,18 @@
             color: #ffffff !important;
             border-color: #dc2626;
         }
+        .gallery-action-group .animatePhotoBtn {
+            grid-column: span 2;
+            background: linear-gradient(135deg, #b45309, #d97706);
+            border-color: #b45309;
+            color: #ffffff !important;
+        }
+        .gallery-action-group .animatePhotoBtn:hover,
+        .gallery-action-group .animatePhotoBtn:focus-visible {
+            background: linear-gradient(135deg, #92400e, #b45309);
+            border-color: #92400e;
+            color: #ffffff !important;
+        }
         .grid-item {
             position: relative;
         }
@@ -373,6 +385,26 @@
                                             <i class="bi bi-trash3 me-1"></i>
                                             <span>Delete</span>
                                         </button>
+
+                                        <button type="button"
+                                                class="animatePhotoBtn btn btn-sm fw-bold"
+                                                data-img="{{ $image['img'] }}"
+                                                data-caption="{{ $image['caption'] ?? '' }}"
+                                                title="Turn this photo into a Living Motion MP4 video">
+                                            <i class="bi bi-film me-1"></i>
+                                            <span>Animate (Video)</span>
+                                        </button>
+                                    </div>
+                                @else
+                                    <div class="gallery-action-group">
+                                        <button type="button"
+                                                class="animatePhotoBtn btn btn-sm fw-bold"
+                                                data-img="{{ $image['img'] }}"
+                                                data-caption="{{ $image['caption'] ?? '' }}"
+                                                title="Turn this photo into a Living Motion MP4 video">
+                                            <i class="bi bi-film me-1"></i>
+                                            <span>Animate (Video)</span>
+                                        </button>
                                     </div>
                                 @endif
                             </div>
@@ -390,6 +422,9 @@
             <img class="lightbox-content" id="lightboxImg" alt="Enlarged photo">
             <div id="lightboxCaption" class="lightbox-caption"></div>
             <div class="lightbox-actions text-center mt-3 pb-3 d-flex justify-content-center flex-wrap gap-2" style="position: relative; z-index: 2003;">
+                <button type="button" id="lightboxAnimateBtn" class="btn btn-sm px-4 py-2 d-inline-flex align-items-center gap-1" style="border-radius: 20px; font-weight: 700; min-height: 44px; min-width: 44px; color: #ffffff; background: linear-gradient(135deg, #b45309, #d97706); border: 0; white-space: nowrap; flex-shrink: 0;" title="Turn this photo into a smiling, waving, or talking video with your own voice">
+                    <i class="bi bi-stars"></i>Animate Photo (Video)
+                </button>
                 <a href="/world-studio" id="lightboxEditLabBtn" class="btn btn-sm px-4 py-2 d-inline-flex align-items-center gap-1" style="border-radius: 20px; font-weight: 600; min-height: 44px; color: #ffffff; background: linear-gradient(135deg, #7c5cff, #ff3d7f); border: 0; white-space: nowrap; flex-shrink: 0;" title="Open a copy in Video &amp; Photo Lab">
                     <i class="bi bi-film"></i>Edit in Video &amp; Photo Lab
                 </a>
@@ -504,6 +539,33 @@
                 if (e.key === 'ArrowRight') navigateLightbox(1);
             }
         });
+
+        // Animate gallery photo button handlers (card + lightbox)
+        document.querySelectorAll('.animatePhotoBtn').forEach(function (button) {
+            button.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var imgUrl = getSafePostImgUrl(this.getAttribute('data-img') || '');
+                var caption = this.getAttribute('data-caption') || '';
+                if (imgUrl && typeof window.openLivingMotionPhotoModal === 'function') {
+                    window.openLivingMotionPhotoModal(imgUrl, caption);
+                }
+            });
+        });
+
+        var lightboxAnimateBtn = document.getElementById('lightboxAnimateBtn');
+        if (lightboxAnimateBtn) {
+            lightboxAnimateBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var currentItem = galleryImages && galleryImages[currentLightboxIndex];
+                if (!currentItem) return;
+                var imgUrl = getSafePostImgUrl(currentItem.img || '');
+                var caption = currentItem.caption || '';
+                closeLightbox();
+                if (imgUrl && typeof window.openLivingMotionPhotoModal === 'function') {
+                    window.openLivingMotionPhotoModal(imgUrl, caption);
+                }
+            });
+        }
 
         // Toggle Public/Private visibility handler
         document.querySelectorAll('.toggleVisibilityBtn').forEach(button => {
@@ -909,4 +971,8 @@
             });
         }
     </script>
+@endsection
+
+@section('modals')
+    @include('member.modals.livingMotionPhotoModal')
 @endsection

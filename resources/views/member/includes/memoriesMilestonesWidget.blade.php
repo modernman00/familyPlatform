@@ -107,7 +107,7 @@ $wId = $widgetId ?? 'memoriesWidgetDesktop';
                         </template>
 
                         <!-- Meaningful Memory Quote Text -->
-                        <div class="mb-2">
+                        <div class="mb-2" x-show="formatMemoryMessage(memories[0].postMessage) !== ''">
                             <p class="mb-0 fw-medium fst-italic" style="color: var(--text-color, #1f2937); font-size: 0.88rem; line-height: 1.5;">
                                 &ldquo;<span x-html="formatMemoryMessage(memories[0].postMessage)"></span>&rdquo;
                             </p>

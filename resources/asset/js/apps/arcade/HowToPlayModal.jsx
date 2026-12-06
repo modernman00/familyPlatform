@@ -19,25 +19,31 @@ const GAME_GUIDES = {
         ],
         proTip: 'Think of KinZip as a snake filling a labyrinth: the walls are your guides, not obstacles.',
         totalSteps: 9,
-        intervalMs: 650,
+        intervalMs: 1800,
     },
     kingrid: {
         name: 'KinGrid',
-        subtitle: 'Put 1 to N in every row and column',
+        subtitle: 'Mini Sudoku (1–5) with bigger / smaller arrows',
         rules: [
-            'Tap an empty square, then tap a number (or type it on your keyboard).',
-            'Every row and column must have each number once — no repeats allowed!',
-            'Follow the > (bigger than) and < (smaller than) signs between squares.',
+            'Tap an empty square (red outline), then tap a number 1–5 below (or type 1–5 on your keyboard).',
+            'Every row across and column down must contain 1 to 5 once — no repeats allowed!',
+            'Follow the > and < signs: the wide open mouth ALWAYS points to the BIGGER number (4 > 2). Vertical: ⌄ means top > bottom, ⌃ means bottom > top.',
+        ],
+        symbolLegend: [
+            { token: '4 > 2', meaning: 'Left is bigger than right' },
+            { token: '1 < 3', meaning: 'Left is smaller than right' },
+            { token: '⌄', meaning: 'Top is bigger than bottom' },
+            { token: '⌃', meaning: 'Bottom is bigger than top' },
         ],
         strategyTips: [
-            { icon: 'bi-bullseye', title: 'Hunt Bounded Clues First', desc: 'Look for 2 > [?] (forces 1) or [?] < 4 (forces 5). These give immediate guaranteed numbers without guessing.' },
-            { icon: 'bi-123', title: 'The Extreme Digits (1 & 5)', desc: '1 can never be on the greater (open) side of an inequality; 5 can never be on the smaller (pointed) side.' },
-            { icon: 'bi-grid-3x3', title: 'Naked Singles in Rows/Cols', desc: 'Check any row or column with 4 numbers filled — the 5th number is free and determined automatically.' },
-            { icon: 'bi-arrows-angle-expand', title: 'Inequality Chains', desc: 'In chains like A < B < C, A can never be 4 or 5, C can never be 1 or 2, and B is trapped in the middle.' },
+            { icon: 'bi-bullseye', title: 'Spot Guaranteed Clues First', desc: 'Look for 2 > [?] (must be 1) or 4 < [?] (must be 5) — instant free numbers without guessing.' },
+            { icon: 'bi-123', title: 'Remember 1 and 5 Limits', desc: '1 is the smallest (it can never sit on the wide open side of > or <); 5 is the biggest (never on the pointy side).' },
+            { icon: 'bi-grid-3x3', title: 'Finish Almost-Full Lines', desc: 'Check any row or column with 4 numbers filled — the missing 5th number must go in the last blank square.' },
+            { icon: 'bi-arrows-angle-expand', title: 'Follow Chains of Signs', desc: 'In chains like A < B < C, A can never be 4 or 5, C can never be 1 or 2, and B is trapped in the middle.' },
         ],
-        proTip: 'In a 5×5 grid, numbers 1 and 5 have the tightest geometric rules. Eliminate their candidate spots first!',
+        proTip: 'In a 5×5 grid, 1 and 5 have the tightest rules. Always check the signs first before placing middle numbers!',
         totalSteps: 7,
-        intervalMs: 950,
+        intervalMs: 2100,
     },
     kinword: {
         name: 'KinWord',
@@ -55,7 +61,7 @@ const GAME_GUIDES = {
         ],
         proTip: 'Never guess four random words on turn 1. Take 20 seconds to survey the whole grid for subtle wordplay themes.',
         totalSteps: 10,
-        intervalMs: 750,
+        intervalMs: 1850,
     },
     kinpulse: {
         name: 'KinPulse',
@@ -69,11 +75,11 @@ const GAME_GUIDES = {
             { icon: 'bi-music-note-beamed', title: 'Rhythmic Chunking', desc: 'Group the sequence into pairs or triplets (like a phone number) instead of trying to hold 8 disconnected numbers.' },
             { icon: 'bi-soundwave', title: 'Pitch & Height Mapping', desc: 'High musical tones belong to the upper rows, while low resonant tones belong to the bottom pads.' },
             { icon: 'bi-hand-index-thumb', title: 'Spatial Staging', desc: 'Keep your thumb or pointer hovering over the quadrant where the current pattern sequence starts.' },
-            { icon: 'bi-lightning-charge', title: 'Watch the Spring Surge', desc: 'The new multi-stage kinetic pulse and shockwave ring give unmistakable visual cues for exact timing.' },
+            { icon: 'bi-lightning-charge', title: 'Watch the Spring Surge', desc: 'The multi-stage kinetic pulse and shockwave ring give unmistakable visual cues for exact timing.' },
         ],
         proTip: 'Sing or say the numbers or colours out loud as they flash — dual audio-visual memory boosts recall by 40%!',
         totalSteps: 10,
-        intervalMs: 800,
+        intervalMs: 1850,
     },
     wordie: {
         name: 'Wordie',
@@ -84,6 +90,11 @@ const GAME_GUIDES = {
             'Gold tiles mean the letter is in the word, but in a different position.',
             'Grey tiles mean the letter is not in the word at all.',
         ],
+        symbolLegend: [
+            { token: 'Green', meaning: 'Right letter & spot' },
+            { token: 'Gold', meaning: 'In word, wrong spot' },
+            { token: 'Grey', meaning: 'Not in the word' },
+        ],
         strategyTips: [
             { icon: 'bi-alphabet', title: 'Start with 3 Vowels', desc: 'Use strong opener words like SHARE, HEART, or CLOUD to test the most common vowels and consonants right away.' },
             { icon: 'bi-keyboard', title: 'Track On-Screen Keys', desc: 'The keyboard highlights letters in real-time. Never reuse a grey letter you have already eliminated!' },
@@ -92,7 +103,7 @@ const GAME_GUIDES = {
         ],
         proTip: 'A green letter is anchored; use your next turns to probe the remaining unknown spots!',
         totalSteps: 6,
-        intervalMs: 800,
+        intervalMs: 1950,
     },
     cheeseboard: {
         name: 'Cheeseboard (Queens)',
@@ -103,6 +114,11 @@ const GAME_GUIDES = {
             'Place exactly 1 Crown in every coloured territory region.',
             'Crowns CANNOT touch each other in any direction — not even diagonally!',
         ],
+        symbolLegend: [
+            { token: '1× tap', meaning: 'Mark × (ruled out)' },
+            { token: '2× tap', meaning: 'Place 👑 Crown' },
+            { token: '3× tap', meaning: 'Clear square' },
+        ],
         strategyTips: [
             { icon: 'bi-x-circle', title: 'Mark × Early and Often', desc: 'Crossing out impossible squares instantly narrows down where crowns MUST be placed.' },
             { icon: 'bi-cone-striped', title: 'The Diagonal Halo Rule', desc: 'Whenever you place a Crown, immediately place × in all 8 surrounding squares.' },
@@ -111,7 +127,7 @@ const GAME_GUIDES = {
         ],
         proTip: 'Cheeseboard is a Queens territorial deduction game, not traditional chess. Corner every crown into its own space.',
         totalSteps: 7,
-        intervalMs: 800,
+        intervalMs: 2000,
     },
     chess: {
         name: 'Family Chess',
@@ -130,7 +146,7 @@ const GAME_GUIDES = {
         ],
         proTip: 'Always check if your opponent has placed your King in check before planning counter-strikes.',
         totalSteps: 8,
-        intervalMs: 800,
+        intervalMs: 1950,
     },
     ayo: {
         name: 'Ayò Olópon',
@@ -143,15 +159,20 @@ const GAME_GUIDES = {
             'Chain captures: Any consecutive pits immediately behind it with 4 seeds are also captured.',
             'Do not starve your opponent: You must sow seeds to feed them if their side is empty.',
         ],
+        symbolLegend: [
+            { token: 'Bottom 6', meaning: 'Your pits (South)' },
+            { token: '= 4 on top', meaning: 'Capture seeds' },
+            { token: '25 seeds', meaning: 'Target to win' },
+        ],
         strategyTips: [
             { icon: 'bi-gem', title: 'Hunt 3-Seed Pits (Ojú Mẹ́ta)', desc: 'Pits with 3 seeds are primed for capture — calculate when your sowing hand will land on them.' },
             { icon: 'bi-arrow-left-right', title: 'Build Accumulator Pits (Ọlọ́kọ)', desc: 'Hoard 10 to 14 seeds in a home pit to lap the board and trigger mass chain captures.' },
             { icon: 'bi-shield-shaded', title: 'Guard Against Chain Raids', desc: 'Avoid leaving multiple consecutive pits on your side with 3 seeds where an opponent can harvest 8 or 12 seeds in one turn.' },
-            { icon: 'bi-heart-fill', title: 'Honor the Starvation Rule', desc: 'In Yorùbá custom, starving an opponent is illegal. Always leave an open seed pathway.' },
+            { icon: 'bi-heart-fill', title: 'Honour the Starvation Rule', desc: 'In Yorùbá custom, starving an opponent is illegal. Always leave an open seed pathway.' },
         ],
         proTip: 'Ọlọ́gbọ́n l’ó ń ta Ayò — Wisdom and foresight guide the true champion. 25 seeds guarantees victory!',
         totalSteps: 8,
-        intervalMs: 800,
+        intervalMs: 2100,
     },
     minesweeper: {
         name: 'Minesweeper',
@@ -162,6 +183,11 @@ const GAME_GUIDES = {
             'On mobile, tap & hold any square (or switch to Flag 🚩 mode above the board) to mark suspected mines.',
             'Clear all safe squares across the 8×8 grid to win!',
         ],
+        symbolLegend: [
+            { token: '1–8', meaning: 'Mines touching this square' },
+            { token: '0 / blank', meaning: 'Auto-opens safe area' },
+            { token: '🚩', meaning: 'Hold or Flag mode' },
+        ],
         strategyTips: [
             { icon: 'bi-phone', title: 'Mobile Quick-Flagging', desc: 'Use the Reveal ⛏️ / Flag 🚩 toggle right above the grid, or press and hold any unopened square for 0.4s to drop a flag.' },
             { icon: 'bi-shield-check', title: 'The "1-1" Flat Wall Pattern', desc: 'When two 1s sit against a flat unopened wall, the 3rd square out is 100% safe to click.' },
@@ -170,7 +196,7 @@ const GAME_GUIDES = {
         ],
         proTip: 'Never guess unless mathematically forced. Scan numbers that touch their exact quota of flags.',
         totalSteps: 8,
-        intervalMs: 700,
+        intervalMs: 1900,
     },
     kinmaths: {
         name: 'KinMaths',
@@ -186,8 +212,8 @@ const GAME_GUIDES = {
             { icon: 'bi-stopwatch', title: 'Steady Pace', desc: 'Accuracy counts! At least 50% must be correct to qualify, and faster completion boosts your score.' },
         ],
         proTip: 'Break tricky multiplications into tens and ones: 16 × 12 = (16 × 10) + (16 × 2) = 192.',
-        totalSteps: 6,
-        intervalMs: 800,
+        totalSteps: 5,
+        intervalMs: 2000,
     },
     kingeo: {
         name: 'KinGeo',
@@ -203,8 +229,8 @@ const GAME_GUIDES = {
             { icon: 'bi-book', title: 'Read Every Brief', desc: 'Each round includes a concise diplomatic fact so every game builds your world affairs mastery.' },
         ],
         proTip: 'Eliminate options from the wrong continent or era first before locking in your answer.',
-        totalSteps: 6,
-        intervalMs: 800,
+        totalSteps: 5,
+        intervalMs: 2000,
     },
     kinvault: {
         name: 'KinVault Royale',
@@ -215,6 +241,12 @@ const GAME_GUIDES = {
             'Every Golden Letter lights up the 7×7 Diamond Word Vault and 3-word Mega Lock (unlocked by 3 Keys).',
             'Collect 4 Star Emblems to unlock the interactive Physics Vault Drop bonus round for up to +4,200 extra Family Cup points!',
         ],
+        symbolLegend: [
+            { token: '✦', meaning: 'Specials in row/col' },
+            { token: '●', meaning: 'Word letters in row/col' },
+            { token: '🔑 × 3', meaning: 'Unlocks Mega Lock (+2 shots)' },
+            { token: '⭐ × 4', meaning: 'Unlocks Pegboard Drop' },
+        ],
         strategyTips: [
             { icon: 'bi-radar', title: 'Read the Radar First', desc: 'Scan Row & Column headers for high ✦ and ● totals before firing — especially before activating a 2× Power Shot.' },
             { icon: 'bi-lightning-charge-fill', title: 'Save 2× Power for Specials', desc: 'Using 2× Power Shot on a Key or Star tile counts as 2 Keys or 2 Stars, fast-tracking both Mega Lock and Physics Vault Drop.' },
@@ -223,7 +255,7 @@ const GAME_GUIDES = {
         ],
         proTip: 'Chain Extra Shots, Row Bonuses, and Mega Lock (+2 shots) to reveal half the board and sweep the Diamond Word Ladder!',
         totalSteps: 6,
-        intervalMs: 850,
+        intervalMs: 2100,
     },
 };
 
@@ -246,13 +278,13 @@ const KINZIP_NARRATIONS = [
 ];
 
 const KINGRID_STEPS = [
-    { selected: null, grid: [[3, 0, 0], [0, 2, 0], [0, 0, 1]], note: 'Starting board: givens (3, 2, 1) are locked in place.' },
-    { selected: [0, 1], grid: [[3, 1, 0], [0, 2, 0], [0, 0, 1]], note: 'Row 1 has 3 and clue says middle < right, so place 1.' },
-    { selected: [0, 2], grid: [[3, 1, 2], [0, 2, 0], [0, 0, 1]], note: 'Only 2 remains in Row 1 — place 2 (1 < 2 satisfied!).' },
-    { selected: [1, 0], grid: [[3, 1, 2], [1, 2, 0], [0, 0, 1]], note: 'Row 2 has 2 and clue says left < bottom-left, so place 1.' },
-    { selected: [1, 2], grid: [[3, 1, 2], [1, 2, 3], [0, 0, 1]], note: 'Only 3 remains in Row 2 — place 3.' },
-    { selected: [2, 0], grid: [[3, 1, 2], [1, 2, 3], [2, 0, 1]], note: 'Column 1 already has 3 and 1, so place 2.' },
-    { selected: [2, 1], grid: [[3, 1, 2], [1, 2, 3], [2, 3, 1]], note: 'Place 3 in the final cell. Every row, column & clue solved!' },
+    { selected: null, grid: [[3, 0, 0], [0, 2, 0], [0, 0, 1]], note: 'Starting board: gold squares (3, 2, 1) are locked clues. Put 1, 2, 3 in every row & column.' },
+    { selected: [0, 1], grid: [[3, 1, 0], [0, 2, 0], [0, 0, 1]], note: 'Row 1 already has 3, and the < sign points to the middle square (middle is SMALLER than right), so place 1.' },
+    { selected: [0, 2], grid: [[3, 1, 2], [0, 2, 0], [0, 0, 1]], note: 'Only 2 is missing from Row 1 — place 2 (1 < 2 is true!).' },
+    { selected: [1, 0], grid: [[3, 1, 2], [1, 2, 0], [0, 0, 1]], note: 'Row 2 has 2, and the vertical ⌃ sign means bottom-left is BIGGER than middle-left, so place 1.' },
+    { selected: [1, 2], grid: [[3, 1, 2], [1, 2, 3], [0, 0, 1]], note: 'Only 3 is missing from Row 2 — place 3.' },
+    { selected: [2, 0], grid: [[3, 1, 2], [1, 2, 3], [2, 0, 1]], note: 'Column 1 already has 3 and 1, so 2 must go here (and 1 < 2 vertically is true!).' },
+    { selected: [2, 1], grid: [[3, 1, 2], [1, 2, 3], [2, 3, 1]], note: 'Place 3 in the final square. Every row, column & sign solved!' },
 ];
 
 const KINWORD_TILES = ['TEA', 'CROWN', 'SCONE', 'PALACE', 'BISCUIT', 'THRONE', 'JAM', 'SCEPTRE'];
@@ -377,20 +409,59 @@ const MINE_STEPS = [
     { open: ['0,0', '0,1', '1,0', '1,1', '1,2', '2,1', '2,2'], flags: ['0,2', '2,0'], hl: [], note: 'Every safe square is open and both mines are flagged. You win!' },
 ];
 
+// ---- KinMaths demo: clear mental arithmetic step-through ----
+const KINMATHS_STEPS = [
+    { prompt: 'What is 25% of 80?', options: ['16', '20', '24', '30'], picked: null, streak: 0, note: 'Read the question carefully and scan the 4 answer choices.' },
+    { prompt: 'What is 25% of 80?', options: ['16', '20', '24', '30'], picked: null, streak: 0, note: 'Shortcut: 25% is a quarter, so divide 80 by 4 (= 20).' },
+    { prompt: 'What is 25% of 80?', options: ['16', '20', '24', '30'], picked: '20', streak: 1, note: 'Tap 20! The next question appears straight away.' },
+    { prompt: '14 × 7 = ?', options: ['84', '92', '98', '104'], picked: null, streak: 1, note: 'Quick units check: 4 × 7 ends in 8 — only 98 ends in 8!' },
+    { prompt: '14 × 7 = ?', options: ['84', '92', '98', '104'], picked: '98', streak: 2, note: 'Tap 98! Finish all rounds with 50%+ accuracy for Family Cup points.' },
+];
+
+// ---- KinGeo demo: world affairs + Diplomatic Brief ----
+const KINGEO_STEPS = [
+    { region: 'Africa & Diplomacy', prompt: 'Where is the African Union headquartered?', options: ['Nairobi', 'Addis Ababa', 'Abuja', 'Cairo'], picked: null, showBrief: false, note: 'Read the geography or world affairs question.' },
+    { region: 'Africa & Diplomacy', prompt: 'Where is the African Union headquartered?', options: ['Nairobi', 'Addis Ababa', 'Abuja', 'Cairo'], picked: 'Addis Ababa', showBrief: false, note: 'Tap one of the 4 choices to lock in your answer.' },
+    { region: 'Africa & Diplomacy', prompt: 'Where is the African Union headquartered?', options: ['Nairobi', 'Addis Ababa', 'Abuja', 'Cairo'], picked: 'Addis Ababa', showBrief: true, note: 'A Diplomatic Brief opens underneath with the key context.' },
+    { region: 'Africa & Diplomacy', prompt: 'Where is the African Union headquartered?', options: ['Nairobi', 'Addis Ababa', 'Abuja', 'Cairo'], picked: 'Addis Ababa', showBrief: true, note: 'Tap Next Question to move to the next round.' },
+    { region: 'Maritime Trade', prompt: 'Which strait links the Persian Gulf to the Arabian Sea?', options: ['Hormuz', 'Malacca', 'Gibraltar', 'Bosphorus'], picked: null, showBrief: false, note: 'Complete every round to submit your Family Cup score!' },
+];
+
 export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
+    const prefersReducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const [demoGame, setDemoGame] = useState(GAME_GUIDES[initialGame] ? initialGame : 'kinzip');
     const [activeView, setActiveView] = useState('demo'); // 'demo' | 'strategy'
     const [step, setStep] = useState(0);
-    const [playing, setPlaying] = useState(true);
+    const [playing, setPlaying] = useState(!prefersReducedMotion);
     const [soundOn, setSoundOn] = useState(false);
     const timerRef = useRef(null);
+    const dialogRef = useRef(null);
+    const cardRef = useRef(null);
+    const pressedOutsideRef = useRef(false);
 
     const guide = GAME_GUIDES[demoGame] || GAME_GUIDES.kinzip;
 
     useEffect(() => {
         setStep(0);
-        setPlaying(true);
-    }, [demoGame]);
+        setPlaying(!prefersReducedMotion);
+    }, [demoGame, prefersReducedMotion]);
+
+    useEffect(() => {
+        const dlg = dialogRef.current;
+        if (!dlg) return undefined;
+        if (typeof dlg.showModal === 'function') {
+            if (!dlg.open) dlg.showModal();
+        } else {
+            dlg.setAttribute('open', 'open');
+        }
+        return () => {
+            if (dlg.open && typeof dlg.close === 'function') {
+                dlg.close();
+            } else {
+                dlg.removeAttribute('open');
+            }
+        };
+    }, []);
 
     useEffect(() => {
         const onKeyDown = (e) => {
@@ -443,6 +514,23 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
         setStep(0);
         setPlaying(true);
         setSoundOn(true);
+    };
+
+    const handlePrevStep = () => {
+        setPlaying(false);
+        setStep((s) => Math.max(0, s - 1));
+    };
+
+    const handleNextStep = () => {
+        setPlaying(false);
+        setStep((s) => Math.min(guide.totalSteps - 1, s + 1));
+    };
+
+    const isOutsideCard = (e) => {
+        const card = cardRef.current;
+        if (!card) return false;
+        const rect = card.getBoundingClientRect();
+        return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
     };
 
     const renderDemoBoard = () => {
@@ -790,6 +878,67 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
             );
         }
 
+        if (demoGame === 'kinmaths') {
+            const current = KINMATHS_STEPS[step] || KINMATHS_STEPS[0];
+            return (
+                <div className={styles.demoBoardCenter}>
+                    <div role="img" aria-label="KinMaths live platform demonstration" className={styles.demoQuizCard}>
+                        <div className={styles.demoQuizHeader}>
+                            <span>Round 1/10</span>
+                            <span>⚡ {current.streak} answered</span>
+                        </div>
+                        <div className={styles.demoQuizMathsPrompt}>{current.prompt}</div>
+                        <div className={styles.demoQuizOptions}>
+                            {current.options.map((opt) => (
+                                <div
+                                    key={opt}
+                                    className={`${styles.demoQuizOpt} ${current.picked === opt ? styles.demoQuizOptCorrect : ''}`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <p className={styles.demoNarration} aria-live="polite">
+                        <strong>Step {step + 1}/{guide.totalSteps}:</strong> {current.note}
+                    </p>
+                </div>
+            );
+        }
+
+        if (demoGame === 'kingeo') {
+            const current = KINGEO_STEPS[step] || KINGEO_STEPS[0];
+            return (
+                <div className={styles.demoBoardCenter}>
+                    <div role="img" aria-label="KinGeo live platform demonstration" className={styles.demoQuizCard}>
+                        <div className={styles.demoQuizHeader}>
+                            <span>🌍 {current.region}</span>
+                            <span>Briefing</span>
+                        </div>
+                        <div className={styles.demoQuizGeoPrompt}>{current.prompt}</div>
+                        <div className={styles.demoQuizStack}>
+                            {current.options.map((opt) => (
+                                <div
+                                    key={opt}
+                                    className={`${styles.demoQuizOpt} ${current.picked === opt ? styles.demoQuizOptCorrect : ''}`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                        {current.showBrief && (
+                            <div className={styles.demoBriefBox}>
+                                <strong>Diplomatic Brief:</strong> Founded in 2002; headquartered in Addis Ababa, Ethiopia.
+                            </div>
+                        )}
+                    </div>
+                    <p className={styles.demoNarration} aria-live="polite">
+                        <strong>Step {step + 1}/{guide.totalSteps}:</strong> {current.note}
+                    </p>
+                </div>
+            );
+        }
+
         // KinPulse
         const current = KINPULSE_STEPS[step] || KINPULSE_STEPS[0];
         const padColours = ['#dc2626', '#b45309', '#059669', '#2563eb'];
@@ -820,8 +969,25 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
     };
 
     return (
-        <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-labelledby="how-to-play-title" onClick={onClose}>
-            <div className={`${styles.modalCard} ${styles.howToPlayCard}`} onClick={(e) => e.stopPropagation()}>
+        <dialog
+            ref={dialogRef}
+            className={styles.howToNativeDialog}
+            aria-labelledby="how-to-play-title"
+            onCancel={(e) => {
+                e.preventDefault();
+                if (onClose) onClose();
+            }}
+            onPointerDown={(e) => {
+                pressedOutsideRef.current = e.target === dialogRef.current && isOutsideCard(e);
+            }}
+            onPointerUp={(e) => {
+                if (pressedOutsideRef.current && e.target === dialogRef.current && isOutsideCard(e) && onClose) {
+                    onClose();
+                }
+                pressedOutsideRef.current = false;
+            }}
+        >
+            <div ref={cardRef} className={`${styles.modalCard} ${styles.howToPlayCard}`}>
                 <div className={styles.modalHeader}>
                     <div>
                         <span className={styles.heroEyebrow} style={{ color: '#b45309' }}>INTERACTIVE GUIDE &amp; LIVE DEMO</span>
@@ -885,6 +1051,16 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
                                     </li>
                                 ))}
                             </ol>
+                            {Array.isArray(guide.symbolLegend) && guide.symbolLegend.length > 0 && (
+                                <div className={styles.symbolLegendGrid} aria-label={`${guide.name} symbol key`}>
+                                    {guide.symbolLegend.map((item) => (
+                                        <div key={item.token} className={styles.symbolLegendItem}>
+                                            <span className={styles.symbolLegendBadge}>{item.token}</span>
+                                            <span>{item.meaning}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
                         {/* Right: Live Platform Auto-Play Demo */}
@@ -894,6 +1070,26 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
                                     <i className="bi bi-robot" aria-hidden="true" /> Watch Platform Play
                                 </span>
                                 <div className={styles.demoControls}>
+                                    <button
+                                        type="button"
+                                        className={styles.demoCtrlBtn}
+                                        onClick={handlePrevStep}
+                                        disabled={step === 0}
+                                        aria-label="Previous demo step"
+                                    >
+                                        <i className="bi bi-chevron-left" aria-hidden="true" />
+                                        <span>Prev</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={styles.demoCtrlBtn}
+                                        onClick={handleNextStep}
+                                        disabled={step >= guide.totalSteps - 1}
+                                        aria-label="Next demo step"
+                                    >
+                                        <span>Next</span>
+                                        <i className="bi bi-chevron-right" aria-hidden="true" />
+                                    </button>
                                     <button
                                         type="button"
                                         className={styles.demoCtrlBtn}
@@ -918,6 +1114,24 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
                             </div>
 
                             {renderDemoBoard()}
+
+                            <div className={styles.demoStepDots} role="group" aria-label="Demo step selector">
+                                {Array.from({ length: guide.totalSteps }, (_, idx) => (
+                                    <button
+                                        key={idx}
+                                        type="button"
+                                        className={`${styles.demoStepDot} ${step === idx ? styles.demoStepDotActive : ''}`}
+                                        onClick={() => {
+                                            setPlaying(false);
+                                            setStep(idx);
+                                        }}
+                                        aria-label={`Jump to step ${idx + 1} of ${guide.totalSteps}`}
+                                        aria-current={step === idx ? 'step' : undefined}
+                                    >
+                                        {idx + 1}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 ) : (
@@ -961,6 +1175,6 @@ export function HowToPlayModal({ initialGame = 'kinzip', onClose }) {
                     </button>
                 </div>
             </div>
-        </div>
+        </dialog>
     );
 }

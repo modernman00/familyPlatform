@@ -95,17 +95,28 @@ final class ShareTargetController
             }
 
             $savedFiles = [];
+            $seenFileHashes = [];
             $filesPayload = $_FILES['media'] ?? $_FILES['photo'] ?? $_FILES['photos'] ?? $_FILES['file'] ?? null;
 
             if ($filesPayload && is_array($filesPayload['name'])) {
                 $count = min(10, count($filesPayload['name']));
                 for ($i = 0; $i < $count; $i++) {
                     if ($filesPayload['error'][$i] === UPLOAD_ERR_OK && $filesPayload['size'][$i] <= self::MAX_FILE_SIZE) {
-                        $ext = self::resolveAllowedExtension((string)$filesPayload['tmp_name'][$i], (string)($filesPayload['name'][$i] ?? ''));
+                        $tmpPath = (string)$filesPayload['tmp_name'][$i];
+                        if ($tmpPath !== '' && is_file($tmpPath)) {
+                            $fileHash = hash_file('sha256', $tmpPath);
+                            if ($fileHash !== false) {
+                                if (isset($seenFileHashes[$fileHash])) {
+                                    continue;
+                                }
+                                $seenFileHashes[$fileHash] = true;
+                            }
+                        }
+                        $ext = self::resolveAllowedExtension($tmpPath, (string)($filesPayload['name'][$i] ?? ''));
                         if ($ext !== null) {
                             $safeName = 'pwa_share_' . time() . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
                             $dest = rtrim($tempDir, '/') . '/' . $safeName;
-                            if (move_uploaded_file($filesPayload['tmp_name'][$i], $dest) || copy($filesPayload['tmp_name'][$i], $dest)) {
+                            if (move_uploaded_file($tmpPath, $dest) || copy($tmpPath, $dest)) {
                                 $savedFiles[] = $safeName;
                             }
                         }
