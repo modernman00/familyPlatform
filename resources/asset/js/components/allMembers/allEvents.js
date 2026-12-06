@@ -411,6 +411,10 @@ document.onclick = async (e) => {
             }
           }
           @media (max-width: 640px) {
+            .kinship-chip-list .kinship-draft-pill {
+              padding-inline: var(--space-2, 8px);
+              font-size: var(--text-xs, .75rem);
+            }
             .swal-kinship-modal .kinship-field {
               font-size: var(--text-base, 1rem);
             }
