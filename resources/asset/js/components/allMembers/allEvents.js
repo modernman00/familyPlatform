@@ -140,20 +140,11 @@ document.onclick = async (e) => {
         return Object.values(kinshipPillars).map(p => {
           const isActive = p.key === selectedCategory;
           return `
-          <div class="kinship-pillar-card ${isActive ? 'active' : ''}" data-pillar="${p.key}" style="
-            border: 1.5px solid ${isActive ? '#a31621' : '#e6dfd5'};
-            background: ${isActive ? '#fdf2f2' : '#ffffff'};
-            border-radius: 14px;
-            padding: 12px 10px;
-            cursor: pointer;
-            text-align: left;
-            transition: all 0.18s ease;
-            user-select: none;
-          ">
-            <div class="kinship-pillar-icon" style="color: ${isActive ? '#a31621' : '#5c5049'}; margin-bottom: 6px; display: inline-flex;">${p.icon}</div>
-            <div style="font-weight: 700; font-size: 0.86rem; color: #1c1412; margin-bottom: 2px;">${p.title}</div>
-            <div style="font-size: 0.72rem; color: #786c65; line-height: 1.3;">${p.desc}</div>
-          </div>
+          <button type="button" class="kinship-pillar-card" data-pillar="${p.key}" aria-pressed="${isActive}">
+            <span class="kinship-pillar-icon" aria-hidden="true">${p.icon}</span>
+            <strong>${p.title}</strong>
+            <span class="kinship-muted">${p.desc}</span>
+          </button>
         `;
         }).join('');
       };
@@ -163,22 +154,7 @@ document.onclick = async (e) => {
         return pillar.roles.map((r) => {
           const isActive = r === selectedRole;
           return `
-          <button type="button" class="kinship-role-chip ${isActive ? 'active' : ''}" data-role="${r}" style="
-            padding: 7px 14px;
-            border-radius: 9999px;
-            border: 1px solid ${isActive ? '#1c1412' : '#e2d9cd'};
-            background: ${isActive ? '#1c1412' : '#ffffff'};
-            color: ${isActive ? '#ffffff' : '#3d322c'};
-            font-size: 0.81rem;
-            font-weight: ${isActive ? '700' : '600'};
-            cursor: pointer;
-            transition: all 0.15s ease;
-            white-space: nowrap;
-            min-height: 44px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-          ">${r}</button>
+          <button type="button" class="kinship-role-chip" data-role="${r}" aria-pressed="${isActive}">${r}</button>
         `;
         }).join('');
       };
@@ -186,24 +162,7 @@ document.onclick = async (e) => {
       const renderDraftPills = (categoryKey, roleName) => {
         const drafts = getDraftTemplates(categoryKey, roleName, firstName);
         return drafts.map((d, idx) => `
-          <button type="button" class="kinship-draft-pill" data-draft-idx="${idx}" style="
-            padding: 6px 13px;
-            border-radius: 9999px;
-            border: 1.5px solid ${idx === 0 ? '#a31621' : '#e2d9cd'};
-            background: ${idx === 0 ? '#fdf2f2' : '#ffffff'};
-            color: ${idx === 0 ? '#a31621' : '#3d322c'};
-            font-size: 0.76rem;
-            font-weight: ${idx === 0 ? '700' : '600'};
-            cursor: pointer;
-            transition: all 0.15s ease;
-            white-space: nowrap;
-            min-height: 36px;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-          ">
-            ${d.label}
-          </button>
+          <button type="button" class="kinship-draft-pill" aria-pressed="${idx === 0}">${d.label}</button>
         `).join('');
       };
 
@@ -213,200 +172,317 @@ document.onclick = async (e) => {
 
       const modalHtml = `
         <style>
-          .swal2-popup.swal-kinship-modal {
-            width: 780px !important;
-            max-width: 95vw !important;
-            max-height: 92vh !important;
-            max-height: 92dvh !important;
+          .swal2-popup.swal2-modal.swal-kinship-modal {
+            --kinship-surface: #ffffff;
+            --kinship-panel: #f8fafc;
+            --kinship-border: #cbd5e1;
+            --kinship-ink: #0f172a;
+            --kinship-muted: #475569;
+            --kinship-accent: #a31621;
+            --kinship-selected: #fdf2f2;
             display: flex !important;
-            flex-direction: column !important;
-            overflow: hidden !important;
-            padding: 22px 24px 16px 24px !important;
-            border-radius: 24px !important;
-            background: #ffffff !important;
-            border: 1px solid #e6dfd5 !important;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+            flex-direction: column;
+            max-width: 100%;
+            max-height: 92vh;
+            max-height: 92dvh;
+            overflow: hidden;
+            padding: var(--space-6, 24px) !important;
+            border: 1px solid var(--kinship-border) !important;
+            background: var(--kinship-surface) !important;
           }
-          .swal2-popup.swal-kinship-modal .swal2-html-container {
-            overflow-y: auto !important;
-            overflow-x: hidden !important;
-            flex: 1 1 auto !important;
-            max-height: calc(92dvh - 110px) !important;
-            margin: 0 !important;
-            padding: 2px 4px 4px 2px !important;
+          :is(.dark, html.dark-mode, body.dark-mode, body.dark-theme, [data-bs-theme="dark"])
+            .swal2-popup.swal2-modal.swal-kinship-modal {
+            --kinship-surface: #1e293b;
+            --kinship-panel: #111827;
+            --kinship-border: #64748b;
+            --kinship-ink: #f8fafc;
+            --kinship-muted: #cbd5e1;
+            --kinship-accent: #fda4af;
+            --kinship-selected: #442633;
+          }
+          .swal-kinship-modal .swal2-title {
+            display: none !important;
+          }
+          .swal-kinship-modal .swal2-html-container {
+            overflow: auto;
+            flex: 1 1 auto;
+            min-height: 0;
+            margin: 0;
+            padding: var(--space-1, 4px);
+            overscroll-behavior: contain;
             scrollbar-width: thin;
-            scrollbar-color: #d5c8b8 transparent;
+          }
+          .kinship-content {
+            color: var(--kinship-ink);
+            font-size: var(--text-sm, .875rem);
+            overflow-wrap: anywhere;
+            text-align: left;
+          }
+          .kinship-heading {
+            color: var(--kinship-ink);
+            margin: 0;
+            font-size: var(--text-lg, 1.25rem);
+            font-weight: 700;
+            line-height: 1.25;
+          }
+          .kinship-muted {
+            color: var(--kinship-muted);
+          }
+          .kinship-header,
+          .kinship-step-heading,
+          .kinship-note-heading,
+          .kinship-privacy {
+            display: flex;
+            align-items: center;
+            gap: var(--space-2, 8px);
+          }
+          .kinship-header {
+            gap: var(--space-3, 12px);
+            margin-bottom: var(--space-4, 16px);
+            padding-bottom: var(--space-4, 16px);
+            border-bottom: 1px solid var(--kinship-border);
+          }
+          .kinship-note-heading {
+            justify-content: space-between;
+          }
+          .kinship-section-gap {
+            margin-bottom: var(--space-2, 8px);
+          }
+          .kinship-avatar,
+          .kinship-step-badge {
+            display: inline-grid;
+            place-items: center;
+            flex-shrink: 0;
+            border-radius: 50%;
+            background: var(--kinship-selected);
+            color: var(--kinship-accent);
+            font-weight: 700;
+          }
+          .kinship-avatar {
+            width: var(--tap-min, 44px);
+            height: var(--tap-min, 44px);
+            font-size: var(--text-base, 1rem);
+          }
+          .kinship-step-badge {
+            width: var(--space-6, 24px);
+            height: var(--space-6, 24px);
+            font-size: var(--text-xs, .75rem);
           }
           .swal-kinship-body-grid {
             display: grid;
-            grid-template-columns: 1.08fr 0.92fr;
-            gap: 24px;
-            align-items: start;
+            grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+            gap: var(--space-6, 24px);
+          }
+          .kinship-pillar-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: var(--space-2, 8px);
+            margin-bottom: var(--space-4, 16px);
+          }
+          .kinship-chip-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2, 8px);
+          }
+          .kinship-content button {
+            min-width: var(--tap-min, 44px);
+            min-height: var(--tap-min, 44px);
+            padding: var(--space-2, 8px);
+            border: 1px solid var(--kinship-border);
+            background: var(--kinship-panel);
+            color: var(--kinship-ink);
+            font-size: var(--text-sm, .875rem);
+            line-height: 1.35;
+          }
+          .kinship-content button[aria-pressed="true"] {
+            border-color: var(--kinship-accent);
+            background: var(--kinship-selected);
+            color: var(--kinship-accent);
+          }
+          .kinship-pillar-card {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: var(--space-1, 4px);
+            border-radius: var(--radius-md, 12px);
+            text-align: left;
+          }
+          .kinship-pillar-card .kinship-muted {
+            font-size: var(--text-xs, .75rem);
+          }
+          .kinship-chip-list button {
+            flex-shrink: 0;
+            border-radius: 999px;
+            padding-inline: var(--space-3, 12px);
+            white-space: nowrap;
+            font-weight: 600;
+          }
+          .kinship-content .kinship-clear {
+            background: transparent;
+            border-color: transparent;
+            color: var(--kinship-accent);
+            font-weight: 600;
+          }
+          @media (hover: hover) {
+            .kinship-content button:hover {
+              border-color: var(--kinship-accent);
+            }
+          }
+          .swal-kinship-modal :is(button, input, textarea):focus-visible {
+            outline: 2px solid var(--kinship-accent);
+            outline-offset: 2px;
+          }
+          .swal-kinship-modal .kinship-field,
+          .swal-kinship-modal .kinship-privacy {
+            background: var(--kinship-panel) !important;
+            border: 1px solid var(--kinship-border) !important;
+            border-radius: var(--radius-md, 12px);
+            color: var(--kinship-ink) !important;
+            font-size: var(--text-sm, .875rem);
+            padding: var(--space-3, 12px);
+          }
+          .swal-kinship-modal .kinship-field::placeholder {
+            color: var(--kinship-muted);
+            opacity: 1;
+          }
+          .kinship-custom-wrapper {
+            margin-top: var(--space-2, 8px);
+          }
+          .kinship-custom-role {
+            min-height: var(--tap-min, 44px);
+          }
+          .swal-kinship-modal .kinship-field {
+            display: block;
+            width: 100%;
+            line-height: 1.5;
+          }
+          .kinship-note {
+            resize: vertical;
+          }
+          .kinship-count {
+            margin: var(--space-1, 4px) 0 var(--space-4, 16px);
+            text-align: right;
+          }
+          .kinship-count,
+          .swal-kinship-modal .kinship-privacy {
+            font-size: var(--text-xs, .75rem);
+          }
+          .kinship-privacy {
+            align-items: flex-start;
+          }
+          .kinship-privacy i {
+            flex-shrink: 0;
+            color: var(--kinship-accent);
+          }
+          .swal2-popup.swal-kinship-modal .swal2-actions {
+            display: flex;
+            flex: 0 0 auto;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: var(--space-2, 8px);
+            width: 100%;
+            margin: var(--space-2, 8px) 0 0;
+            padding-top: var(--space-3, 12px);
+            border-top: 1px solid var(--kinship-border);
+          }
+          .swal2-popup.swal-kinship-modal .swal2-actions button {
+            width: auto !important;
+            min-width: var(--tap-min, 44px);
+            flex: 0 0 auto !important;
+            margin: 0;
+            padding-inline: var(--space-3, 12px) !important;
+          }
+          .swal2-popup.swal-kinship-modal .swal2-confirm {
+            background: var(--cta-bg, #a31621) !important;
+            color: #ffffff !important;
+          }
+          .swal2-popup.swal-kinship-modal .swal2-cancel {
+            background: var(--kinship-panel) !important;
+            color: var(--kinship-ink) !important;
+            border: 1px solid var(--kinship-border);
           }
           @media (max-width: 859.98px) {
             .swal2-popup.swal-kinship-modal {
               width: 560px !important;
             }
             .swal-kinship-body-grid {
-              grid-template-columns: 1fr;
-              gap: 18px;
+              grid-template-columns: minmax(0, 1fr);
+              gap: var(--space-4, 16px);
             }
-          }
-          .kinship-step-badge {
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: #fdf2f2;
-            color: #a31621;
-            font-size: 0.74rem;
-            font-weight: 800;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-          }
-          .kinship-pillar-card:hover {
-            border-color: #a31621 !important;
-          }
-          .kinship-role-chip:hover:not(.active) {
-            background-color: #faf6f0 !important;
-            border-color: #c5b8a8 !important;
-            color: #1c1412 !important;
-          }
-          .kinship-draft-pill:hover {
-            border-color: #a31621 !important;
-          }
-          .swal2-popup.swal-kinship-modal .swal2-actions {
-            display: flex !important;
-            justify-content: flex-end !important;
-            gap: 10px !important;
-            margin: 14px 0 0 0 !important;
-            padding: 14px 0 0 0 !important;
-            border-top: 1px solid #efe8de !important;
-            width: 100% !important;
-            flex-shrink: 0 !important;
-          }
-          .swal2-popup.swal-kinship-modal .swal2-confirm {
-            min-height: 46px !important;
-            border-radius: 12px !important;
-            font-weight: 700 !important;
-            padding: 10px 22px !important;
-            font-size: 0.9rem !important;
-            background: #a31621 !important;
-            box-shadow: 0 6px 16px rgba(163, 22, 33, 0.22) !important;
-            white-space: nowrap !important;
-            flex-shrink: 0 !important;
-          }
-          .swal2-popup.swal-kinship-modal .swal2-cancel {
-            min-height: 46px !important;
-            border-radius: 12px !important;
-            font-weight: 700 !important;
-            padding: 10px 18px !important;
-            font-size: 0.9rem !important;
-            background: #ffffff !important;
-            color: #3d322c !important;
-            border: 1px solid #dfd7cc !important;
-            white-space: nowrap !important;
-            flex-shrink: 0 !important;
           }
           @media (max-width: 640px) {
-            .swal2-popup.swal-kinship-modal {
-              padding: 16px 14px 12px 14px !important;
-              max-height: 94dvh !important;
-              border-radius: 20px !important;
+            .swal-kinship-modal .kinship-field {
+              font-size: var(--text-base, 1rem);
             }
-            .swal2-popup.swal-kinship-modal .swal2-actions {
-              margin-top: 10px !important;
-              padding-top: 10px !important;
-              gap: 8px !important;
+            .swal2-popup.swal2-modal.swal-kinship-modal {
+              padding: var(--space-3, 12px) !important;
             }
-            .swal2-popup.swal-kinship-modal .swal2-confirm,
-            .swal2-popup.swal-kinship-modal .swal2-cancel {
-              flex: 1 !important;
-              min-height: 44px !important;
-              padding: 10px 12px !important;
-              font-size: 0.86rem !important;
+            .swal2-popup.swal-kinship-modal .swal2-actions button {
+              flex: 1 0 auto !important;
             }
+          }
+          @media (max-width: 340px) {
             .kinship-pillar-grid {
-              gap: 8px !important;
+              grid-template-columns: minmax(0, 1fr);
             }
           }
         </style>
 
-        <div class="text-start" style="font-family: inherit; color: #1c1412;">
-          <!-- Header Row -->
-          <div class="d-flex align-items-center justify-content-between pb-3 mb-3" style="border-bottom: 1px solid #efe8de;">
-            <div class="d-flex align-items-center gap-3 min-w-0">
-              <div class="d-flex align-items-center justify-content-center rounded-circle fw-bold flex-shrink-0" style="width: 44px; height: 44px; background: #f4d8cd; color: #8a1019; font-size: 0.95rem;">
-                ${targetInitials}
-              </div>
-              <div class="min-w-0">
-                <h5 class="mb-0 fw-bold text-truncate" style="font-family: 'Outfit', sans-serif; font-size: 1.25rem; color: #1c1412; letter-spacing: -0.02em;">Connect with ${targetName}</h5>
-                <div style="font-size: 0.82rem; color: #786c65;">
-                  Extended family · Connect as kin
-                </div>
-              </div>
+        <div class="kinship-content">
+          <header class="kinship-header">
+            <span class="kinship-avatar" aria-hidden="true">${esc(targetInitials)}</span>
+            <div>
+              <h2 id="kinshipDialogTitle" class="kinship-heading">Connect with ${esc(targetName)}</h2>
+              <span class="kinship-muted">Extended family · Connect as kin</span>
             </div>
-          </div>
+          </header>
 
           <div class="swal-kinship-body-grid">
-            <!-- Left Column: Step 1 (Category) + Step 2 (Role) -->
             <div>
-              <!-- Step 1: Select Kinship Category -->
-              <div class="d-flex align-items-center gap-2 mb-2">
-                <span class="kinship-step-badge">1</span>
-                <span class="fw-bold" style="font-size: 0.9rem; color: #1c1412;">How are you connected to ${firstName}?</span>
+              <div class="kinship-step-heading kinship-section-gap">
+                <span class="kinship-step-badge" aria-hidden="true">1</span>
+                <strong id="kinshipCategoryLabel">How are you connected to ${esc(firstName)}?</strong>
               </div>
-              <div id="kinshipPillarContainer" class="kinship-pillar-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px;">
+              <div id="kinshipPillarContainer" class="kinship-pillar-grid" role="group" aria-labelledby="kinshipCategoryLabel">
                 ${renderPillarCards()}
               </div>
 
-              <!-- Step 2: Specific Role -->
-              <div class="d-flex align-items-center gap-2 mb-2">
-                <span class="kinship-step-badge">2</span>
-                <span class="fw-bold" style="font-size: 0.9rem; color: #1c1412;">Who is ${firstName} to you?</span>
+              <div class="kinship-step-heading kinship-section-gap">
+                <span class="kinship-step-badge" aria-hidden="true">2</span>
+                <strong id="kinshipRoleLabel">Who is ${esc(firstName)} to you?</strong>
               </div>
-              <div id="kinshipRoleContainer" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+              <div id="kinshipRoleContainer" class="kinship-chip-list" role="group" aria-labelledby="kinshipRoleLabel">
                 ${renderRoleChips(selectedCategory)}
               </div>
 
-              <div class="mt-2" id="customRoleWrapper" style="display: none;">
-                <input type="text" id="kinshipCustomRole" class="form-control" placeholder="Specify relationship (e.g. Second Cousin)" maxlength="100" style="border-radius: 10px; font-size: 0.85rem; padding: 8px 12px; min-height: 44px; border-color: #dfd7cc;">
+              <div class="kinship-custom-wrapper" id="customRoleWrapper" hidden>
+                <input type="text" id="kinshipCustomRole" class="form-control kinship-field kinship-custom-role" aria-label="Specify relationship" placeholder="Specify relationship (e.g. second cousin)" maxlength="100">
               </div>
             </div>
 
-            <!-- Right Column: Step 3 (Note with drafts) + Condensed 2-Line Privacy Card -->
             <div>
-              <!-- Step 3: Optional Personal Note with Smart Drafts -->
-              <div class="mb-3">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <div class="d-flex align-items-center gap-2">
-                    <span class="kinship-step-badge">3</span>
-                    <span class="fw-bold" style="font-size: 0.9rem; color: #1c1412;">Add a note <span class="fw-normal" style="font-size: 0.8rem; color: #786c65;">(optional)</span></span>
+              <div>
+                <div class="kinship-note-heading kinship-section-gap">
+                  <div class="kinship-step-heading">
+                    <span class="kinship-step-badge" aria-hidden="true">3</span>
+                    <label for="kinshipNote"><strong>Add a note</strong> <span class="kinship-muted">(optional)</span></label>
                   </div>
-                  <button type="button" id="kinshipClearNoteBtn" class="btn btn-link p-0 small text-decoration-none fw-semibold" style="font-size: 0.76rem; color: #786c65;">
-                    Clear
-                  </button>
+                  <button type="button" id="kinshipClearNoteBtn" class="kinship-clear">Clear</button>
                 </div>
 
-                <!-- Contextual Draft Pills -->
-                <div id="kinshipDraftPillsContainer" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+                <div id="kinshipDraftPillsContainer" class="kinship-chip-list kinship-section-gap" role="group" aria-label="Suggested notes">
                   ${renderDraftPills(selectedCategory, selectedRole)}
                 </div>
-                <span id="kinshipDraftRoleLabel" class="d-none">${selectedRole}</span>
 
-                <div class="position-relative">
-                  <textarea id="kinshipNote" class="form-control" rows="3" maxlength="255" placeholder="Pick a draft above or write your own message..." style="border-radius: 14px; font-size: 0.85rem; line-height: 1.5; padding: 12px 14px 26px; resize: none; border: 1px solid #dfd7cc; background: #ffffff; color: #1c1412;">${initialDefaultNote}</textarea>
-                  <span id="kinshipCharCount" class="font-monospace position-absolute" style="bottom: 8px; right: 12px; font-size: 0.72rem; color: #8c7e75;">${initialDefaultNote.length}/255</span>
-                </div>
+                <textarea id="kinshipNote" class="form-control kinship-field kinship-note" rows="3" maxlength="255" placeholder="Pick a draft above or write your own message...">${esc(initialDefaultNote)}</textarea>
+                <p id="kinshipCharCount" class="kinship-count kinship-muted">${initialDefaultNote.length}/255</p>
               </div>
 
-              <!-- Condensed 2-Line Privacy Block (Artboards 18, 19, 20) -->
-              <div class="p-3 rounded-3 d-flex align-items-start gap-2.5" style="background: #faf6f0; border: 1px solid #e6dfd5; color: #3d322c;">
-                <i class="bi bi-shield-check flex-shrink-0 mt-0.5" style="color: #a31621; font-size: 1rem;"></i>
-                <div style="font-size: 0.78rem; line-height: 1.48;">
-                  <div><strong style="color: #1c1412;">You'll share:</strong> family feed, stories and tree.</div>
-                  <div><strong style="color: #1c1412;">Stays private:</strong> phone, email, address and birth year — change anytime in Settings.</div>
+              <div class="kinship-privacy">
+                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                <div>
+                  <div><strong>You'll share:</strong> family feed, stories and tree.</div>
+                  <div><strong>Stays private:</strong> phone, email, address and birth year. Change these anytime in Settings.</div>
                 </div>
               </div>
             </div>
@@ -417,22 +493,21 @@ document.onclick = async (e) => {
       const { isConfirmed, value } = await Swal.fire({
         html: modalHtml,
         showCancelButton: true,
-        confirmButtonColor: '#a31621',
-        cancelButtonColor: '#ffffff',
+        focusConfirm: false,
         confirmButtonText: 'Send connection request',
         cancelButtonText: 'Cancel',
         width: 780,
         customClass: {
-          popup: 'rounded-4 shadow-lg border-0 swal-kinship-modal'
+          popup: 'swal-kinship-modal'
         },
         didOpen: () => {
           const popup = Swal.getPopup();
+          popup.setAttribute('aria-labelledby', 'kinshipDialogTitle');
           const pillarCards = popup.querySelectorAll('.kinship-pillar-card');
           const roleContainer = popup.querySelector('#kinshipRoleContainer');
           const customWrapper = popup.querySelector('#customRoleWrapper');
           const customInput = popup.querySelector('#kinshipCustomRole');
           const draftPillsContainer = popup.querySelector('#kinshipDraftPillsContainer');
-          const draftRoleLabel = popup.querySelector('#kinshipDraftRoleLabel');
           const noteTextarea = popup.querySelector('#kinshipNote');
           const charCount = popup.querySelector('#kinshipCharCount');
           const clearNoteBtn = popup.querySelector('#kinshipClearNoteBtn');
@@ -446,23 +521,12 @@ document.onclick = async (e) => {
           const highlightActivePill = (activeIdx) => {
             if (!draftPillsContainer) return;
             const pills = draftPillsContainer.querySelectorAll('.kinship-draft-pill');
-            pills.forEach((p, idx) => {
-              if (idx === activeIdx) {
-                p.style.background = '#fdf2f2';
-                p.style.color = '#a31621';
-                p.style.borderColor = '#a31621';
-                p.style.fontWeight = '700';
-              } else {
-                p.style.background = '#ffffff';
-                p.style.color = '#3d322c';
-                p.style.borderColor = '#e2d9cd';
-                p.style.fontWeight = '600';
-              }
+            pills.forEach((pill, idx) => {
+              pill.setAttribute('aria-pressed', String(idx === activeIdx));
             });
           };
 
           const updateDraftsUI = (preserveIfUserEdited = true) => {
-            if (draftRoleLabel) draftRoleLabel.textContent = selectedRole;
             const drafts = getDraftTemplates(selectedCategory, selectedRole, firstName);
             if (draftPillsContainer) {
               draftPillsContainer.innerHTML = renderDraftPills(selectedCategory, selectedRole);
@@ -502,26 +566,13 @@ document.onclick = async (e) => {
             const roleChips = roleContainer.querySelectorAll('.kinship-role-chip');
             roleChips.forEach(chip => {
               chip.onclick = () => {
-                roleChips.forEach(c => {
-                  c.classList.remove('active');
-                  c.style.background = '#ffffff';
-                  c.style.color = '#3d322c';
-                  c.style.borderColor = '#e2d9cd';
-                  c.style.fontWeight = '600';
+                roleChips.forEach(roleChip => {
+                  roleChip.setAttribute('aria-pressed', String(roleChip === chip));
                 });
-                chip.classList.add('active');
-                chip.style.background = '#1c1412';
-                chip.style.color = '#ffffff';
-                chip.style.borderColor = '#1c1412';
-                chip.style.fontWeight = '700';
                 selectedRole = chip.getAttribute('data-role') || '';
 
-                if (selectedRole.includes('Other')) {
-                  customWrapper.style.display = 'block';
-                  customInput.focus();
-                } else {
-                  customWrapper.style.display = 'none';
-                }
+                customWrapper.hidden = !selectedRole.includes('Other');
+                if (!customWrapper.hidden) customInput.focus();
 
                 updateDraftsUI(true);
               };
@@ -530,18 +581,9 @@ document.onclick = async (e) => {
 
           pillarCards.forEach(card => {
             card.onclick = () => {
-              pillarCards.forEach(c => {
-                c.classList.remove('active');
-                c.style.borderColor = '#e6dfd5';
-                c.style.background = '#ffffff';
-                const iconEl = c.querySelector('.kinship-pillar-icon');
-                if (iconEl) iconEl.style.color = '#5c5049';
+              pillarCards.forEach(pillar => {
+                pillar.setAttribute('aria-pressed', String(pillar === card));
               });
-              card.classList.add('active');
-              card.style.borderColor = '#a31621';
-              card.style.background = '#fdf2f2';
-              const activeIconEl = card.querySelector('.kinship-pillar-icon');
-              if (activeIconEl) activeIconEl.style.color = '#a31621';
               selectedCategory = card.getAttribute('data-pillar') || 'extended_lineage';
               
               // Set default role for new category
@@ -549,7 +591,7 @@ document.onclick = async (e) => {
               selectedRole = defaultPillar?.roles[0] || 'Connected Kin';
 
               roleContainer.innerHTML = renderRoleChips(selectedCategory);
-              customWrapper.style.display = 'none';
+              customWrapper.hidden = true;
               updateRoleListeners();
               updateDraftsUI(true);
             };

@@ -6,6 +6,6 @@
         "Fix(deploy): add MigrationRunner fallback when SchemaMigrationRunner is absent in cached vendor",
         "Feat(arcade): launch KinVault Royale hybrid ATG game, seasonal/milestone updates, and engagement schema migration"
     ],
-    "released_at": "2026-12-04",
-    "commit": "5a4662bf"
+    "released_at": "2026-12-06",
+    "commit": "b3bf19ab"
 }

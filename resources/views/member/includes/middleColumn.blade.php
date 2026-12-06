@@ -184,7 +184,7 @@
   @if(!empty($isPendingApproval))
     @include('member.includes.pendingApprovalHoldingCard')
   @else
-  <!-- Mobile Memories, Milestones & Highlights Tray (Visible < lg so mobile users see 3D milestones at top of feed) -->
+  <!-- Family Highlights on phones and smaller tablets -->
   @includeIf('member.includes.mobileHighlightsTray')
 
   <!-- Proactive Wedding Anniversary Prompt Banner (World-Class Milestone Onboarding) -->
