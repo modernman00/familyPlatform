@@ -165,6 +165,7 @@ RSYNC_SSH_CMD="ssh -p ${SSH_PORT} -o BatchMode=yes -o ControlPath=${SSH_CONTROL_
 
 # Sandboxed isolated build directory (cleaned on exit)
 SANDBOX=$(mktemp -d "/tmp/${APP_NAME}_deploy_XXXXXX")
+chmod 755 "$SANDBOX"
 
 # Remote deploy lock path (released in cleanup)
 DEPLOY_LOCK_PATH="${REMOTE_ROOT}/.deploy.lock"
@@ -185,7 +186,7 @@ cleanup() {
         fi
     fi
     if [ "$DEPLOY_LOCK_HELD" = "true" ]; then
-        ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "rmdir '${DEPLOY_LOCK_PATH}' 2>/dev/null || true" 2>/dev/null || true
+        ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "chmod 755 '${REMOTE_ROOT}' 2>/dev/null || true; rmdir '${DEPLOY_LOCK_PATH}' 2>/dev/null || true" 2>/dev/null || true
         echo "🔓 Deploy lock released."
     fi
     ssh -p "$SSH_PORT" -o ControlPath="$SSH_CONTROL_PATH" -O exit "${SSH_USER}@${SSH_HOST}" 2>/dev/null || true
@@ -662,6 +663,7 @@ echo -e "\n🚀 [6/8] Synchronizing Application Directly to ${REMOTE_ROOT}..."
 ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "touch '${REMOTE_ROOT}/.maintenance' 2>/dev/null || true"
 
 rsync -azL --delete \
+    --chmod=D755,F644 \
     --timeout=120 \
     -e "$RSYNC_SSH_CMD" \
     --exclude='.env' \
