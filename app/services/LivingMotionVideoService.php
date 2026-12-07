@@ -1265,11 +1265,25 @@ final class LivingMotionVideoService
         $outH = $isStory ? self::OUTPUT_FORMATS['story_9_16']['height'] : $srcH;
 
         $hasAudio = is_string($audioPath) && $audioPath !== '' && is_file($audioPath) && filesize($audioPath) > 0;
-        $audioDur = $hasAudio ? ($this->probeAudioDurationSec((string)$audioPath) ?: 4.5) : 0.0;
+        $normalisedVoicePath = null;
+        $effectiveAudioPath = $audioPath;
+        if ($hasAudio) {
+            $ext = strtolower(pathinfo((string)$audioPath, PATHINFO_EXTENSION));
+            if ($ext !== 'wav' || $this->probeAudioDurationSec((string)$audioPath) === null) {
+                $normCand = $this->normaliseAudioToWav((string)$audioPath, $outputPath . '_voice_norm.wav');
+                if ($normCand !== null) {
+                    $normalisedVoicePath = $normCand;
+                    $effectiveAudioPath = $normCand;
+                }
+            }
+        }
+
+        $audioDur = $hasAudio ? ($this->probeAudioDurationSec((string)$effectiveAudioPath) ?: 4.5) : 0.0;
         $minVideoSec = ($preset === 'talk_tribute') ? 3.6 : 5.4;
         $targetDurationSec = $hasAudio ? max($minVideoSec, min(30.0, $audioDur)) : 6.2;
+        $clipDurStr = sprintf('%.2f', $targetDurationSec);
 
-        $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $audioPath : null);
+        $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $effectiveAudioPath : null);
         $sequence = $choreo['sequence'];
         $inputFps = $choreo['input_fps'];
 
@@ -1315,14 +1329,14 @@ final class LivingMotionVideoService
             //   ZERO block motion vectors so background faces/eyes/teeth NEVER warp!) + slow cinematic push-in & subtle parallax,
             //   keeping exact audio/lip-sync duration even for 30s voice clips.
             if (count($createdSeqFiles) >= 2) {
-                $baseScale = sprintf('scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d', $srcW, $srcH, $srcW, $srcH);
+                $baseScale = sprintf('scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1', $srcW, $srcH, $srcW, $srcH);
                 $motionChain = $useOpticalFlow
                     ? ($baseScale . ',minterpolate=fps=24:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs:mb_size=16:search_param=16:scd=none')
                     : ($baseScale . ',framerate=fps=24:interp_start=0:interp_end=255:scene=100');
 
                 /** @var list<string> $args1 */
                 $args1 = [
-                    $ffmpeg, '-y', '-loglevel', 'error',
+                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
                     '-threads', (string)$ffmpegThreads,
                     '-framerate', sprintf('%.3f', $inputFps),
                     '-i', $seqPattern,
@@ -1334,7 +1348,7 @@ final class LivingMotionVideoService
                 if ($hasAudio) {
                     $voiceIdx = $nextIdx++;
                     $args1[] = '-i';
-                    $args1[] = (string)$audioPath;
+                    $args1[] = (string)$effectiveAudioPath;
                 }
                 if ($hasMusic) {
                     $musicIdx = $nextIdx++;
@@ -1353,8 +1367,8 @@ final class LivingMotionVideoService
                     $fgMaxW = max(240, $outW - 32);
                     $fgMaxH = max(320, $outH - 64);
                     $filterParts[] = sprintf('[0:v]%s,split=2[fg0][bg0]', $motionChain);
-                    $filterParts[] = sprintf('[bg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[bg]', $outW, $outH, $outW, $outH);
-                    $filterParts[] = sprintf('[fg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[fg]', $fgMaxW, $fgMaxH);
+                    $filterParts[] = sprintf('[bg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[bg]', $outW, $outH, $outW, $outH);
+                    $filterParts[] = sprintf('[fg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[fg]', $fgMaxW, $fgMaxH);
                     $storyCompose = "[bg][fg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
                     if ($cinematicPolish || $groupPhoto) {
                         $storyX = $groupPhoto
@@ -1371,7 +1385,8 @@ final class LivingMotionVideoService
                     }
                     if ($capIdx !== null) {
                         $filterParts[] = $storyCompose . '[vmotion]';
-                        $filterParts[] = sprintf('[vmotion][%d:v]overlay=0:H-h-56,scale=out_range=tv,format=yuv420p[vout]', $capIdx);
+                        $filterParts[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
+                        $filterParts[] = '[vmotion][ov]overlay=0:H-h-56:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]';
                     } else {
                         $filterParts[] = $storyCompose . ',scale=out_range=tv,format=yuv420p[vout]';
                     }
@@ -1393,7 +1408,8 @@ final class LivingMotionVideoService
                     }
                     if ($capIdx !== null) {
                         $filterParts[] = sprintf('[0:v]%s[vmotion]', $vfBase);
-                        $filterParts[] = sprintf('[vmotion][%d:v]overlay=0:H-h-8,scale=out_range=tv,format=yuv420p[vout]', $capIdx);
+                        $filterParts[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
+                        $filterParts[] = '[vmotion][ov]overlay=0:H-h-8:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]';
                     } else {
                         $filterParts[] = sprintf('[0:v]%s,scale=out_range=tv,format=yuv420p[vout]', $vfBase);
                     }
@@ -1401,15 +1417,15 @@ final class LivingMotionVideoService
 
                 $audioMap = null;
                 if ($voiceIdx !== null && $musicIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]apad[va]', $voiceIdx);
-                    $filterParts[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25[ma]', $musicIdx);
-                    $filterParts[] = '[va][ma]amix=inputs=2:duration=first:dropout_transition=2[aout]';
+                    $filterParts[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdx, $clipDurStr, $clipDurStr);
+                    $filterParts[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdx, $clipDurStr);
+                    $filterParts[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
                     $audioMap = '[aout]';
                 } elseif ($voiceIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]apad[aout]', $voiceIdx);
+                    $filterParts[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx, $clipDurStr, $clipDurStr);
                     $audioMap = '[aout]';
                 } elseif ($musicIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25[aout]', $musicIdx);
+                    $filterParts[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx, $clipDurStr);
                     $audioMap = '[aout]';
                 }
 
@@ -1426,11 +1442,11 @@ final class LivingMotionVideoService
                     '-pix_fmt', 'yuv420p'
                 );
                 if ($audioMap !== null) {
-                    array_push($args1, '-map', $audioMap, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-shortest');
+                    array_push($args1, '-map', $audioMap, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100');
                 } else {
                     array_push($args1, '-an');
                 }
-                array_push($args1, '-movflags', '+faststart', $outputPath);
+                array_push($args1, '-t', $clipDurStr, '-movflags', '+faststart', $outputPath);
                 $ok = $this->runProcessWithTimeout($args1, 45);
             }
 
@@ -1449,7 +1465,7 @@ final class LivingMotionVideoService
                     $xfSeq = $down;
                 }
                 /** @var list<string> $args2 */
-                $args2 = [$ffmpeg, '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+                $args2 = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
                 $n = count($xfSeq);
                 $segDur = max(0.18, $targetDurationSec / $n);
                 $xfadeDur = min(0.42, $segDur * 0.45);
@@ -1462,7 +1478,7 @@ final class LivingMotionVideoService
                 $capIdx2 = null;
                 if ($hasAudio) {
                     $voiceIdx2 = $nextIdx++;
-                    array_push($args2, '-i', (string)$audioPath);
+                    array_push($args2, '-i', (string)$effectiveAudioPath);
                 }
                 if ($hasMusic) {
                     $musicIdx2 = $nextIdx++;
@@ -1474,7 +1490,7 @@ final class LivingMotionVideoService
                 }
                 $filters = [];
                 for ($i = 0; $i < $n; $i++) {
-                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=24,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $i);
+                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=24,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $i);
                 }
                 $prev = '[v0]';
                 $offset = $segDur;
@@ -1488,8 +1504,8 @@ final class LivingMotionVideoService
                     $fgMaxW2 = max(240, $outW - 32);
                     $fgMaxH2 = max(320, $outH - 64);
                     $filters[] = '[vxf]split=2[sfg0][sbg0]';
-                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
-                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW2, $fgMaxH2);
+                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
+                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW2, $fgMaxH2);
                     $storyCompose2 = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
                     if ($cinematicPolish || $groupPhoto) {
                         $storyX2 = $groupPhoto
@@ -1506,7 +1522,8 @@ final class LivingMotionVideoService
                     }
                     if ($capIdx2 !== null) {
                         $filters[] = $storyCompose2 . '[vst]';
-                        $filters[] = sprintf('[vst][%d:v]overlay=0:H-h-56,scale=out_range=tv,format=yuv420p[vout]', $capIdx2);
+                        $filters[] = sprintf('[%d:v]setsar=1[ov2]', $capIdx2);
+                        $filters[] = '[vst][ov2]overlay=0:H-h-56:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]';
                     } else {
                         $filters[] = $storyCompose2 . ',scale=out_range=tv,format=yuv420p[vout]';
                     }
@@ -1528,7 +1545,8 @@ final class LivingMotionVideoService
                         $motionTag = '[vfade]';
                     }
                     if ($capIdx2 !== null) {
-                        $filters[] = sprintf('%s[%d:v]overlay=0:H-h-8,scale=out_range=tv,format=yuv420p[vout]', $motionTag, $capIdx2);
+                        $filters[] = sprintf('[%d:v]setsar=1[ov2]', $capIdx2);
+                        $filters[] = sprintf('%s[ov2]overlay=0:H-h-8:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $motionTag);
                     } else {
                         $filters[] = $motionTag . 'scale=out_range=tv,format=yuv420p[vout]';
                     }
@@ -1536,20 +1554,20 @@ final class LivingMotionVideoService
 
                 $audioMap2 = null;
                 if ($voiceIdx2 !== null && $musicIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]apad[va]', $voiceIdx2);
-                    $filters[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25[ma]', $musicIdx2);
-                    $filters[] = '[va][ma]amix=inputs=2:duration=first:dropout_transition=2[aout]';
+                    $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdx2, $clipDurStr, $clipDurStr);
+                    $filters[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdx2, $clipDurStr);
+                    $filters[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
                     $audioMap2 = '[aout]';
                 } elseif ($voiceIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]apad[aout]', $voiceIdx2);
+                    $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx2, $clipDurStr, $clipDurStr);
                     $audioMap2 = '[aout]';
                 } elseif ($musicIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25[aout]', $musicIdx2);
+                    $filters[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx2, $clipDurStr);
                     $audioMap2 = '[aout]';
                 }
                 array_push($args2, '-filter_complex', implode(';', $filters), '-map', '[vout]');
                 if ($audioMap2 !== null) {
-                    array_push($args2, '-map', $audioMap2, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-shortest');
+                    array_push($args2, '-map', $audioMap2, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100');
                 } else {
                     array_push($args2, '-an');
                 }
@@ -1563,14 +1581,105 @@ final class LivingMotionVideoService
                     '-r', '24',
                     '-color_range', 'tv',
                     '-pix_fmt', 'yuv420p',
+                    '-t', $clipDurStr,
                     '-movflags', '+faststart',
                     $outputPath
                 );
                 $ok = $this->runProcessWithTimeout($args2, 45);
             }
+
+            if ((!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) && count($createdSeqFiles) >= 2) {
+                // Step 3: Stripped-down deterministic minimal fallback (no zoompan/vignette/unsharp)
+                /** @var list<string> $args3 */
+                $args3 = [
+                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
+                    '-threads', (string)$ffmpegThreads,
+                    '-framerate', sprintf('%.3f', $inputFps),
+                    '-i', $seqPattern,
+                ];
+                $nextIdx3 = 1;
+                $voiceIdx3 = null;
+                $musicIdx3 = null;
+                $capIdx3 = null;
+                if ($hasAudio) {
+                    $voiceIdx3 = $nextIdx3++;
+                    $args3[] = '-i';
+                    $args3[] = (string)$effectiveAudioPath;
+                }
+                if ($hasMusic) {
+                    $musicIdx3 = $nextIdx3++;
+                    $args3[] = '-i';
+                    $args3[] = (string)$musicAbsPath;
+                }
+                if ($hasCaption) {
+                    $capIdx3 = $nextIdx3++;
+                    $args3[] = '-i';
+                    $args3[] = (string)$captionAbsPath;
+                }
+                $filters3 = [];
+                if ($isStory) {
+                    $fgMaxW3 = max(240, $outW - 32);
+                    $fgMaxH3 = max(320, $outH - 64);
+                    $filters3[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24,split=2[fg30][bg30]', $srcW, $srcH, $srcW, $srcH);
+                    $filters3[] = sprintf('[bg30]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,eq=brightness=-0.22[bg3]', $outW, $outH, $outW, $outH);
+                    $filters3[] = sprintf('[fg30]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[fg3]', $fgMaxW3, $fgMaxH3);
+                    if ($capIdx3 !== null) {
+                        $filters3[] = '[bg3][fg3]overlay=(W-w)/2:(H-h)/2[vm3]';
+                        $filters3[] = sprintf('[%d:v]setsar=1[ov3]', $capIdx3);
+                        $filters3[] = '[vm3][ov3]overlay=0:H-h-56:eof_action=repeat,format=yuv420p[vout]';
+                    } else {
+                        $filters3[] = '[bg3][fg3]overlay=(W-w)/2:(H-h)/2,format=yuv420p[vout]';
+                    }
+                } else {
+                    if ($capIdx3 !== null) {
+                        $filters3[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24[vm3]', $outW, $outH, $outW, $outH);
+                        $filters3[] = sprintf('[%d:v]setsar=1[ov3]', $capIdx3);
+                        $filters3[] = '[vm3][ov3]overlay=0:H-h-8:eof_action=repeat,format=yuv420p[vout]';
+                    } else {
+                        $filters3[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24,format=yuv420p[vout]', $outW, $outH, $outW, $outH);
+                    }
+                }
+                $audioMap3 = null;
+                if ($voiceIdx3 !== null && $musicIdx3 !== null) {
+                    $filters3[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va3]', $voiceIdx3, $clipDurStr, $clipDurStr);
+                    $filters3[] = sprintf('[%d:a]volume=0.16,atrim=0:%s,asetpts=PTS-STARTPTS[ma3]', $musicIdx3, $clipDurStr);
+                    $filters3[] = sprintf('[va3][ma3]amix=inputs=2:duration=first:dropout_transition=2,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
+                    $audioMap3 = '[aout]';
+                } elseif ($voiceIdx3 !== null) {
+                    $filters3[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx3, $clipDurStr, $clipDurStr);
+                    $audioMap3 = '[aout]';
+                } elseif ($musicIdx3 !== null) {
+                    $filters3[] = sprintf('[%d:a]volume=0.28,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx3, $clipDurStr);
+                    $audioMap3 = '[aout]';
+                }
+                array_push($args3, '-filter_complex', implode(';', $filters3), '-map', '[vout]');
+                if ($audioMap3 !== null) {
+                    array_push($args3, '-map', $audioMap3, '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100');
+                } else {
+                    array_push($args3, '-an');
+                }
+                array_push(
+                    $args3,
+                    '-c:v', 'libx264',
+                    '-profile:v', 'main',
+                    '-level:v', '3.1',
+                    '-preset', 'veryfast',
+                    '-crf', '22',
+                    '-r', '24',
+                    '-color_range', 'tv',
+                    '-pix_fmt', 'yuv420p',
+                    '-t', $clipDurStr,
+                    '-movflags', '+faststart',
+                    $outputPath
+                );
+                $ok = $this->runProcessWithTimeout($args3, 30);
+            }
         } finally {
             foreach ($createdSeqFiles as $tmpF) {
                 @unlink($tmpF);
+            }
+            if ($normalisedVoicePath !== null && is_file($normalisedVoicePath)) {
+                @unlink($normalisedVoicePath);
             }
             if ($musicAbsPath !== null) {
                 @unlink($musicAbsPath);
@@ -1683,7 +1792,7 @@ final class LivingMotionVideoService
         if ($ffmpeg !== null) {
             $tmpPcm = @tempnam(sys_get_temp_dir(), 'lm_pcm_');
             if (is_string($tmpPcm)) {
-                $args = [$ffmpeg, '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', '8000', '-f', 's16le', $tmpPcm];
+                $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', '8000', '-f', 's16le', $tmpPcm];
                 $ok = $this->runProcessWithTimeout($args, 10);
                 $bytes = $ok ? @file_get_contents($tmpPcm) : false;
                 @unlink($tmpPcm);
@@ -2008,7 +2117,7 @@ final class LivingMotionVideoService
         ]));
 
         $cacheKey = hash('sha256', implode('|', [
-            'choreo_v7_brand_lg',
+            'choreo_v8_bounded_audio',
             sha1($sourceJpeg),
             $activeProvider,
             $preset,
@@ -2227,7 +2336,7 @@ final class LivingMotionVideoService
                 // Fall through gracefully to Tier 2 if Tier 1 dispatch failed
                 $activeProvider = 'gemini_neural_motion';
                 $cacheKey = hash('sha256', implode('|', [
-                    'choreo_v4_story_group',
+                    'choreo_v8_bounded_audio',
                     sha1($sourceJpeg),
                     $activeProvider,
                     $preset,
@@ -3814,6 +3923,21 @@ final class LivingMotionVideoService
         return is_numeric($out) ? (float)$out : null;
     }
 
+    private function normaliseAudioToWav(string $audioPath, string $tmpWavPath): ?string
+    {
+        $ffmpeg = self::resolveFfmpegBinary();
+        if ($ffmpeg === null || !is_file($audioPath) || filesize($audioPath) <= 0) {
+            return null;
+        }
+        $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', '24000', $tmpWavPath];
+        $ok = $this->runProcessWithTimeout($args, 15);
+        if ($ok && is_file($tmpWavPath) && filesize($tmpWavPath) >= 1024) {
+            return $tmpWavPath;
+        }
+        @unlink($tmpWavPath);
+        return null;
+    }
+
     /**
      * Execute a binary command safely using argv array (zero shell interpolation) with timeout watchdog.
      *
@@ -3835,23 +3959,49 @@ final class LivingMotionVideoService
 
         $deadline = microtime(true) + $timeoutSec;
         $exitCode = -1;
+        $timedOut = false;
+        $stderrBuf = '';
         while (true) {
+            $outChunk = @stream_get_contents($pipes[1]);
+            $errChunk = @stream_get_contents($pipes[2]);
+            if (is_string($errChunk) && $errChunk !== '' && strlen($stderrBuf) < 4096) {
+                $stderrBuf .= substr($errChunk, 0, 4096 - strlen($stderrBuf));
+            }
             $status = proc_get_status($proc);
             if (!$status['running']) {
                 $exitCode = (int)$status['exitcode'];
                 break;
             }
             if (microtime(true) > $deadline) {
+                $timedOut = true;
                 proc_terminate($proc, 9);
                 break;
             }
             usleep(50_000);
         }
 
+        $tailErr = @stream_get_contents($pipes[2]);
+        if (is_string($tailErr) && $tailErr !== '' && strlen($stderrBuf) < 4096) {
+            $stderrBuf .= substr($tailErr, 0, 4096 - strlen($stderrBuf));
+        }
+
         fclose($pipes[1]);
         fclose($pipes[2]);
         proc_close($proc);
-        return $exitCode === 0;
+
+        if ($timedOut || $exitCode !== 0) {
+            $bin = basename((string)($argv[0] ?? 'ffmpeg'));
+            $msg = trim(preg_replace('/\s+/', ' ', $stderrBuf) ?? '');
+            @error_log(sprintf(
+                '[LivingMotion] %s failed (%s rc=%d): %s',
+                $bin,
+                $timedOut ? 'timeout' : 'exit',
+                $exitCode,
+                mb_substr($msg, 0, 500)
+            ));
+        }
+
+        return !$timedOut && $exitCode === 0;
     }
 
     /**

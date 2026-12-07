@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Fix(living-motion): resolve cPanel home ffmpeg/ffprobe binary and prevent poll hang on empty video_url",
+    "title": "Feat(living-motion): phone download proxy, native share sheets, 56px watermark, autoplay, & Living Profile Picture on profile/feed",
     "notes": [
-        "Fix(living-motion): resolve cPanel home ffmpeg/ffprobe binary and prevent poll hang on empty video_url",
-        "Feat(living-motion): photo-to-video, 9:16 WhatsApp Story, group-photo animation, async worker & GPU sidecar",
-        "Feat(festive-cards): heirloom keepsake rendering, studio polish, and release metadata"
+        "Feat(living-motion): phone download proxy, native share sheets, 56px watermark, autoplay, & Living Profile Picture on profile/feed",
+        "Feat(living-motion): motion-graphics polish, live spinner/scroll, Share icon, solid PiP & made by myfamilyplatform.com watermark",
+        "Fix(living-motion): resolve cPanel home ffmpeg/ffprobe binary and prevent poll hang on empty video_url"
     ],
     "released_at": "2026-12-07",
-    "commit": "24a7971a"
+    "commit": "e08f0ecb"
 }

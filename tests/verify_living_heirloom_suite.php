@@ -674,6 +674,72 @@ try {
         $failCount
     );
 
+    // Regression: Group photo (768x768) + recorded WebM/WAV voice + warm_piano music_bed must not hang on unbounded apad
+    $regTmpDir = sys_get_temp_dir() . '/lm_reg_' . bin2hex(random_bytes(4));
+    @mkdir($regTmpDir, 0755, true);
+    $regFrames = [];
+    for ($ri = 0; $ri < 4; $ri++) {
+        $rim = imagecreatetruecolor(768, 768);
+        imagefilledrectangle($rim, 0, 0, 768, 768, (int)imagecolorallocate($rim, 45 + $ri * 18, 90, 140));
+        $rfp = $regTmpDir . '/rg_' . $ri . '.jpg';
+        imagejpeg($rim, $rfp, 90);
+        imagedestroy($rim);
+        $regFrames[] = $rfp;
+    }
+    $regSr = 24000;
+    $regPcm = '';
+    for ($si = 0; $si < (int)($regSr * 5.6); $si++) {
+        $t = $si / $regSr;
+        $s = (fmod($t, 1.0) < 0.7) ? (int)(sin(2.0 * M_PI * 330.0 * $t) * 12000) : 0;
+        $regPcm .= pack('v', $s & 0xFFFF);
+    }
+    $regVoiceWav = $regTmpDir . '/reg_voice.wav';
+    file_put_contents($regVoiceWav, LivingMotionVideoService::pcmToWav($regPcm, $regSr, 1, 16));
+    $regVoiceInput = $regVoiceWav;
+    $ffBin = LivingMotionVideoService::resolveFfmpegBinary();
+    $regWebm = $regTmpDir . '/reg_voice.webm';
+    if ($ffBin !== null) {
+        @exec(escapeshellarg($ffBin) . ' -nostdin -y -loglevel error -i ' . escapeshellarg($regVoiceWav) . ' -c:a libopus ' . escapeshellarg($regWebm) . ' 2>/dev/null');
+        if (is_file($regWebm) && filesize($regWebm) > 512) {
+            $regVoiceInput = $regWebm;
+        }
+    }
+    $regMp4 = $regTmpDir . '/reg_group_voice_music.mp4';
+    $tReg0 = microtime(true);
+    $regCompiled = $groupService->compileOpticalFlowMp4($regFrames, $regVoiceInput, $regMp4, 'talk_tribute', [
+        'group_photo'      => true,
+        'music_bed'        => 'warm_piano',
+        'cinematic_polish' => true,
+        'output_format'    => 'portrait',
+    ]);
+    $regElapsed = microtime(true) - $tReg0;
+    $regStreamsOk = false;
+    $regDurOk = false;
+    $regSz = is_file($regMp4) ? (int)filesize($regMp4) : 0;
+    if ($regCompiled && $regSz > 20480) {
+        $ffpReg = shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error '
+            . '-show_entries format=duration:stream=codec_name,pix_fmt -of json '
+            . escapeshellarg($regMp4) . ' 2>/dev/null'
+        );
+        $regJson = is_string($ffpReg) ? json_decode($ffpReg, true) : null;
+        $codecs = array_column($regJson['streams'] ?? [], 'codec_name');
+        $pixFmts = array_column($regJson['streams'] ?? [], 'pix_fmt');
+        $regDurVal = (float)($regJson['format']['duration'] ?? 0.0);
+        $regStreamsOk = in_array('h264', $codecs, true) && in_array('aac', $codecs, true) && in_array('yuv420p', $pixFmts, true);
+        $regDurOk = $regDurVal >= 5.0;
+    }
+    foreach (glob($regTmpDir . '/*') ?: [] as $gf) {
+        @unlink($gf);
+    }
+    @rmdir($regTmpDir);
+    assertCond(
+        $regCompiled && $regElapsed < 15.0 && $regSz > 20480 && $regStreamsOk && $regDurOk,
+        sprintf('Regression: 768x768 group_photo + voice + warm_piano compiles cleanly without apad hang (%.2fs, %d bytes)', $regElapsed, $regSz),
+        $passCount,
+        $failCount
+    );
+
     // Save/restore env vars cleanly for sidecar tests
     $prevSidecarUrl = $_ENV['ATG_VIDEO_SIDECAR_URL'] ?? null;
     $prevSidecarTok = $_ENV['ATG_VIDEO_SIDECAR_TOKEN'] ?? null;
