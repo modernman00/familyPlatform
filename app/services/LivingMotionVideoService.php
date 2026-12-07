@@ -1814,12 +1814,14 @@ final class LivingMotionVideoService
         ]));
 
         // Return valid cached completed job for this user & family if files still exist
+        // (If FFmpeg is now available, skip stale keyframes-only rows that have empty video_url)
+        $ffmpegReady = !$forceLocal && self::resolveFfmpegBinary() !== null;
         $cacheStmt = $pdo->prepare(
             'SELECT * FROM family_living_motion_jobs WHERE user_id = ? AND fam_code = ? AND cache_key = ? AND status = ? ORDER BY id DESC LIMIT 1'
         );
         $cacheStmt->execute([$userId, $famCode, $cacheKey, 'completed']);
         $cachedRow = $cacheStmt->fetch(PDO::FETCH_ASSOC);
-        if (is_array($cachedRow) && $this->jobAssetsExist($cachedRow)) {
+        if (is_array($cachedRow) && $this->jobAssetsExist($cachedRow) && (!$ffmpegReady || !empty($cachedRow['video_url']))) {
             $formatted = $this->formatJobResponse($cachedRow, true);
             $formatted['cached'] = true;
             return $formatted;
@@ -2039,7 +2041,7 @@ final class LivingMotionVideoService
                 );
                 $fbCacheStmt->execute([$userId, $famCode, $cacheKey, 'completed']);
                 $fbCachedRow = $fbCacheStmt->fetch(PDO::FETCH_ASSOC);
-                if (is_array($fbCachedRow) && $this->jobAssetsExist($fbCachedRow)) {
+                if (is_array($fbCachedRow) && $this->jobAssetsExist($fbCachedRow) && (!empty($fbCachedRow['video_url']) || self::resolveFfmpegBinary() === null)) {
                     @unlink($f0Abs);
                     if ($audioAbsPath !== null && is_file($audioAbsPath)) {
                         @unlink($audioAbsPath);
@@ -3528,25 +3530,60 @@ final class LivingMotionVideoService
         return $dir;
     }
 
-    private static function resolveFfmpegBinary(): ?string
+    public static function resolveFfmpegBinary(): ?string
     {
-        foreach (['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'] as $bin) {
+        return self::resolveMediaBinary('FFMPEG_BIN', 'FFMPEG_PATH', 'ffmpeg');
+    }
+
+    public static function resolveFfprobeBinary(): ?string
+    {
+        return self::resolveMediaBinary('FFPROBE_BIN', 'FFPROBE_PATH', 'ffprobe');
+    }
+
+    private static function resolveMediaBinary(string $envKey, string $altEnvKey, string $binName): ?string
+    {
+        foreach ([$envKey, $altEnvKey] as $key) {
+            $envBin = trim(self::readEnv($key));
+            if ($envBin !== '' && is_file($envBin) && is_executable($envBin)) {
+                return $envBin;
+            }
+        }
+
+        $candidates = [];
+        $homeDir = rtrim((string)(getenv('HOME') ?: ''), '/');
+        if ($homeDir !== '') {
+            $candidates[] = $homeDir . '/bin/' . $binName;
+            $candidates[] = $homeDir . '/.local/bin/' . $binName;
+        }
+        $parentHome = rtrim(dirname(__DIR__, 3), '/');
+        if ($parentHome !== '') {
+            $candidates[] = $parentHome . '/bin/' . $binName;
+        }
+        $candidates[] = '/home/bestiias/bin/' . $binName;
+        $candidates[] = '/opt/homebrew/bin/' . $binName;
+        $candidates[] = '/usr/local/bin/' . $binName;
+        $candidates[] = '/usr/bin/' . $binName;
+        $candidates[] = '/bin/' . $binName;
+
+        foreach (array_unique($candidates) as $bin) {
             if (is_file($bin) && is_executable($bin)) {
                 return $bin;
             }
         }
+
+        if (function_exists('shell_exec')) {
+            $found = trim((string)@shell_exec('command -v ' . escapeshellarg($binName) . ' 2>/dev/null'));
+            if ($found !== '' && is_file($found) && is_executable($found)) {
+                return $found;
+            }
+        }
+
         return null;
     }
 
     private function probeAudioDurationSec(string $audioPath): ?float
     {
-        $ffprobe = null;
-        foreach (['/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe', '/usr/bin/ffprobe'] as $bin) {
-            if (is_file($bin) && is_executable($bin)) {
-                $ffprobe = $bin;
-                break;
-            }
-        }
+        $ffprobe = self::resolveFfprobeBinary();
         if ($ffprobe === null) {
             return null;
         }

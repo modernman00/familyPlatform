@@ -1085,6 +1085,35 @@ try {
         $failCount
     );
 
+    $realFfmpeg = LivingMotionVideoService::resolveFfmpegBinary();
+    $realFfprobe = LivingMotionVideoService::resolveFfprobeBinary();
+    assertCond(
+        is_string($realFfmpeg) && is_file($realFfmpeg) && is_executable($realFfmpeg),
+        'resolveFfmpegBinary locates executable ffmpeg binary',
+        $passCount,
+        $failCount
+    );
+    assertCond(
+        is_string($realFfprobe) && is_file($realFfprobe) && is_executable($realFfprobe),
+        'resolveFfprobeBinary locates executable ffprobe binary',
+        $passCount,
+        $failCount
+    );
+    $prevFfmpegEnv = $_ENV['FFMPEG_BIN'] ?? null;
+    $_ENV['FFMPEG_BIN'] = '/bin/sh';
+    $overrideBin = LivingMotionVideoService::resolveFfmpegBinary();
+    if ($prevFfmpegEnv === null) {
+        unset($_ENV['FFMPEG_BIN']);
+    } else {
+        $_ENV['FFMPEG_BIN'] = $prevFfmpegEnv;
+    }
+    assertCond(
+        $overrideBin === '/bin/sh',
+        'resolveFfmpegBinary honours FFMPEG_BIN override',
+        $passCount,
+        $failCount
+    );
+
     // 7. Cleanup test DB records & files
     $del1 = $pdo->prepare("DELETE FROM family_living_heirlooms WHERE fam_code = ?");
     $del1->execute([$famCode]);

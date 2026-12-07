@@ -628,7 +628,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                         resolve(null);
                         return;
                     }
-                    if (res && res.status === 'completed' && res.video_url) {
+                    if (res && res.status === 'completed') {
                         resolve(res);
                         return;
                     }

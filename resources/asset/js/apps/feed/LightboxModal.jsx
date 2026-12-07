@@ -331,7 +331,7 @@ export function LightboxModal({
             if (mySeq !== genSeqRef.current || signal?.aborted) {
                 return null;
             }
-            if (statusRes?.status === 'completed' && statusRes.video_url) {
+            if (statusRes?.status === 'completed') {
                 return statusRes;
             }
             if (statusRes?.status === 'failed') {
