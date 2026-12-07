@@ -96,12 +96,28 @@
                         @php
                             $rawProfilePic = (string)($data['profilePics'] ?? 'avatarM.png');
                             $isCustomProfilePic = $rawProfilePic !== '' && !str_contains($rawProfilePic, 'avatarM.png') && !str_contains($rawProfilePic, 'avatarF.png');
+                            $seeProfileLivingVideo = trim((string)($data['living_avatar_url'] ?? ''));
                         @endphp
+                        @if($seeProfileLivingVideo !== '')
+                            <video src="{{ $seeProfileLivingVideo }}"
+                                   poster="/resources/images/profile/{{ $data['profilePics'] ?? 'avatarM.png' }}"
+                                   id="seeProfileLivingVideo"
+                                   class="profile-avatar profile-avatar-interactive"
+                                   autoplay
+                                   muted
+                                   loop
+                                   playsinline
+                                   webkit-playsinline
+                                   preload="auto"
+                                   aria-label="{{ $data['fullName'] }} living profile video"
+                                   onerror="this.style.display='none'; var i=this.parentNode.querySelector('img.profile-avatar'); if(i) i.style.display='block';"
+                                   style="object-fit: cover; background: #0f172a; border: 3px solid #f59e0b;"></video>
+                        @endif
                         <img src="/resources/images/profile/{{ $data['profilePics'] ?? 'avatarM.png' }}" 
                              alt="{{ $data['fullName'] }}" 
                              class="profile-avatar profile-avatar-interactive"
                              @if($isCustomProfilePic) data-smart-portrait="1" @endif
-                             style="object-position: {{ $isCustomProfilePic ? 'center 35%' : 'center center' }}; transition: object-position 0.25s ease-out;"
+                             style="object-position: {{ $isCustomProfilePic ? 'center 35%' : 'center center' }}; transition: object-position 0.25s ease-out; {{ $seeProfileLivingVideo !== '' ? 'display: none;' : '' }}"
                              data-profile-expand="true"
                              data-profile-name="{{ $data['fullName'] }}"
                              data-profile-subtitle="{{ $canSeeProfileFamCode && !empty($data['famCode']) ? ('Family Member • ' . $data['famCode']) : 'Connected Kin' }}"

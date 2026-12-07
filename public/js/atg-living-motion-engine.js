@@ -908,67 +908,191 @@
 
   global.AtgLivingMotionEngine = AtgLivingMotionEngine;
   global.__AtgDelaunayTriangulate = triangulatePoints;
-  global.AtgLivingMotionShare = {
-    shareWhatsAppStory: function (videoUrl, options) {
-      var opts = options || {};
-      var filename = opts.filename || 'living-motion-whatsapp-story-9x16.mp4';
-      var title = opts.title || 'Living Motion Family Story';
-      var caption = (opts.caption || 'Made on FamilyPlatform').trim();
-      var notify = typeof opts.notify === 'function'
-        ? opts.notify
-        : function (msg, type) {
-            if (typeof global.swalToast === 'function') global.swalToast(msg, type || 'info');
-          };
-
-      if (!videoUrl) {
-        return Promise.reject(new Error('No 9:16 Story video available yet.'));
-      }
-
-      var triggerDownload = function (blobOrUrl) {
-        var href = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
-        var a = document.createElement('a');
-        a.href = href;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        if (typeof blobOrUrl !== 'string') {
-          setTimeout(function () { URL.revokeObjectURL(href); }, 4000);
-        }
-      };
-
-      return fetch(videoUrl, { credentials: 'same-origin' })
-        .then(function (resp) {
-          if (!resp.ok) throw new Error('Unable to download 9:16 Story clip.');
-          return resp.blob();
-        })
-        .then(function (blob) {
-          var file = new File([blob], filename, { type: 'video/mp4' });
-          if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-            return navigator.share({
-              files: [file],
-              title: title,
-              text: caption
-            }).then(function () {
-              return { method: 'native_share' };
-            }).catch(function (err) {
-              if (err && err.name === 'AbortError') {
-                return { method: 'cancelled' };
-              }
-              triggerDownload(blob);
-              notify('9:16 WhatsApp Story MP4 saved — open WhatsApp Status and attach the video.', 'success');
-              return { method: 'download' };
-            });
-          }
-          triggerDownload(blob);
-          notify('9:16 WhatsApp Story MP4 downloaded — open WhatsApp Status or Chat and attach the saved video.', 'success');
-          return { method: 'download' };
-        })
-        .catch(function () {
-          triggerDownload(videoUrl);
-          notify('9:16 WhatsApp Story MP4 downloaded — open WhatsApp Status or Chat and attach the saved video.', 'success');
-          return { method: 'download_direct' };
-        });
+  var sharedFileCache = typeof Map === 'function' ? new Map() : null;
+  var buildDownloadUrl = function (videoUrl, filename, inline) {
+    var clean = String(videoUrl || '').trim();
+    if (!clean || clean.indexOf('blob:') === 0 || clean.indexOf('data:') === 0) {
+      return clean;
     }
+    var fname = filename || 'myfamilyplatform-living-video.mp4';
+    return '/api/heirloom/download-video?url=' + encodeURIComponent(clean)
+      + '&filename=' + encodeURIComponent(fname)
+      + (inline ? '&inline=1' : '');
+  };
+  var triggerAttachmentDownload = function (videoUrl, filename) {
+    var dlHref = buildDownloadUrl(videoUrl, filename, false);
+    if (!dlHref) return;
+    var a = document.createElement('a');
+    a.href = dlHref;
+    a.download = filename || 'myfamilyplatform-living-video.mp4';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+  var prefetchVideoFile = function (videoUrl, filename) {
+    var clean = String(videoUrl || '').trim();
+    if (!clean) return Promise.reject(new Error('No video URL to prefetch.'));
+    var fname = filename || 'myfamilyplatform-living-video.mp4';
+    if (sharedFileCache && sharedFileCache.has(clean)) {
+      var existing = sharedFileCache.get(clean);
+      if (existing && existing.file) return Promise.resolve(existing.file);
+    }
+    var proxyUrl = buildDownloadUrl(clean, fname, true);
+    return fetch(proxyUrl, { credentials: 'same-origin' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('Unable to fetch MP4 file.');
+        return resp.blob();
+      })
+      .then(function (blob) {
+        var mime = (blob && blob.type && blob.type.indexOf('video/') === 0) ? blob.type : 'video/mp4';
+        var file = new File([blob], fname, { type: mime });
+        if (sharedFileCache) {
+          if (sharedFileCache.size >= 4) {
+            var firstKey = sharedFileCache.keys().next().value;
+            if (firstKey !== undefined) sharedFileCache.delete(firstKey);
+          }
+          sharedFileCache.set(clean, { file: file, filename: fname });
+        }
+        return file;
+      });
+  };
+  var shareVideoFile = function (videoUrl, options) {
+    var opts = options || {};
+    var filename = opts.filename || 'myfamilyplatform-living-video.mp4';
+    var title = opts.title || 'Living Motion Video — myfamilyplatform.com';
+    var caption = (opts.caption || 'Made by myfamilyplatform.com').trim();
+    var notify = typeof opts.notify === 'function'
+      ? opts.notify
+      : function (msg, type) {
+          if (typeof global.swalToast === 'function') global.swalToast(msg, type || 'info');
+        };
+
+    if (!videoUrl) {
+      return Promise.reject(new Error('No Living Motion video available yet.'));
+    }
+
+    var attemptNativeShare = function (fileObj) {
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [fileObj] })
+      ) {
+        return navigator.share({
+          files: [fileObj],
+          title: title,
+          text: caption
+        }).then(function () {
+          return { method: 'native_share' };
+        });
+      }
+      return null;
+    };
+
+    // Synchronously reuse prefetched File so iOS Safari/Android Chrome never drop user gesture activation
+    if (sharedFileCache && sharedFileCache.has(videoUrl)) {
+      var cached = sharedFileCache.get(videoUrl);
+      if (cached && cached.file) {
+        var syncShare = attemptNativeShare(cached.file);
+        if (syncShare) {
+          return syncShare.catch(function (err) {
+            if (err && err.name === 'AbortError') return { method: 'cancelled' };
+            triggerAttachmentDownload(videoUrl, filename);
+            notify('MP4 saved to your device — share to WhatsApp, Instagram, TikTok or Facebook!', 'success');
+            return { method: 'download' };
+          });
+        }
+      }
+    }
+
+    return prefetchVideoFile(videoUrl, filename)
+      .then(function (fileObj) {
+        var sharePromise = attemptNativeShare(fileObj);
+        if (sharePromise) {
+          return sharePromise.catch(function (err) {
+            if (err && err.name === 'AbortError') {
+              return { method: 'cancelled' };
+            }
+            if (err && err.name === 'NotAllowedError') {
+              notify('Video ready — tap Share once more to open WhatsApp, Instagram or Save Video!', 'info');
+              return { method: 'tap_again' };
+            }
+            triggerAttachmentDownload(videoUrl, filename);
+            notify('MP4 saved to your device — share to WhatsApp, Instagram, TikTok or Facebook!', 'success');
+            return { method: 'download' };
+          });
+        }
+        triggerAttachmentDownload(videoUrl, filename);
+        notify('MP4 saved to your device — ready to share on WhatsApp, Instagram, TikTok or Facebook!', 'success');
+        return { method: 'download' };
+      })
+      .catch(function () {
+        triggerAttachmentDownload(videoUrl, filename);
+        notify('MP4 downloaded to your device — ready to share!', 'success');
+        return { method: 'download_direct' };
+      });
+  };
+  var autoplayVideo = function (videoEl, hasAudio, onMutedFallback) {
+    if (!videoEl) return;
+    videoEl.playsInline = true;
+    videoEl.setAttribute('playsinline', '');
+    videoEl.setAttribute('webkit-playsinline', '');
+    videoEl.autoplay = true;
+    videoEl.setAttribute('autoplay', '');
+    videoEl.preload = 'auto';
+    videoEl.loop = !hasAudio;
+    var tryPlay = function (allowFallback) {
+      if (typeof videoEl.play !== 'function') return;
+      var p = videoEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () {
+          if (allowFallback) {
+            videoEl.muted = true;
+            videoEl.defaultMuted = true;
+            if (typeof onMutedFallback === 'function') onMutedFallback(true);
+            var p2 = videoEl.play();
+            if (p2 && typeof p2.catch === 'function') p2.catch(function () {});
+          }
+        });
+      }
+    };
+    if (!hasAudio) {
+      videoEl.muted = true;
+      videoEl.defaultMuted = true;
+      if (typeof onMutedFallback === 'function') onMutedFallback(false);
+      tryPlay(false);
+    } else {
+      videoEl.muted = false;
+      videoEl.defaultMuted = false;
+      tryPlay(true);
+    }
+    if (typeof videoEl.addEventListener === 'function') {
+      videoEl.addEventListener('canplay', function () {
+        if (videoEl.paused) {
+          if (!hasAudio || videoEl.muted) {
+            tryPlay(false);
+          } else {
+            tryPlay(true);
+          }
+        }
+      }, { once: true });
+    }
+  };
+
+  global.AtgLivingMotionShare = {
+    buildDownloadUrl: buildDownloadUrl,
+    prefetchVideoFile: prefetchVideoFile,
+    downloadVideo: function (videoUrl, filename, notify) {
+      triggerAttachmentDownload(videoUrl, filename);
+      if (typeof notify === 'function') {
+        notify('Downloading MP4 to your device…', 'success');
+      } else if (typeof global.swalToast === 'function') {
+        global.swalToast('Downloading MP4 to your device…', 'success');
+      }
+    },
+    shareVideoFile: shareVideoFile,
+    shareWhatsAppStory: shareVideoFile,
+    autoplayVideo: autoplayVideo
   };
 })(typeof window !== 'undefined' ? window : this);

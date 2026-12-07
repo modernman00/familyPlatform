@@ -50,9 +50,11 @@ export function LightboxModal({
     const [videoFingerprint, setVideoFingerprint] = useState('');
     const [postFeedBusy, setPostFeedBusy] = useState(false);
     const [waStoryBusy, setWaStoryBusy] = useState(false);
+    const [showUnmutePill, setShowUnmutePill] = useState(false);
     const touchStartX = useRef(null);
     const sourceImgRef = useRef(null);
     const videoRef = useRef(null);
+    const prefetchedShareFileRef = useRef(null);
     const audioPreviewRef = useRef(null);
     const fileVoiceInputRef = useRef(null);
     const mediaRecorderRef = useRef(null);
@@ -414,13 +416,46 @@ export function LightboxModal({
             setVideoResult(res);
             setVideoFingerprint(reqFp);
             setGenStatus('ready');
+            setShowUnmutePill(false);
+            prefetchedShareFileRef.current = null;
+            const dlName = `living-motion-${(chosenFormat === 'story_9_16' ? 'story-9x16-' : '')}${motionPreset}.mp4`;
+            const inlineProxyUrl = `/api/heirloom/download-video?url=${encodeURIComponent(res.video_url)}&filename=${encodeURIComponent(dlName)}&inline=1`;
+            fetch(inlineProxyUrl, { credentials: 'same-origin' })
+                .then((r) => (r.ok ? r.blob() : null))
+                .then((b) => {
+                    if (b) {
+                        prefetchedShareFileRef.current = {
+                            url: res.video_url,
+                            file: new File([b], dlName, { type: 'video/mp4' }),
+                        };
+                    }
+                })
+                .catch(() => {});
             setTimeout(() => {
                 if (mySeq !== genSeqRef.current) return;
-                if (videoRef.current) {
-                    videoRef.current.loop = !(res.audio_url || res.has_audio);
-                    const playPromise = typeof videoRef.current.play === 'function' ? videoRef.current.play() : null;
+                const el = videoRef.current;
+                if (el) {
+                    const hasAudio = Boolean(res.audio_url || res.has_audio);
+                    el.playsInline = true;
+                    el.loop = !hasAudio;
+                    if (!hasAudio) {
+                        el.muted = true;
+                        el.defaultMuted = true;
+                    } else {
+                        el.muted = false;
+                        el.defaultMuted = false;
+                    }
+                    const playPromise = typeof el.play === 'function' ? el.play() : null;
                     if (playPromise && typeof playPromise.catch === 'function') {
-                        playPromise.catch(() => {});
+                        playPromise.catch(() => {
+                            if (hasAudio) {
+                                el.muted = true;
+                                el.defaultMuted = true;
+                                setShowUnmutePill(true);
+                                const retry = el.play();
+                                if (retry && typeof retry.catch === 'function') retry.catch(() => {});
+                            }
+                        });
                     }
                 }
             }, 60);
@@ -450,9 +485,13 @@ export function LightboxModal({
                 return;
             }
             const filename = `family-story-9x16-${motionPreset}.mp4`;
-            const caption = tributeText.trim() || `Living Motion family story (${activeResult.label || 'Warm Smile'})`;
+            const caption = tributeText.trim() || `Living Motion family story (${activeResult.label || 'Warm Smile'}) — made by myfamilyplatform.com`;
+            const buildProxyUrl = (inline) =>
+                activeResult.video_url.startsWith('blob:')
+                    ? activeResult.video_url
+                    : `/api/heirloom/download-video?url=${encodeURIComponent(activeResult.video_url)}&filename=${encodeURIComponent(filename)}${inline ? '&inline=1' : ''}`;
             const triggerDownload = (blobOrUrl) => {
-                const href = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+                const href = typeof blobOrUrl === 'string' ? buildProxyUrl(false) : URL.createObjectURL(blobOrUrl);
                 const a = document.createElement('a');
                 a.href = href;
                 a.download = filename;
@@ -462,10 +501,15 @@ export function LightboxModal({
                 if (typeof blobOrUrl !== 'string') {
                     setTimeout(() => URL.revokeObjectURL(href), 4000);
                 }
-                notifyToast('9:16 WhatsApp Story MP4 downloaded — open WhatsApp Status or Chat and attach the saved video.', 'success');
+                notifyToast('9:16 WhatsApp Story MP4 downloaded — ready to share!', 'success');
             };
             try {
-                const resp = await fetch(activeResult.video_url, { credentials: 'same-origin' });
+                const cached = prefetchedShareFileRef.current;
+                if (cached && cached.url === activeResult.video_url && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [cached.file] })) {
+                    await navigator.share({ files: [cached.file], title: 'Family Living Motion Story', text: caption });
+                    return;
+                }
+                const resp = await fetch(buildProxyUrl(true), { credentials: 'same-origin' });
                 const blob = await resp.blob();
                 const file = new File([blob], filename, { type: 'video/mp4' });
                 if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
@@ -652,8 +696,10 @@ export function LightboxModal({
                                         src={videoResult.video_url}
                                         poster={videoResult.poster_url || currentSrc}
                                         controls
-                                        autoplay
-                                        playsinline
+                                        autoPlay
+                                        muted
+                                        playsInline
+                                        preload="auto"
                                         loop={!(videoResult.audio_url || videoResult.has_audio)}
                                         className="w-100 h-100"
                                         style={{ objectFit: 'contain', display: 'block', background: '#090d16' }}
@@ -666,6 +712,22 @@ export function LightboxModal({
                                         className="w-100 h-100"
                                         style={{ objectFit: 'contain', display: 'block', background: '#090d16' }}
                                     />
+                                )}
+                                {showUnmutePill && videoResult?.video_url && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm fw-bold rounded-pill px-3 position-absolute bottom-0 end-0 m-2"
+                                        style={{ minHeight: '44px', minWidth: '44px', background: '#0f172a', color: '#fde68a', border: '1px solid #f59e0b', zIndex: 4, whiteSpace: 'nowrap' }}
+                                        onClick={() => {
+                                            if (videoRef.current) {
+                                                videoRef.current.muted = false;
+                                                videoRef.current.play().catch(() => {});
+                                            }
+                                            setShowUnmutePill(false);
+                                        }}
+                                    >
+                                        🔇 Tap for Sound
+                                    </button>
                                 )}
                                 {genStatus === 'generating' && (
                                     <div
@@ -904,14 +966,54 @@ export function LightboxModal({
                                     )}
                                 </button>
                                 {videoResult?.video_url && (
-                                    <a
-                                        href={videoResult.video_url}
-                                        download={`living-motion-${motionPreset}.mp4`}
-                                        className="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
-                                        style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
-                                    >
-                                        ⬇️ Download MP4
-                                    </a>
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-2"
+                                            style={{ minHeight: '44px', minWidth: '44px', background: '#0284c7', color: '#ffffff', border: 0, whiteSpace: 'nowrap', flexShrink: 0 }}
+                                            aria-label="Share Living Motion video"
+                                            onClick={async () => {
+                                                const fname = `living-motion-${(videoResult.output_format === 'story_9_16' ? 'story-9x16-' : '')}${motionPreset}.mp4`;
+                                                const cap = tributeText.trim() || 'Made by myfamilyplatform.com';
+                                                const cached = prefetchedShareFileRef.current;
+                                                if (cached && cached.url === videoResult.video_url && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [cached.file] })) {
+                                                    try {
+                                                        await navigator.share({ files: [cached.file], title: 'Living Motion Video — myfamilyplatform.com', text: cap });
+                                                        return;
+                                                    } catch (e) {
+                                                        if (e?.name === 'AbortError') return;
+                                                    }
+                                                }
+                                                if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareVideoFile === 'function') {
+                                                    window.AtgLivingMotionShare.shareVideoFile(videoResult.video_url, {
+                                                        filename: fname,
+                                                        title: 'Living Motion Video — myfamilyplatform.com',
+                                                        caption: cap,
+                                                        notify: notifyToast,
+                                                    });
+                                                } else {
+                                                    const dl = document.createElement('a');
+                                                    dl.href = `/api/heirloom/download-video?url=${encodeURIComponent(videoResult.video_url)}&filename=${encodeURIComponent(fname)}`;
+                                                    dl.download = fname;
+                                                    dl.click();
+                                                    notifyToast('MP4 downloaded to your device — ready to share!', 'success');
+                                                }
+                                            }}
+                                        >
+                                            <i className="bi bi-share-fill" aria-hidden="true" />
+                                            <span>Share</span>
+                                        </button>
+                                        <a
+                                            href={videoResult.video_url.startsWith('blob:')
+                                                ? videoResult.video_url
+                                                : `/api/heirloom/download-video?url=${encodeURIComponent(videoResult.video_url)}&filename=${encodeURIComponent(`living-motion-${(videoResult.output_format === 'story_9_16' ? 'story-9x16-' : '')}${motionPreset}.mp4`)}`}
+                                            download={`living-motion-${(videoResult.output_format === 'story_9_16' ? 'story-9x16-' : '')}${motionPreset}.mp4`}
+                                            className="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+                                            style={{ minHeight: '44px', minWidth: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                        >
+                                            ⬇️ Download MP4
+                                        </a>
+                                    </>
                                 )}
                             </div>
                         </div>

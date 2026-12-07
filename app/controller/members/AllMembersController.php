@@ -173,8 +173,12 @@ final class AllMembersController extends AllMembersData
             // Fetch public photos only
             $publicPhotos = \App\model\Post::getAllImagesByAuthor($id, true);
 
-            // Fetch active cover photo and check edit permissions (member themselves or admin)
+            // Fetch active cover photo, living profile video, and check edit permissions
             $cover = (new \App\services\CoverPhotoService())->getCurrent((string) $id);
+            $livingAvatarMap = \App\services\LivingMotionVideoService::getLivingAvatarsForUsers(\Src\Db::connect2(), [(string) $id]);
+            if (isset($livingAvatarMap[(string) $id]['video_url'])) {
+                $data['living_avatar_url'] = $livingAvatarMap[(string) $id]['video_url'];
+            }
             $isAdmin = (!empty($_SESSION['auth']['type']) && in_array((string)($_SESSION['auth']['type'] ?? ''), ['admin', 'super_admin'], true))
                 || in_array((string)($_SESSION['type'] ?? ''), ['admin', 'super_admin'], true);
             $isOwnProfile = ($viewerId !== '' && $viewerId === (string) $id);

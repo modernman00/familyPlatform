@@ -1114,22 +1114,46 @@ try {
         $failCount
     );
 
-    $wmPng = LivingMotionVideoService::renderBrandWatermarkPng(512, 38);
+    $wmPng = LivingMotionVideoService::renderBrandWatermarkPng(512, 56);
     assertCond(
         is_string($wmPng) && strlen($wmPng) > 100 && str_starts_with($wmPng, "\x89PNG"),
-        'renderBrandWatermarkPng produces valid RGBA PNG badge for made by myfamilyplatform.com',
+        'renderBrandWatermarkPng produces valid larger 56px RGBA PNG badge for made by myfamilyplatform.com',
         $passCount,
         $failCount
     );
-    $wmStoryPng = LivingMotionVideoService::renderBrandWatermarkPng(576, 38, LivingMotionVideoService::BRAND_WATERMARK_TEXT, true);
+    $wmStoryPng = LivingMotionVideoService::renderBrandWatermarkPng(576, 56, LivingMotionVideoService::BRAND_WATERMARK_TEXT, true);
     assertCond(
         is_string($wmStoryPng) && strlen($wmStoryPng) > 100 && str_starts_with($wmStoryPng, "\x89PNG"),
-        'renderBrandWatermarkPng produces valid centred 9:16 Story pill PNG badge',
+        'renderBrandWatermarkPng produces valid centred 9:16 Story 56px pill PNG badge',
+        $passCount,
+        $failCount
+    );
+
+    assertCond(
+        LivingMotionVideoService::isAllowedVideoUrl('/public/uploads/living-avatars/avatar_test_01.mp4') === true
+            && LivingMotionVideoService::isAllowedVideoUrl('http://169.254.169.254/latest/meta-data/') === false
+            && LivingMotionVideoService::isAllowedVideoUrl('/public/uploads/living-avatars/../secret.mp4') === false,
+        'Download/Profile URL allowlist permits living-avatars MP4 & blocks SSRF/traversal',
+        $passCount,
+        $failCount
+    );
+
+    $mockService->ensureLivingAvatarSchema($pdo);
+    $avatarUserId = 'usr_lm_test_' . bin2hex(random_bytes(4));
+    $avatarUrl = '/public/uploads/living-avatars/avatar_test_' . bin2hex(random_bytes(3)) . '.mp4';
+    $insAv = $pdo->prepare('INSERT INTO member_living_avatars (user_id, fam_code, video_url, motion_preset) VALUES (?, ?, ?, ?)');
+    $insAv->execute([$avatarUserId, $famCode, $avatarUrl, 'warm_smile']);
+    $batchAvatars = LivingMotionVideoService::getLivingAvatarsForUsers($pdo, [$avatarUserId, 'non_existent_user']);
+    assertCond(
+        ($batchAvatars[$avatarUserId]['video_url'] ?? '') === $avatarUrl && !isset($batchAvatars['non_existent_user']),
+        'Batch member_living_avatars lookup returns persisted Living Profile Picture cleanly (zero N+1)',
         $passCount,
         $failCount
     );
 
     // 7. Cleanup test DB records & files
+    $delAv = $pdo->prepare("DELETE FROM member_living_avatars WHERE fam_code = ?");
+    $delAv->execute([$famCode]);
     $del1 = $pdo->prepare("DELETE FROM family_living_heirlooms WHERE fam_code = ?");
     $del1->execute([$famCode]);
     $del2 = $pdo->prepare("DELETE FROM family_living_motion_jobs WHERE fam_code = ?");

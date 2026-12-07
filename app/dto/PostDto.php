@@ -147,7 +147,8 @@ final class PostDto implements JsonSerializable
         public readonly ?string $postStyle = null,
         public readonly bool $isHistorianPost = false,
         public readonly array $normalizedMedia = [],
-        public readonly bool $allowSharing = true
+        public readonly bool $allowSharing = true,
+        public readonly ?string $livingAvatarUrl = null
     ) {}
 
     /**
@@ -457,6 +458,13 @@ final class PostDto implements JsonSerializable
             $allowSharing = (bool)$parsedMediaMeta['allow_sharing'];
         }
 
+        $livingAvatarUrl = !empty($row['living_avatar_url']) && is_string($row['living_avatar_url'])
+            ? trim($row['living_avatar_url'])
+            : null;
+        if ($livingAvatarUrl === '') {
+            $livingAvatarUrl = null;
+        }
+
         return new self(
             postNo: $postNo,
             id: $id,
@@ -489,7 +497,8 @@ final class PostDto implements JsonSerializable
             postStyle: $postStyle,
             isHistorianPost: $isHistorianPost,
             normalizedMedia: $normalizedMedia,
-            allowSharing: $allowSharing
+            allowSharing: $allowSharing,
+            livingAvatarUrl: $livingAvatarUrl
         );
     }
 
@@ -660,6 +669,8 @@ final class PostDto implements JsonSerializable
         $arr['video'] = $this->video;
         $arr['normalized_media'] = $this->normalizedMedia;
         $arr['allow_sharing'] = $this->allowSharing;
+        $arr['living_avatar_url'] = $this->livingAvatarUrl;
+        $arr['livingAvatarUrl'] = $this->livingAvatarUrl;
 
         if (isset($this->rawAttributes['images'])) {
             $arr['images'] = $this->rawAttributes['images'];

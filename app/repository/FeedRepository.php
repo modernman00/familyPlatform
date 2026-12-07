@@ -685,9 +685,12 @@ class FeedRepository
             \error_log('[FeedRepository::hydrateEngagement tags] ' . $tagEx->getMessage());
         }
 
-        // Batch hydrate voice capsules from family_nodes as fallback for living oral history
+        // Batch hydrate voice capsules & active Living Motion profile avatars
         $authorIds = array_values(array_unique(array_filter(array_map('strval', array_column($rows, 'id')))));
         $nodeVoiceMap = [];
+        $livingAvatarsMap = !empty($authorIds)
+            ? \App\services\LivingMotionVideoService::getLivingAvatarsForUsers($this->db, $authorIds)
+            : [];
         if (!empty($authorIds)) {
             try {
                 $voicePlaceholders = implode(',', array_fill(0, count($authorIds), '?'));
@@ -778,12 +781,13 @@ class FeedRepository
             $post['weekly_reel'] = $weeklyReelsByPostNo[$pNo] ?? null;
             $post['post_tags'] = $postTagsByPostNo[$pNo] ?? [];
 
-            // Fallback to author's family tree voice capsule if not directly set on post
-            if (empty($post['voice_capsule_url'])) {
-                $postAuthorId = (string)($post['id'] ?? '');
-                if (isset($nodeVoiceMap[$postAuthorId])) {
-                    $post['voice_capsule_url'] = $nodeVoiceMap[$postAuthorId];
-                }
+            // Fallback to author's family tree voice capsule + Living Motion profile video if active
+            $postAuthorId = (string)($post['id'] ?? '');
+            if (empty($post['voice_capsule_url']) && isset($nodeVoiceMap[$postAuthorId])) {
+                $post['voice_capsule_url'] = $nodeVoiceMap[$postAuthorId];
+            }
+            if (isset($livingAvatarsMap[$postAuthorId]['video_url'])) {
+                $post['living_avatar_url'] = $livingAvatarsMap[$postAuthorId]['video_url'];
             }
 
             $post['reactions'] = array_values(array_filter($reactions, function ($r) use ($pNo) {

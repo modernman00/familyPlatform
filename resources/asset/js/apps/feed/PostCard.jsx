@@ -57,6 +57,7 @@ export const PostCard = memo(function PostCard({
     const currentUserId = String(bootstrap?.userId || '');
     const ownPost = isOwnPost(post, currentUserId);
     const [brokenAvatar, setBrokenAvatar] = useState(false);
+    const [brokenLivingAvatar, setBrokenLivingAvatar] = useState(false);
     const [showReactionPicker, setShowReactionPicker] = useState(false);
     const [commentsExpanded, setCommentsExpanded] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
@@ -532,7 +533,49 @@ export const PostCard = memo(function PostCard({
             {/* Classic Post Author Header */}
             <div className="d-flex align-items-center mb-3">
                 {(() => {
-                    const avatarNode = brokenAvatar ? (
+                    const livingVideoSrc = typeof post.livingAvatarUrl === 'string' && post.livingAvatarUrl
+                        ? post.livingAvatarUrl
+                        : (typeof post.living_avatar_url === 'string' && post.living_avatar_url ? post.living_avatar_url : '');
+                    const avatarNode = (livingVideoSrc && !brokenLivingAvatar) ? (
+                        <div className="position-relative d-inline-flex flex-shrink-0" style={{ width: '42px', height: '42px' }}>
+                            <video
+                                src={livingVideoSrc}
+                                poster={getAvatarUrl(post)}
+                                width="42"
+                                height="42"
+                                autoPlay
+                                muted
+                                loop
+                                playsInline
+                                preload="metadata"
+                                aria-label={`${authorName} living profile picture`}
+                                className="rounded-circle flex-shrink-0"
+                                style={{ width: '42px', height: '42px', objectFit: 'cover', border: '2px solid #f59e0b', background: '#0f172a' }}
+                                onError={() => setBrokenLivingAvatar(true)}
+                            />
+                            <span
+                                aria-hidden="true"
+                                style={{
+                                    position: 'absolute',
+                                    right: '-2px',
+                                    bottom: '-2px',
+                                    width: '16px',
+                                    height: '16px',
+                                    borderRadius: '999px',
+                                    background: '#f59e0b',
+                                    color: '#0f172a',
+                                    fontSize: '9px',
+                                    fontWeight: 800,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    border: '1.5px solid #ffffff',
+                                }}
+                            >
+                                ▶
+                            </span>
+                        </div>
+                    ) : brokenAvatar ? (
                         <div
                             className="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
                             style={{ width: '40px', height: '40px', backgroundColor: '#a31621', fontSize: '0.85rem' }}

@@ -574,6 +574,306 @@ final class LivingHeirloomController extends BaseController
     }
 
     /**
+     * API: Same-origin authenticated video download & native Share Sheet blob proxy.
+     * Eliminates CORS blocks on R2 URLs and forces Content-Disposition: attachment on mobile browsers.
+     * Route: GET /api/heirloom/download-video
+     */
+    public function downloadVideo(): void
+    {
+        try {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $rawUrl = trim((string)($_GET['url'] ?? ''));
+            $jobId = trim((string)($_GET['job_id'] ?? ''));
+            $inline = ((string)($_GET['inline'] ?? '') === '1');
+            $rawFilename = trim((string)($_GET['filename'] ?? 'myfamilyplatform-living-video.mp4'));
+
+            $pdo = Db::connect2();
+            $videoUrl = $rawUrl;
+            if ($videoUrl === '' && $jobId !== '') {
+                $stmt = $pdo->prepare('SELECT video_url FROM family_living_motion_jobs WHERE job_id = ? AND fam_code = ? LIMIT 1');
+                $stmt->execute([$jobId, $this->famCode]);
+                $foundUrl = $stmt->fetchColumn();
+                if (!is_string($foundUrl) || trim($foundUrl) === '') {
+                    header('Content-Type: application/json; charset=utf-8');
+                    http_response_code(404);
+                    echo json_encode(['success' => false, 'error' => 'Living Motion video not found.']);
+                    return;
+                }
+                $videoUrl = trim($foundUrl);
+            }
+
+            if ($videoUrl === '' || !LivingMotionVideoService::isAllowedVideoUrl($videoUrl) || !$this->verifyHeirloomVideoOwnership($pdo, $videoUrl)) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Unauthorised video download request.']);
+                return;
+            }
+
+            $base = basename($rawFilename);
+            $safeFilename = preg_replace('/[^a-zA-Z0-9._\-]/', '-', $base) ?? 'myfamilyplatform-living-video.mp4';
+            $safeFilename = ltrim($safeFilename, '.-');
+            if ($safeFilename === '') {
+                $safeFilename = 'myfamilyplatform-living-video.mp4';
+            }
+            $lowerName = strtolower($safeFilename);
+            if (!str_ends_with($lowerName, '.mp4') && !str_ends_with($lowerName, '.webm')) {
+                $safeFilename .= '.mp4';
+                $lowerName .= '.mp4';
+            }
+            if (strlen($safeFilename) > 96) {
+                $ext = str_ends_with($lowerName, '.webm') ? '.webm' : '.mp4';
+                $safeFilename = substr($safeFilename, 0, 96 - strlen($ext)) . $ext;
+            }
+
+            $mime = str_ends_with(strtolower($safeFilename), '.webm') ? 'video/webm' : 'video/mp4';
+            $disposition = $inline ? 'inline' : 'attachment';
+
+            if (str_starts_with($videoUrl, '/')) {
+                $appRoot = dirname(__DIR__, 3);
+                $candidates = [];
+                $allowedBases = [];
+                if (str_starts_with($videoUrl, '/public/uploads/heirloom-videos/')) {
+                    $candidates[] = $appRoot . $videoUrl;
+                    $allowedBases[] = realpath($appRoot . '/public/uploads/heirloom-videos');
+                } elseif (str_starts_with($videoUrl, '/public/uploads/living-avatars/')) {
+                    $candidates[] = $appRoot . $videoUrl;
+                    $allowedBases[] = realpath($appRoot . '/public/uploads/living-avatars');
+                } elseif (str_starts_with($videoUrl, '/resources/videos/posts/')) {
+                    $candidates[] = $appRoot . $videoUrl;
+                    $candidates[] = $appRoot . '/public' . $videoUrl;
+                    $allowedBases[] = realpath($appRoot . '/resources/videos/posts');
+                    $allowedBases[] = realpath($appRoot . '/public/resources/videos/posts');
+                }
+
+                $resolvedPath = null;
+                foreach ($candidates as $cand) {
+                    $real = realpath($cand);
+                    if ($real === false || !is_file($real)) {
+                        continue;
+                    }
+                    foreach ($allowedBases as $baseDir) {
+                        if ($baseDir !== false && str_starts_with($real, $baseDir . DIRECTORY_SEPARATOR)) {
+                            $resolvedPath = $real;
+                            break 2;
+                        }
+                    }
+                }
+
+                if ($resolvedPath === null) {
+                    header('Content-Type: application/json; charset=utf-8');
+                    http_response_code(404);
+                    echo json_encode(['success' => false, 'error' => 'Generated video file could not be found on disk.']);
+                    return;
+                }
+
+                $fsize = filesize($resolvedPath);
+                if ($fsize === false || $fsize < 128) {
+                    header('Content-Type: application/json; charset=utf-8');
+                    http_response_code(404);
+                    echo json_encode(['success' => false, 'error' => 'Generated video file is empty.']);
+                    return;
+                }
+
+                header('Content-Type: ' . $mime);
+                header('Content-Disposition: ' . $disposition . '; filename="' . $safeFilename . '"');
+                header('Content-Length: ' . (string)$fsize);
+                header('X-Content-Type-Options: nosniff');
+                header('Cache-Control: private, max-age=3600');
+                readfile($resolvedPath);
+                return;
+            }
+
+            if (!function_exists('curl_init')) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(502);
+                echo json_encode(['success' => false, 'error' => 'Video proxy transport is unavailable.']);
+                return;
+            }
+
+            $ch = curl_init($videoUrl);
+            if ($ch === false) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(502);
+                echo json_encode(['success' => false, 'error' => 'Unable to initialise upstream video transfer.']);
+                return;
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT        => 30,
+                CURLOPT_MAXFILESIZE    => 52428800,
+            ]);
+            $bytes = curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($httpCode !== 200 || !is_string($bytes) || strlen($bytes) < 128) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(502);
+                echo json_encode(['success' => false, 'error' => 'Unable to fetch remote Living Motion video.']);
+                return;
+            }
+
+            $header16 = substr($bytes, 0, 16);
+            if (!str_contains($header16, 'ftyp') && !str_starts_with($bytes, "\x1A\x45\xDF\xA3")) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(502);
+                echo json_encode(['success' => false, 'error' => 'Upstream video failed container verification.']);
+                return;
+            }
+
+            header('Content-Type: ' . $mime);
+            header('Content-Disposition: ' . $disposition . '; filename="' . $safeFilename . '"');
+            header('Content-Length: ' . (string)strlen($bytes));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, max-age=3600');
+            echo $bytes;
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::downloadVideo] ' . $e->getMessage());
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(500);
+            }
+            echo json_encode(['success' => false, 'error' => 'Unable to download Living Motion video right now.']);
+        }
+    }
+
+    /**
+     * API: Persist a generated Living Motion video as the caller's animated Profile Picture
+     * across Profile Page and Family Post Feeds.
+     * Route: POST /api/heirloom/set-profile-video
+     */
+    public function setProfileVideo(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            self::validateCsrf(is_array($json) ? $json : []);
+
+            if (class_exists(Limiter::class)) {
+                Limiter::limit($this->userId, 'heirloom_set_profile_video');
+            }
+
+            $rawVideoUrl = trim((string)($json['video_url'] ?? ''));
+            $rawPosterUrl = trim((string)($json['poster_url'] ?? ''));
+            $preset = LivingMotionVideoService::sanitisePreset((string)($json['motion_preset'] ?? 'warm_smile'));
+
+            if ($rawVideoUrl === '' || !LivingMotionVideoService::isAllowedVideoUrl($rawVideoUrl)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'A valid generated Living Motion video is required.']);
+                return;
+            }
+
+            $pdo = Db::connect2();
+            if (!$this->verifyHeirloomVideoOwnership($pdo, $rawVideoUrl)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Unauthorised Living Motion video reference.']);
+                return;
+            }
+
+            $service = new LivingMotionVideoService();
+            $service->ensureLivingAvatarSchema($pdo);
+
+            $storedVideoUrl = $rawVideoUrl;
+            if (str_starts_with($rawVideoUrl, '/public/uploads/heirloom-videos/')) {
+                $rootDir = dirname(__DIR__, 3);
+                $srcFile = realpath($rootDir . $rawVideoUrl);
+                $expectedDir = realpath($rootDir . '/public/uploads/heirloom-videos');
+                if ($srcFile === false || $expectedDir === false || !str_starts_with($srcFile, $expectedDir . DIRECTORY_SEPARATOR) || !is_file($srcFile)) {
+                    http_response_code(400);
+                    echo json_encode(['success' => false, 'error' => 'Generated video file could not be located.']);
+                    return;
+                }
+                $avatarDir = $rootDir . '/public/uploads/living-avatars';
+                if (!is_dir($avatarDir) && !@mkdir($avatarDir, 0755, true) && !is_dir($avatarDir)) {
+                    http_response_code(500);
+                    echo json_encode(['success' => false, 'error' => 'Living profile video storage is unavailable right now.']);
+                    return;
+                }
+                $ext = strtolower(pathinfo($srcFile, PATHINFO_EXTENSION)) === 'webm' ? 'webm' : 'mp4';
+                $safeUser = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $this->userId) ?: 'member';
+                $destName = 'avatar_' . substr($safeUser, 0, 24) . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+                if (!@copy($srcFile, $avatarDir . '/' . $destName)) {
+                    http_response_code(500);
+                    echo json_encode(['success' => false, 'error' => 'Unable to save living profile video.']);
+                    return;
+                }
+                $storedVideoUrl = '/public/uploads/living-avatars/' . $destName;
+            }
+
+            $storedPosterUrl = null;
+            if ($rawPosterUrl !== '' && LivingMotionVideoService::isAllowedImageUrl($rawPosterUrl)) {
+                $storedPosterUrl = $rawPosterUrl;
+            }
+
+            $upsert = $pdo->prepare(
+                'INSERT INTO member_living_avatars (user_id, fam_code, video_url, poster_url, motion_preset)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    fam_code = VALUES(fam_code),
+                    video_url = VALUES(video_url),
+                    poster_url = VALUES(poster_url),
+                    motion_preset = VALUES(motion_preset)'
+            );
+            $upsert->execute([$this->userId, $this->famCode, $storedVideoUrl, $storedPosterUrl, $preset]);
+
+            $_SESSION['living_avatar_url'] = $storedVideoUrl;
+            if (class_exists(AuditLogger::class)) {
+                AuditLogger::log('living_motion.profile_video_set', [
+                    'user_id'       => $this->userId,
+                    'fam_code'      => $this->famCode,
+                    'motion_preset' => $preset,
+                ]);
+            }
+
+            echo json_encode([
+                'success'           => true,
+                'living_avatar_url' => $storedVideoUrl,
+                'poster_url'        => $storedPosterUrl,
+            ]);
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::setProfileVideo] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Unable to save Living Motion profile picture right now.']);
+        }
+    }
+
+    /**
+     * API: Remove the caller's Living Motion profile video and revert to their static portrait.
+     * Route: POST /api/heirloom/clear-profile-video
+     */
+    public function clearProfileVideo(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            self::validateCsrf(is_array($json) ? $json : []);
+
+            $pdo = Db::connect2();
+            try {
+                $del = $pdo->prepare('DELETE FROM member_living_avatars WHERE user_id = ?');
+                $del->execute([$this->userId]);
+            } catch (Throwable) {
+                // Table may not exist yet if never configured
+            }
+
+            unset($_SESSION['living_avatar_url']);
+            echo json_encode(['success' => true]);
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::clearProfileVideo] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Unable to reset living profile picture right now.']);
+        }
+    }
+
+    /**
      * Enforce family/owner scoping when a client references a protected image path or URL.
      */
     public static function userCanAccessPostImage(\PDO $pdo, string $userId, string $famCode, string $imageSource): bool
@@ -717,6 +1017,16 @@ final class LivingHeirloomController extends BaseController
             $stmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE fam_code = ? AND video_url = ? LIMIT 1');
             $stmt->execute([$this->famCode, $clean]);
             return $stmt->fetchColumn() !== false;
+        }
+
+        if (str_starts_with($clean, '/public/uploads/living-avatars/')) {
+            try {
+                $stmt = $pdo->prepare('SELECT 1 FROM member_living_avatars WHERE fam_code = ? AND video_url = ? LIMIT 1');
+                $stmt->execute([$this->famCode, $clean]);
+                return $stmt->fetchColumn() !== false;
+            } catch (Throwable) {
+                return false;
+            }
         }
 
         if (str_starts_with($clean, '/resources/videos/posts/')) {

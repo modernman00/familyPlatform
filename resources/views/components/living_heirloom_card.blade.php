@@ -334,7 +334,7 @@ html.dark-mode .lh-action-bar {
         <!-- Left: Photo-to-Video Stage -->
         <div class="col-md-5 text-center">
             <div id="heirloomStageWrap" class="lh-stage-shell">
-                <video id="heirloomVideoPlayer" class="d-none w-100" controls autoplay playsinline style="display:block; aspect-ratio:8/9; object-fit:cover; background:#0f172a;"></video>
+                <video id="heirloomVideoPlayer" class="d-none w-100" controls autoplay muted loop playsinline webkit-playsinline preload="auto" style="display:block; aspect-ratio:8/9; object-fit:cover; background:#0f172a;"></video>
                 <canvas id="heirloomCanvas" width="512" height="576" style="width:100%; height:auto; display:block; aspect-ratio:8/9; background:#1e1b18; touch-action:none;"></canvas>
 
                 <div id="heirloomGeneratingOverlay" class="lh-generating-overlay d-none" role="status" aria-live="polite">
@@ -960,9 +960,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
         return loadMorphPromise.then(function() {
             if (activeVideoUrl && videoPlayer) {
+                var cardHasAudio = Boolean(res.audio_url || res.has_audio);
+                var cardDlName = 'living-motion-' + activeMotionPreset + '.mp4';
                 videoPlayer.src = activeVideoUrl;
-                videoPlayer.loop = !(res.audio_url || res.has_audio);
                 if (res.poster_url) videoPlayer.poster = res.poster_url;
+                if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.autoplayVideo === 'function') {
+                    window.AtgLivingMotionShare.autoplayVideo(videoPlayer, cardHasAudio);
+                    window.AtgLivingMotionShare.prefetchVideoFile(activeVideoUrl, cardDlName).catch(function() {});
+                } else {
+                    videoPlayer.loop = !cardHasAudio;
+                    videoPlayer.muted = true;
+                    videoPlayer.playsInline = true;
+                    videoPlayer.play().catch(function() {});
+                }
                 if (stageSwitch) {
                     stageSwitch.classList.remove('d-none');
                     stageSwitch.classList.add('d-flex');
@@ -1156,10 +1166,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (exportBtn) {
         exportBtn.addEventListener('click', function() {
             if (activeVideoUrl) {
-                var dl = document.createElement('a');
-                dl.href = activeVideoUrl;
-                dl.download = 'living-motion-' + activeMotionPreset + '.mp4';
-                dl.click();
+                var cardFname = 'living-motion-' + activeMotionPreset + '.mp4';
+                if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.downloadVideo === 'function') {
+                    window.AtgLivingMotionShare.downloadVideo(activeVideoUrl, cardFname, showAlert);
+                } else {
+                    var dl = document.createElement('a');
+                    dl.href = '/api/heirloom/download-video?url=' + encodeURIComponent(activeVideoUrl) + '&filename=' + encodeURIComponent(cardFname);
+                    dl.download = cardFname;
+                    dl.click();
+                }
                 return;
             }
             exportBtn.disabled = true;

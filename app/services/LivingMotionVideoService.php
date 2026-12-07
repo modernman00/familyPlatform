@@ -389,6 +389,9 @@ final class LivingMotionVideoService
         if (preg_match('#^/public/uploads/heirloom-videos/[a-zA-Z0-9_\-]+\.(mp4|webm)$#i', $clean) === 1) {
             return true;
         }
+        if (preg_match('#^/public/uploads/living-avatars/[a-zA-Z0-9_\-]+\.(mp4|webm)$#i', $clean) === 1) {
+            return true;
+        }
         if (preg_match('#^/resources/videos/posts/[a-zA-Z0-9_\-]+\.(mp4|webm)$#i', $clean) === 1) {
             return true;
         }
@@ -941,11 +944,68 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Render a subtle anti-aliased stadium pill advert badge ("made by myfamilyplatform.com").
+     * Ensure member_living_avatars table exists for animated Living Motion profile pictures.
+     */
+    public function ensureLivingAvatarSchema(PDO $pdo): void
+    {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS member_living_avatars (
+                user_id VARCHAR(64) NOT NULL PRIMARY KEY,
+                fam_code VARCHAR(64) NOT NULL,
+                video_url VARCHAR(512) NOT NULL,
+                poster_url VARCHAR(512) DEFAULT NULL,
+                motion_preset VARCHAR(40) NOT NULL DEFAULT 'warm_smile',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_mla_fam_code (fam_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    }
+
+    /**
+     * Batch-fetch active Living Motion profile video URLs keyed by user_id (zero N+1).
+     *
+     * @param array<int, string> $userIds
+     * @return array<string, array{video_url: string, poster_url: ?string, motion_preset: string}>
+     */
+    public static function getLivingAvatarsForUsers(PDO $pdo, array $userIds): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(array_map('strval', $userIds), static fn(string $v): bool => trim($v) !== '')));
+        if ($cleanIds === []) {
+            return [];
+        }
+        try {
+            $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+            $sql = sprintf(
+                'SELECT user_id, video_url, poster_url, motion_preset FROM member_living_avatars WHERE user_id IN (%s)',
+                $placeholders
+            );
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($cleanIds);
+            $out = [];
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $uid = (string)($row['user_id'] ?? '');
+                $vidUrl = trim((string)($row['video_url'] ?? ''));
+                if ($uid !== '' && $vidUrl !== '') {
+                    $poster = trim((string)($row['poster_url'] ?? ''));
+                    $out[$uid] = [
+                        'video_url'     => $vidUrl,
+                        'poster_url'    => $poster !== '' ? $poster : null,
+                        'motion_preset' => (string)($row['motion_preset'] ?? 'warm_smile'),
+                    ];
+                }
+            }
+            return $out;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Render a crisp, clearly visible anti-aliased stadium pill advert badge ("made by myfamilyplatform.com").
      */
     public static function renderBrandWatermarkPng(
         int $width = 512,
-        int $height = 38,
+        int $height = 56,
         string $label = self::BRAND_WATERMARK_TEXT,
         bool $centred = false
     ): ?string {
@@ -953,7 +1013,7 @@ final class LivingMotionVideoService
             return null;
         }
         $safeW = max(160, $width);
-        $safeH = max(28, $height);
+        $safeH = max(36, $height);
         $clean = trim(preg_replace('/\s+/', ' ', strip_tags($label)) ?? '');
         if ($clean === '') {
             $clean = self::BRAND_WATERMARK_TEXT;
@@ -972,26 +1032,27 @@ final class LivingMotionVideoService
         }
 
         $fontFile = self::resolveGdFontFile();
-        $fontSize = 9.0;
+        $fontSize = max(13.5, round($safeW * 0.025, 1));
+        $gdFont = $safeW >= 540 ? 5 : 4;
         if ($fontFile !== null && function_exists('imagettfbbox') && function_exists('imagettftext')) {
             $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $clean);
-            $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($clean) * 7;
-            $txtH = is_array($bbox) ? (int)abs($bbox[7] - $bbox[1]) : 12;
+            $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($clean) * 9;
+            $txtH = is_array($bbox) ? (int)abs($bbox[7] - $bbox[1]) : 16;
         } else {
-            $txtW = strlen($clean) * imagefontwidth(2);
-            $txtH = imagefontheight(2);
+            $txtW = strlen($clean) * imagefontwidth($gdFont);
+            $txtH = imagefontheight($gdFont);
         }
 
-        $dotDia = 5;
-        $dotGap = 6;
+        $dotDia = 7;
+        $dotGap = 8;
         $contentW = $dotDia + $dotGap + $txtW;
-        $pillPadX = 11;
-        $pillH = max(23, min($safeH - 6, $txtH + 10));
+        $pillPadX = 14;
+        $pillH = max(32, min($safeH - 8, $txtH + 14));
         if ($pillH % 2 === 0) {
             $pillH++;
         }
         $pillW = max($pillH + 4, min($safeW - 16, $contentW + $pillPadX * 2));
-        $pillY2 = $safeH - 6;
+        $pillY2 = $safeH - 5;
         $pillY1 = max(2, $pillY2 - $pillH + 1);
         $pillX1 = $centred
             ? max(8, (int)round(($safeW - $pillW) / 2))
@@ -1003,9 +1064,9 @@ final class LivingMotionVideoService
         $rightCx = max($leftCx, $pillX2 - $radius);
         $cy = $pillY1 + $radius;
 
-        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 42);
-        $accentCol = imagecolorallocatealpha($img, 245, 158, 11, 14);
-        $textCol = imagecolorallocatealpha($img, 248, 250, 252, 8);
+        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 24);
+        $accentCol = imagecolorallocatealpha($img, 251, 191, 36, 4);
+        $textCol = imagecolorallocatealpha($img, 255, 255, 255, 0);
         // Keep alphablending off while drawing the capsule base so overlapping circles & rect never double-darken
         if ($bgCol !== false) {
             imagefilledellipse($img, $leftCx, $cy, $pillH, $pillH, $bgCol);
@@ -1016,7 +1077,7 @@ final class LivingMotionVideoService
 
         $contentX = $pillX1 + (int)round(($pillW - $contentW) / 2);
         if ($accentCol !== false) {
-            $dotCx = $contentX + 2;
+            $dotCx = $contentX + 3;
             imagefilledellipse($img, $dotCx, $cy, $dotDia, $dotDia, $accentCol);
         }
         if ($textCol !== false) {
@@ -1026,22 +1087,22 @@ final class LivingMotionVideoService
                 @imagettftext($img, $fontSize, 0.0, $tx, $ty, $textCol, $fontFile, $clean);
             } else {
                 $ty = $pillY1 + (int)round(($pillH - $txtH) / 2);
-                @imagestring($img, 2, $tx, $ty, $clean, $textCol);
+                @imagestring($img, $gdFont, $tx, $ty, $clean, $textCol);
             }
         }
 
         ob_start();
         imagepng($img);
         $pngBytes = ob_get_clean();
-        imagedestroy($img);
+        unset($img);
 
         return (is_string($pngBytes) && strlen($pngBytes) > 64) ? $pngBytes : null;
     }
 
     /**
-     * Render a sharp translucent heritage caption overlay PNG (plus small-print attribution) for FFmpeg compositing.
+     * Render a sharp translucent heritage caption overlay PNG (plus visible advert attribution) for FFmpeg compositing.
      */
-    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 132): ?string
+    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 148): ?string
     {
         $clean = trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? '');
         if ($clean === '' || !function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
@@ -1070,14 +1131,14 @@ final class LivingMotionVideoService
         imagealphablending($img, true);
 
         $lineCount = count($lines);
-        $boxH = 42 + ($lineCount * 22);
-        $topY = max(8, $safeH - $boxH - 10);
+        $boxH = 52 + ($lineCount * 24);
+        $topY = max(6, $safeH - $boxH - 8);
         $padX = 16;
 
-        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 26);
-        $borderCol = imagecolorallocatealpha($img, 245, 158, 11, 20);
+        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 22);
+        $borderCol = imagecolorallocatealpha($img, 245, 158, 11, 14);
         $whiteCol = imagecolorallocatealpha($img, 255, 255, 255, 0);
-        $brandCol = imagecolorallocatealpha($img, 253, 230, 138, 18);
+        $brandCol = imagecolorallocatealpha($img, 253, 224, 71, 4);
 
         if ($bgCol !== false) {
             imagefilledrectangle($img, $padX, $topY, $safeW - $padX, $topY + $boxH, $bgCol);
@@ -1093,11 +1154,11 @@ final class LivingMotionVideoService
                 continue;
             }
             if ($fontFile !== null && function_exists('imagettftext')) {
-                $fontSize = 13.0;
+                $fontSize = 13.5;
                 $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $lineText);
                 $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($lineText) * 8;
                 $x = max($padX + 12, (int)round(($safeW - $txtW) / 2));
-                $y = $topY + 25 + ($i * 22);
+                $y = $topY + 25 + ($i * 23);
                 @imagettftext($img, $fontSize, 0.0, $x, $y, $whiteCol, $fontFile, $lineText);
             } else {
                 $txtW = strlen($lineText) * 8;
@@ -1110,24 +1171,24 @@ final class LivingMotionVideoService
         if ($brandCol !== false) {
             $wmText = self::BRAND_WATERMARK_TEXT;
             if ($fontFile !== null && function_exists('imagettftext')) {
-                $wmSize = 8.5;
+                $wmSize = 12.5;
                 $wmBox = @imagettfbbox($wmSize, 0.0, $fontFile, $wmText);
-                $wmW = is_array($wmBox) ? (int)abs($wmBox[2] - $wmBox[0]) : strlen($wmText) * 6;
+                $wmW = is_array($wmBox) ? (int)abs($wmBox[2] - $wmBox[0]) : strlen($wmText) * 8;
                 $wmX = max($padX + 12, (int)round(($safeW - $wmW) / 2));
-                $wmY = $topY + $boxH - 7;
+                $wmY = $topY + $boxH - 9;
                 @imagettftext($img, $wmSize, 0.0, $wmX, $wmY, $brandCol, $fontFile, $wmText);
             } else {
-                $wmW = strlen($wmText) * imagefontwidth(1);
+                $wmW = strlen($wmText) * imagefontwidth(3);
                 $wmX = max($padX + 10, (int)round(($safeW - $wmW) / 2));
-                $wmY = $topY + $boxH - 14;
-                @imagestring($img, 1, $wmX, $wmY, $wmText, $brandCol);
+                $wmY = $topY + $boxH - 18;
+                @imagestring($img, 3, $wmX, $wmY, $wmText, $brandCol);
             }
         }
 
         ob_start();
         imagepng($img);
         $pngBytes = ob_get_clean();
-        imagedestroy($img);
+        unset($img);
 
         return (is_string($pngBytes) && strlen($pngBytes) > 64) ? $pngBytes : null;
     }
@@ -1226,8 +1287,8 @@ final class LivingMotionVideoService
 
         $captionAbsPath = null;
         $overlayPng = ($burnCaptions && $captionText !== '')
-            ? self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 156 : 132)
-            : self::renderBrandWatermarkPng($outW, 38, self::BRAND_WATERMARK_TEXT, $isStory);
+            ? self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 172 : 148)
+            : self::renderBrandWatermarkPng($outW, 56, self::BRAND_WATERMARK_TEXT, $isStory);
         if ($overlayPng !== null) {
             $capCandidate = $outputPath . '_cap.png';
             if (@file_put_contents($capCandidate, $overlayPng) !== false) {
@@ -1332,7 +1393,7 @@ final class LivingMotionVideoService
                     }
                     if ($capIdx !== null) {
                         $filterParts[] = sprintf('[0:v]%s[vmotion]', $vfBase);
-                        $filterParts[] = sprintf('[vmotion][%d:v]overlay=0:H-h,scale=out_range=tv,format=yuv420p[vout]', $capIdx);
+                        $filterParts[] = sprintf('[vmotion][%d:v]overlay=0:H-h-8,scale=out_range=tv,format=yuv420p[vout]', $capIdx);
                     } else {
                         $filterParts[] = sprintf('[0:v]%s,scale=out_range=tv,format=yuv420p[vout]', $vfBase);
                     }
@@ -1467,7 +1528,7 @@ final class LivingMotionVideoService
                         $motionTag = '[vfade]';
                     }
                     if ($capIdx2 !== null) {
-                        $filters[] = sprintf('%s[%d:v]overlay=0:H-h,scale=out_range=tv,format=yuv420p[vout]', $motionTag, $capIdx2);
+                        $filters[] = sprintf('%s[%d:v]overlay=0:H-h-8,scale=out_range=tv,format=yuv420p[vout]', $motionTag, $capIdx2);
                     } else {
                         $filters[] = $motionTag . 'scale=out_range=tv,format=yuv420p[vout]';
                     }
@@ -1947,7 +2008,7 @@ final class LivingMotionVideoService
         ]));
 
         $cacheKey = hash('sha256', implode('|', [
-            'choreo_v6_mgx',
+            'choreo_v7_brand_lg',
             sha1($sourceJpeg),
             $activeProvider,
             $preset,

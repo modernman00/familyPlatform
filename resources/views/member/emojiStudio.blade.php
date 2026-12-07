@@ -448,11 +448,22 @@
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <span class="badge rounded-pill" style="background: #b45309; color: #ffffff; font-size: 0.75rem; padding: 6px 10px;">🎬 Your Living Video is Ready</span>
                                         </div>
-                                        <video id="atgLivingVideoPlayer" class="w-100 rounded-3" controls autoplay playsinline style="background:#0f172a; max-height: 420px;"></video>
+                                        <div class="position-relative">
+                                            <video id="atgLivingVideoPlayer" class="w-100 rounded-3" controls autoplay muted loop playsinline webkit-playsinline preload="auto" style="background:#0f172a; max-height: 420px;"></video>
+                                            <button type="button" id="atgLivingVideoUnmuteBtn" hidden class="btn btn-sm fw-bold rounded-pill px-3 position-absolute bottom-0 end-0 m-2" style="min-height: 44px; min-width: 44px; background: #0f172a; color: #fde68a; border: 1px solid #f59e0b; z-index: 5; white-space: nowrap;">
+                                                🔇 Tap for Sound
+                                            </button>
+                                        </div>
                                         <div class="d-flex flex-wrap gap-2 mt-2">
                                             <button type="button" id="atgLivingVideoShareBtn" class="btn fw-bold d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px; min-width: 44px; background: #0284c7; color: #ffffff; border: 0; border-radius: 10px; padding: 8px 16px; white-space: nowrap; flex-shrink: 0;" aria-label="Share Living Motion video">
                                                 <i class="bi bi-share-fill" aria-hidden="true"></i>
                                                 <span>Share</span>
+                                            </button>
+                                            <button type="button" id="atgLivingVideoFeedBtn" class="btn btn-success fw-bold d-inline-flex align-items-center justify-content-center gap-2" data-spin="true" style="min-height: 44px; min-width: 44px; border-radius: 10px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;">
+                                                <span>📣 Share to Feed</span>
+                                            </button>
+                                            <button type="button" id="atgSetLivingAvatarBtn" class="btn fw-bold d-inline-flex align-items-center justify-content-center gap-2" data-spin="true" style="min-height: 44px; min-width: 44px; background: #78350f; color: #ffffff; border: 1px solid #f59e0b; border-radius: 10px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;">
+                                                <span>✨ Set as Living Profile</span>
                                             </button>
                                             <a id="atgLivingVideoDownloadLink" class="atg-btn-secondary flex-grow-1 text-decoration-none d-inline-flex align-items-center justify-content-center gap-2" download="living-motion-video.mp4" style="min-height: 44px; white-space: nowrap;">
                                                 <i class="bi bi-download" aria-hidden="true"></i>
@@ -1318,10 +1329,21 @@
         const statusEl = document.getElementById('atgLivingVideoStatusMsg');
         const wrapEl = document.getElementById('atgLivingVideoResultWrap');
         const videoEl = document.getElementById('atgLivingVideoPlayer');
+        const unmuteBtn = document.getElementById('atgLivingVideoUnmuteBtn');
         const dlLink = document.getElementById('atgLivingVideoDownloadLink');
         const shareVideoBtn = document.getElementById('atgLivingVideoShareBtn');
+        const feedPostBtn = document.getElementById('atgLivingVideoFeedBtn');
+        const setProfileBtn = document.getElementById('atgSetLivingAvatarBtn');
         const closeBtn = document.getElementById('atgLivingVideoCloseBtn');
         if (!genBtn) return;
+
+        if (unmuteBtn && videoEl) {
+            unmuteBtn.addEventListener('click', () => {
+                videoEl.muted = false;
+                videoEl.play().catch(() => {});
+                unmuteBtn.hidden = true;
+            });
+        }
 
         let ownVoiceBase64 = '';
         let mediaRec = null;
@@ -1421,6 +1443,8 @@
         };
 
         let lastGeneratedUrl = '';
+        let lastGeneratedPosterUrl = '';
+        let lastGeneratedPreset = 'warm_smile';
         let lastGeneratedFormat = 'portrait';
         let lastGeneratedFingerprint = '';
         let rawUploadedPhotoDataUrl = '';
@@ -1505,34 +1529,24 @@
 
         const shareStudioVideoUrl = async (url, filename, caption) => {
             if (!url) return;
-            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
-                await window.AtgLivingMotionShare.shareWhatsAppStory(url, {
+            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareVideoFile === 'function') {
+                await window.AtgLivingMotionShare.shareVideoFile(url, {
                     filename: filename,
                     title: 'Living Motion Video — myfamilyplatform.com',
                     caption: caption
                 });
                 return;
             }
-            const dlFallback = (hrefUrl) => {
-                const a = document.createElement('a');
-                a.href = hrefUrl;
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                if (window.swalToast) window.swalToast('Living Motion MP4 downloaded — ready to share!', 'success');
-            };
-            try {
-                const blob = await fetch(url, { credentials: 'same-origin' }).then(r => r.blob());
-                const file = new File([blob], filename, { type: 'video/mp4' });
-                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                    await navigator.share({ files: [file], title: 'Living Motion Video', text: caption });
-                    return;
-                }
-                dlFallback(URL.createObjectURL(blob));
-            } catch (err) {
-                if (!err || err.name !== 'AbortError') dlFallback(url);
-            }
+            const dlHref = url.indexOf('blob:') === 0
+                ? url
+                : '/api/heirloom/download-video?url=' + encodeURIComponent(url) + '&filename=' + encodeURIComponent(filename);
+            const a = document.createElement('a');
+            a.href = dlHref;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            if (window.swalToast) window.swalToast('Living Motion MP4 downloaded — ready to share!', 'success');
         };
 
         const runStudioGeneration = async (overrideFormat) => {
@@ -1606,18 +1620,40 @@
                 }
 
                 if (res.video_url && videoEl && wrapEl) {
+                    const dlName = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
+                    const hasAudio = Boolean(res.audio_url || res.has_audio);
                     lastGeneratedUrl = res.video_url;
+                    lastGeneratedPosterUrl = res.poster_url || '';
+                    lastGeneratedPreset = preset;
                     lastGeneratedFormat = res.output_format || chosenFormat;
                     lastGeneratedFingerprint = reqFp;
                     videoEl.src = res.video_url;
-                    videoEl.loop = !(res.audio_url || res.has_audio);
                     if (res.poster_url) videoEl.poster = res.poster_url;
                     wrapEl.hidden = false;
+                    if (unmuteBtn) unmuteBtn.hidden = true;
                     if (dlLink) {
-                        dlLink.href = res.video_url;
-                        dlLink.download = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
+                        dlLink.href = (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.buildDownloadUrl === 'function')
+                            ? window.AtgLivingMotionShare.buildDownloadUrl(res.video_url, dlName, false)
+                            : ('/api/heirloom/download-video?url=' + encodeURIComponent(res.video_url) + '&filename=' + encodeURIComponent(dlName));
+                        dlLink.download = dlName;
                     }
-                    videoEl.play().catch(() => {});
+                    if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.prefetchVideoFile === 'function') {
+                        window.AtgLivingMotionShare.prefetchVideoFile(res.video_url, dlName).catch(() => {});
+                    }
+                    if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.autoplayVideo === 'function') {
+                        window.AtgLivingMotionShare.autoplayVideo(videoEl, hasAudio, (mutedFallback) => {
+                            if (unmuteBtn) unmuteBtn.hidden = !mutedFallback;
+                        });
+                    } else {
+                        videoEl.loop = !hasAudio;
+                        videoEl.muted = !hasAudio;
+                        videoEl.playsInline = true;
+                        videoEl.play().catch(() => {
+                            videoEl.muted = true;
+                            if (unmuteBtn && hasAudio) unmuteBtn.hidden = false;
+                            videoEl.play().catch(() => {});
+                        });
+                    }
                     const fastNote = res.keyframes_reused ? ' ⚡ Fast re-take (reused facial frames)' : '';
                     setStudioStatus('✅ Photo-to-video ready (' + (res.provider_label || 'ATG Neural Motion') + ')' + fastNote + '!', false);
                     if (typeof wrapEl.scrollIntoView === 'function') {
@@ -1682,12 +1718,86 @@
         });
 
         if (shareVideoBtn) {
-            shareVideoBtn.addEventListener('click', async () => {
+            shareVideoBtn.addEventListener('click', () => {
                 if (!lastGeneratedUrl) return;
                 const preset = presetSel ? presetSel.value : 'warm_smile';
                 const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'Made by myfamilyplatform.com';
                 const fname = 'living-motion-' + (lastGeneratedFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
-                await shareStudioVideoUrl(lastGeneratedUrl, fname, cap);
+                shareStudioVideoUrl(lastGeneratedUrl, fname, cap);
+            });
+        }
+
+        if (feedPostBtn) {
+            feedPostBtn.addEventListener('click', async () => {
+                if (!lastGeneratedUrl || feedPostBtn.disabled) return;
+                const origHtml = feedPostBtn.innerHTML;
+                feedPostBtn.innerHTML = '<span class="st-spinner-border me-2" role="status" aria-hidden="true"></span><span>Sharing to Feed…</span>';
+                feedPostBtn.disabled = true;
+                try {
+                    const token = document.querySelector('input[name="token"]')?.value ||
+                        document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    const typedTribute = tributeInputEl ? tributeInputEl.value.trim() : '';
+                    const caption = typedTribute
+                        ? '🎬 "' + typedTribute + '" — Made by myfamilyplatform.com ✨'
+                        : '🎬 Living Motion portrait — Made by myfamilyplatform.com ✨';
+                    const out = await fetch('/api/heirloom/publish-to-feed', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                        body: JSON.stringify({
+                            token: token,
+                            csrf_token: token,
+                            video_url: lastGeneratedUrl,
+                            caption: caption,
+                            mode_label: 'Living Motion Video'
+                        })
+                    }).then(r => r.json());
+                    if (!out || out.success === false) {
+                        throw new Error((out && (out.error || out.message)) || 'Unable to post Living Motion video to feed.');
+                    }
+                    setStudioStatus('✅ Posted to your Family Feed!', false);
+                    if (window.swalToast) window.swalToast('Living Motion video posted to your Family Feed!', 'success');
+                } catch (err) {
+                    if (window.swalToast) window.swalToast(String((err && err.message) || err), 'error');
+                } finally {
+                    feedPostBtn.disabled = false;
+                    feedPostBtn.innerHTML = origHtml;
+                }
+            });
+        }
+
+        if (setProfileBtn) {
+            setProfileBtn.addEventListener('click', async () => {
+                if (!lastGeneratedUrl || setProfileBtn.disabled) return;
+                const origHtml = setProfileBtn.innerHTML;
+                setProfileBtn.innerHTML = '<span class="st-spinner-border me-2" role="status" aria-hidden="true"></span><span>Saving Profile…</span>';
+                setProfileBtn.disabled = true;
+                try {
+                    const token = document.querySelector('input[name="token"]')?.value ||
+                        document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    const out = await fetch('/api/heirloom/set-profile-video', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                        body: JSON.stringify({
+                            token: token,
+                            csrf_token: token,
+                            video_url: lastGeneratedUrl,
+                            poster_url: lastGeneratedPosterUrl,
+                            motion_preset: lastGeneratedPreset
+                        })
+                    }).then(r => r.json());
+                    if (!out || out.success === false) {
+                        throw new Error((out && (out.error || out.message)) || 'Unable to save Living Motion profile picture.');
+                    }
+                    setStudioStatus('✅ Set as your Living Motion Profile Picture! Open Profile or Feed to see it live.', false);
+                    if (window.swalToast) window.swalToast('Living Motion Profile Picture is now live on your profile and feed posts!', 'success');
+                } catch (err) {
+                    if (window.swalToast) window.swalToast(String((err && err.message) || err), 'error');
+                } finally {
+                    setProfileBtn.disabled = false;
+                    setProfileBtn.innerHTML = origHtml;
+                }
             });
         }
 

@@ -68,6 +68,9 @@ $router->map('POST', '/api/heirloom/publish-to-feed', 'App\controller\members\Li
 $router->map('POST', '/api/heirloom/generate-video', 'App\controller\members\LivingHeirloomController@generateVideo', 'api_heirloom_generate_video');
 $router->map('GET', '/api/heirloom/video-status/[*:jobId]', 'App\controller\members\LivingHeirloomController@videoStatus', 'api_heirloom_video_status');
 $router->map('GET', '/api/heirloom/sidecar-status', 'App\controller\members\LivingHeirloomController@sidecarStatus', 'api_heirloom_sidecar_status');
+$router->map('GET', '/api/heirloom/download-video', 'App\controller\members\LivingHeirloomController@downloadVideo', 'api_heirloom_download_video');
+$router->map('POST', '/api/heirloom/set-profile-video', 'App\controller\members\LivingHeirloomController@setProfileVideo', 'api_heirloom_set_profile_video');
+$router->map('POST', '/api/heirloom/clear-profile-video', 'App\controller\members\LivingHeirloomController@clearProfileVideo', 'api_heirloom_clear_profile_video');
 
 // Backward-compatible aliases for tribunal endpoints
 $router->map('POST', '/api/fun-place/file-dispute', 'App\controller\members\FamilyRoundTableController@fileDispute', 'alias_fun_place_file_dispute');

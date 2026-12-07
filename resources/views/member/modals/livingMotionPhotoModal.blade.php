@@ -266,7 +266,10 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                 <!-- Top 60%: Full-Width Hero Image / Video Stage -->
                 <div class="lm-photo-modal-stage">
                     <img id="lmModalSourceImg" src="" alt="Selected photo preview" style="width:100%; height:100%; object-fit:contain; display:block; background:#090d16;">
-                    <video id="lmModalVideoPlayer" class="d-none w-100 h-100" controls autoplay playsinline style="object-fit:contain; display:block; background:#090d16;"></video>
+                    <video id="lmModalVideoPlayer" class="d-none w-100 h-100" controls autoplay muted loop playsinline webkit-playsinline preload="auto" style="object-fit:contain; display:block; background:#090d16;"></video>
+                    <button type="button" id="lmModalUnmuteBtn" class="btn btn-sm fw-bold rounded-pill px-3 position-absolute bottom-0 end-0 m-2 d-none" style="min-height:44px; min-width:44px; background:#0f172a; color:#fde68a; border:1px solid #f59e0b; z-index:4; white-space:nowrap;">
+                        🔇 Tap for Sound
+                    </button>
                     <div id="lmModalGeneratingOverlay" class="lm-photo-modal-overlay d-none" role="status" aria-live="polite">
                         <div class="spinner-border text-warning" role="status" aria-hidden="true"></div>
                         <div id="lmModalOverlayTitle" class="fw-bold" style="font-size:14px;">Generating Living Video…</div>
@@ -391,6 +394,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
 
     var sourceImg = document.getElementById('lmModalSourceImg');
     var videoPlayer = document.getElementById('lmModalVideoPlayer');
+    var unmuteBtn = document.getElementById('lmModalUnmuteBtn');
     var overlayEl = document.getElementById('lmModalGeneratingOverlay');
     var statusText = document.getElementById('lmModalStatusText');
     var presetBtns = modalEl.querySelectorAll('[data-lm-preset]');
@@ -417,6 +421,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var activePreset = 'warm_smile';
     var activeVideoResult = null;
     var activeVideoFingerprint = '';
+    var cachedModalShareFile = null;
     var ownVoiceBase64 = '';
     var voiceObjectUrl = '';
     var mediaRec = null;
@@ -559,6 +564,8 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         activeCaption = caption || '';
         activeVideoResult = null;
         activeVideoFingerprint = '';
+        cachedModalShareFile = null;
+        if (unmuteBtn) unmuteBtn.classList.add('d-none');
         selectPreset('warm_smile');
         if (groupCheck) groupCheck.checked = false;
         if (formatSelect) formatSelect.value = 'portrait';
@@ -829,16 +836,45 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             activeVideoFingerprint = reqFingerprint;
             if (sourceImg) sourceImg.classList.add('d-none');
             if (videoPlayer) {
+                var modalHasAudio = Boolean(res.audio_url || res.has_audio);
+                if (unmuteBtn) unmuteBtn.classList.add('d-none');
                 videoPlayer.src = res.video_url;
-                videoPlayer.loop = !(res.audio_url || res.has_audio);
                 if (res.poster_url) videoPlayer.poster = res.poster_url;
                 videoPlayer.classList.remove('d-none');
-                videoPlayer.play().catch(function () {});
+                if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.autoplayVideo === 'function') {
+                    window.AtgLivingMotionShare.autoplayVideo(videoPlayer, modalHasAudio, function (mutedFallback) {
+                        if (unmuteBtn) unmuteBtn.classList.toggle('d-none', !mutedFallback);
+                    });
+                } else {
+                    videoPlayer.loop = !modalHasAudio;
+                    videoPlayer.muted = !modalHasAudio;
+                    videoPlayer.playsInline = true;
+                    videoPlayer.play().catch(function () {
+                        videoPlayer.muted = true;
+                        if (unmuteBtn && modalHasAudio) unmuteBtn.classList.remove('d-none');
+                        videoPlayer.play().catch(function () {});
+                    });
+                }
             }
+            var dlName = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + activePreset + '.mp4';
+            var dlProxyUrl = (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.buildDownloadUrl === 'function')
+                ? window.AtgLivingMotionShare.buildDownloadUrl(res.video_url, dlName, false)
+                : ('/api/heirloom/download-video?url=' + encodeURIComponent(res.video_url) + '&filename=' + encodeURIComponent(dlName));
             if (downloadBtn) {
-                downloadBtn.href = res.video_url;
-                downloadBtn.download = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + activePreset + '.mp4';
+                downloadBtn.href = dlProxyUrl;
+                downloadBtn.download = dlName;
                 downloadBtn.classList.remove('d-none');
+            }
+            cachedModalShareFile = null;
+            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.prefetchVideoFile === 'function') {
+                window.AtgLivingMotionShare.prefetchVideoFile(res.video_url, dlName).then(function (f) {
+                    cachedModalShareFile = f;
+                }).catch(function () {});
+            } else {
+                var inlineProxy = '/api/heirloom/download-video?url=' + encodeURIComponent(res.video_url) + '&filename=' + encodeURIComponent(dlName) + '&inline=1';
+                fetch(inlineProxy, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
+                    if (b) cachedModalShareFile = new File([b], dlName, { type: 'video/mp4' });
+                }).catch(function () {});
             }
             if (nativeShareBtn) nativeShareBtn.classList.remove('d-none');
             if (shareFeedBtn) shareFeedBtn.classList.remove('d-none');
@@ -868,7 +904,9 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
 
     function shareOrDownloadStoryFile(videoUrl, filename, caption) {
         var dlFallback = function (blobOrUrl) {
-            var href = typeof blobOrUrl === 'string' ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+            var href = typeof blobOrUrl === 'string'
+                ? ('/api/heirloom/download-video?url=' + encodeURIComponent(blobOrUrl) + '&filename=' + encodeURIComponent(filename))
+                : URL.createObjectURL(blobOrUrl);
             var a = document.createElement('a');
             a.href = href;
             a.download = filename;
@@ -882,7 +920,8 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                 window.swalToast('9:16 WhatsApp Story MP4 downloaded — open WhatsApp Status or Chat and attach the saved video.', 'success');
             }
         };
-        return fetch(videoUrl, { credentials: 'same-origin' })
+        var inlineProxy = '/api/heirloom/download-video?url=' + encodeURIComponent(videoUrl) + '&filename=' + encodeURIComponent(filename) + '&inline=1';
+        return fetch(inlineProxy, { credentials: 'same-origin' })
             .then(function (r) { return r.blob(); })
             .then(function (blob) {
                 var f = new File([blob], filename, { type: 'video/mp4' });
@@ -923,14 +962,28 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         });
     }
 
+    if (unmuteBtn && videoPlayer) {
+        unmuteBtn.addEventListener('click', function () {
+            videoPlayer.muted = false;
+            videoPlayer.play().catch(function () {});
+            unmuteBtn.classList.add('d-none');
+        });
+    }
+
     if (nativeShareBtn) {
         nativeShareBtn.addEventListener('click', function () {
             if (!activeVideoResult || !activeVideoResult.video_url) return;
             var cap = (tributeInput && tributeInput.value.trim()) || activeCaption || 'Made by myfamilyplatform.com';
             var fmtPrefix = (activeVideoResult.output_format === 'story_9_16') ? 'story-9x16-' : '';
             var fname = 'living-motion-' + fmtPrefix + activePreset + '.mp4';
-            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
-                window.AtgLivingMotionShare.shareWhatsAppStory(activeVideoResult.video_url, {
+            if (cachedModalShareFile && navigator.share && navigator.canShare && navigator.canShare({ files: [cachedModalShareFile] })) {
+                navigator.share({ files: [cachedModalShareFile], title: 'Family Living Motion Video', text: cap }).catch(function (err) {
+                    if (!err || err.name !== 'AbortError') shareOrDownloadStoryFile(activeVideoResult.video_url, fname, cap);
+                });
+                return;
+            }
+            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareVideoFile === 'function') {
+                window.AtgLivingMotionShare.shareVideoFile(activeVideoResult.video_url, {
                     filename: fname,
                     title: 'Family Living Motion Video',
                     caption: cap

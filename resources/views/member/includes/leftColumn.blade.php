@@ -59,7 +59,25 @@
                                 : '/resources/images/profile/' . $rawLeftAvatar,
                             240
                         );
+                        $leftLivingVideo = trim((string)($data['living_avatar_url'] ?? ''));
                     @endphp
+                    @if($leftLivingVideo !== '')
+                        <video src="{{ $leftLivingVideo }}"
+                               poster="{{ $leftAvatarSrc }}"
+                               class="avatar profileImg profile-avatar-interactive shadow-sm"
+                               id="leftColProfileLivingVideo"
+                               width="105"
+                               height="105"
+                               autoplay
+                               muted
+                               loop
+                               playsinline
+                               webkit-playsinline
+                               preload="auto"
+                               aria-label="{{ ucwords(strtolower($data['firstName'] ?? '')) }} living profile video"
+                               onerror="this.style.display='none'; var imgEl=document.getElementById('leftColProfileAvatar'); if(imgEl) imgEl.style.display='block';"
+                               style="width: 105px; height: 105px; border-radius: 50%; border: 4px solid #f59e0b; object-fit: cover; background: #0f172a; margin: 0 auto; display: block;"></video>
+                    @endif
                     <img src="{{ $leftAvatarSrc }}" 
                          alt="{{ ucwords(strtolower($data['firstName'] ?? '')) }} {{ ucwords(strtolower($data['lastName'] ?? '')) }}" 
                          class="avatar profileImg profile-avatar-interactive shadow-sm" 
@@ -72,7 +90,7 @@
                          data-profile-name="{{ ucwords(strtolower($data['firstName'] ?? '')) }} {{ ucwords(strtolower($data['lastName'] ?? '')) }}"
                          data-profile-subtitle="{{ $leftAvatarSubtitle }}"
                          data-can-edit="true"
-                         style="width: 105px; height: 105px; border-radius: 50%; border: 4px solid var(--card-bg); object-fit: cover; object-position: {{ $isCustomLeftAvatar ? 'center 35%' : 'center center' }}; transition: object-position 0.25s ease-out; background: var(--card-bg); margin: 0 auto; display: block;">
+                         style="width: 105px; height: 105px; border-radius: 50%; border: 4px solid var(--card-bg); object-fit: cover; object-position: {{ $isCustomLeftAvatar ? 'center 35%' : 'center center' }}; transition: object-position 0.25s ease-out; background: var(--card-bg); margin: 0 auto; display: {{ $leftLivingVideo !== '' ? 'none' : 'block' }};">
                     
                     <!-- Zoom Cue (subtle on hover only) -->
                     <div class="avatar-zoom-cue" aria-hidden="true" title="Enlarge photo">

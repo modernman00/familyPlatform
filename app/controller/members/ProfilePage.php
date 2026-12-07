@@ -70,6 +70,10 @@ final class ProfilePage extends ProcessImg
             // legacy server-side posts/comments/pics payload (unused by the template).
             $tProfileStartNs = hrtime(true);
             $data = $this->profileService->getProfileData($this->id, false);
+            $livingAvatarMap = \App\services\LivingMotionVideoService::getLivingAvatarsForUsers(\Src\Db::connect2(), [(string)$this->id]);
+            if (isset($livingAvatarMap[(string)$this->id]['video_url'])) {
+                $data['memberData']['living_avatar_url'] = $livingAvatarMap[(string)$this->id]['video_url'];
+            }
             $tProfileMs = (hrtime(true) - $tProfileStartNs) / 1e6;
 
             // clean session assignment
@@ -212,6 +216,7 @@ final class ProfilePage extends ProcessImg
                 'firstName' => (string)($data['memberData']['firstName'] ?? ''),
                 'lastName' => (string)($data['memberData']['lastName'] ?? ''),
                 'avatar' => (string)($data['memberData']['img'] ?? $data['memberData']['profilePics'] ?? ''),
+                'livingAvatarUrl' => (string)($data['memberData']['living_avatar_url'] ?? ''),
                 'csrfToken' => (string)($_SESSION['token'] ?? ''),
                 'kinshipHonorifics' => $kinshipHonorificsPref,
                 'familyRoster' => $data['familyRoster'] ?? [],

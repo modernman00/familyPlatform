@@ -298,8 +298,39 @@
                                 </label>
                                 <input type="file" class="form-control" id="img" name="img" style="display: none;" accept="image/*">
                             </div>
-                            <p class="hint-text mt-2 mb-0">Tap the camera to change photo</p>
+                            <p class="hint-text mt-2 mb-2">Tap the camera to change photo</p>
+                            <div class="d-flex flex-wrap justify-content-center gap-2">
+                                <a href="/member/emoji-studio" class="btn btn-sm fw-bold rounded-pill px-3 d-inline-flex align-items-center gap-1" style="min-height: 44px; min-width: 44px; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; white-space: nowrap;">
+                                    <span>🎬 Animate Profile Picture</span>
+                                </a>
+                                @if(!empty($data['living_avatar_url']))
+                                    <button type="button" id="clearLivingAvatarBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" style="min-height: 44px; min-width: 44px; white-space: nowrap;">
+                                        Use Static Photo
+                                    </button>
+                                @endif
+                            </div>
                         </div>
+                        @if(!empty($data['living_avatar_url']))
+                        <script nonce="{{ csp_nonce($nonce ?? null) }}">
+                        document.getElementById('clearLivingAvatarBtn')?.addEventListener('click', function () {
+                            var btn = this;
+                            btn.disabled = true;
+                            var tok = document.querySelector('input[name="token"]')?.value || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                            fetch('/api/heirloom/clear-profile-video', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': tok, 'X-Requested-With': 'XMLHttpRequest' },
+                                body: JSON.stringify({ token: tok, csrf_token: tok })
+                            }).then(function (r) { return r.json(); }).then(function (res) {
+                                if (res && res.success) {
+                                    window.location.reload();
+                                } else {
+                                    btn.disabled = false;
+                                }
+                            }).catch(function () { btn.disabled = false; });
+                        });
+                        </script>
+                        @endif
 
                         <div class="form-container-box">
                             <!-- Personal Details -->
