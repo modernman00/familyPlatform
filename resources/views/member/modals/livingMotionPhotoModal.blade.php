@@ -145,6 +145,7 @@ define('LIVING_MOTION_PHOTO_MODAL_RENDERED', true);
 }
 #livingMotionPhotoModal #lmModalGenerateBtn,
 #livingMotionPhotoModal #lmModalWaStoryBtn,
+#livingMotionPhotoModal #lmModalNativeShareBtn,
 #livingMotionPhotoModal #lmModalShareFeedBtn,
 #livingMotionPhotoModal #lmModalDownloadBtn {
     min-height: 46px !important;
@@ -356,6 +357,12 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                                     title="Generate &amp; share a 9:16 WhatsApp Story MP4">
                                 <span>📲 9:16 WhatsApp Story</span>
                             </button>
+                            <button type="button" id="lmModalNativeShareBtn" class="btn fw-bold rounded-pill px-4 d-none d-inline-flex align-items-center gap-2"
+                                    style="min-height:46px; min-width:44px; background:#0284c7; color:#ffffff; border:0; white-space:nowrap; flex-shrink:0;"
+                                    aria-label="Share Living Motion video">
+                                <i class="bi bi-share-fill" aria-hidden="true"></i>
+                                <span>Share</span>
+                            </button>
                             <button type="button" id="lmModalShareFeedBtn" class="btn btn-success fw-bold rounded-pill px-4 d-none" data-spin="true"
                                     style="min-height:46px; min-width:44px; white-space:nowrap; flex-shrink:0;">
                                 <span>📣 Share to Feed</span>
@@ -401,6 +408,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var cinemaZoomCheck = document.getElementById('lmModalCinemaZoomCheck');
     var generateBtn = document.getElementById('lmModalGenerateBtn');
     var waStoryBtn = document.getElementById('lmModalWaStoryBtn');
+    var nativeShareBtn = document.getElementById('lmModalNativeShareBtn');
     var shareFeedBtn = document.getElementById('lmModalShareFeedBtn');
     var downloadBtn = document.getElementById('lmModalDownloadBtn');
 
@@ -565,6 +573,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             videoPlayer.classList.add('d-none');
         }
         if (overlayEl) overlayEl.classList.add('d-none');
+        if (nativeShareBtn) nativeShareBtn.classList.add('d-none');
         if (shareFeedBtn) shareFeedBtn.classList.add('d-none');
         if (downloadBtn) {
             downloadBtn.classList.add('d-none');
@@ -831,6 +840,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                 downloadBtn.download = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + activePreset + '.mp4';
                 downloadBtn.classList.remove('d-none');
             }
+            if (nativeShareBtn) nativeShareBtn.classList.remove('d-none');
             if (shareFeedBtn) shareFeedBtn.classList.remove('d-none');
             if (statusText) {
                 var fastNote = res.keyframes_reused ? ' ⚡ Fast re-take (reused facial frames)' : '';
@@ -910,6 +920,24 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                 waStoryBtn.disabled = false;
                 if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(waStoryBtn);
             });
+        });
+    }
+
+    if (nativeShareBtn) {
+        nativeShareBtn.addEventListener('click', function () {
+            if (!activeVideoResult || !activeVideoResult.video_url) return;
+            var cap = (tributeInput && tributeInput.value.trim()) || activeCaption || 'Made by myfamilyplatform.com';
+            var fmtPrefix = (activeVideoResult.output_format === 'story_9_16') ? 'story-9x16-' : '';
+            var fname = 'living-motion-' + fmtPrefix + activePreset + '.mp4';
+            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
+                window.AtgLivingMotionShare.shareWhatsAppStory(activeVideoResult.video_url, {
+                    filename: fname,
+                    title: 'Family Living Motion Video',
+                    caption: cap
+                });
+                return;
+            }
+            shareOrDownloadStoryFile(activeVideoResult.video_url, fname, cap);
         });
     }
 

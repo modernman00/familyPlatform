@@ -26,6 +26,26 @@
 #atgLivingMotionVideoBar input.form-control::placeholder {
     text-transform: none !important;
 }
+#atgLivingVideoStatusMsg:not(:empty) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #f59e0b;
+    background: #0f172a;
+    color: #fef3c7 !important;
+    font-weight: 600;
+    scroll-margin-top: 90px;
+}
+#atgLivingVideoResultWrap {
+    scroll-margin-top: 90px;
+    scroll-margin-bottom: 110px;
+    background: #020617;
+    border: 1.5px solid #f59e0b;
+    border-radius: 14px;
+    padding: 10px;
+}
 </style>
 @endpush
 
@@ -423,6 +443,26 @@
                                             <span>📲 9:16 WhatsApp Story</span>
                                         </button>
                                     </div>
+                                    <div id="atgLivingVideoStatusMsg" class="small my-2" role="status" aria-live="polite"></div>
+                                    <div id="atgLivingVideoResultWrap" class="my-2" hidden>
+                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                            <span class="badge rounded-pill" style="background: #b45309; color: #ffffff; font-size: 0.75rem; padding: 6px 10px;">🎬 Your Living Video is Ready</span>
+                                        </div>
+                                        <video id="atgLivingVideoPlayer" class="w-100 rounded-3" controls autoplay playsinline style="background:#0f172a; max-height: 420px;"></video>
+                                        <div class="d-flex flex-wrap gap-2 mt-2">
+                                            <button type="button" id="atgLivingVideoShareBtn" class="btn fw-bold d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px; min-width: 44px; background: #0284c7; color: #ffffff; border: 0; border-radius: 10px; padding: 8px 16px; white-space: nowrap; flex-shrink: 0;" aria-label="Share Living Motion video">
+                                                <i class="bi bi-share-fill" aria-hidden="true"></i>
+                                                <span>Share</span>
+                                            </button>
+                                            <a id="atgLivingVideoDownloadLink" class="atg-btn-secondary flex-grow-1 text-decoration-none d-inline-flex align-items-center justify-content-center gap-2" download="living-motion-video.mp4" style="min-height: 44px; white-space: nowrap;">
+                                                <i class="bi bi-download" aria-hidden="true"></i>
+                                                <span>Download MP4</span>
+                                            </a>
+                                            <button type="button" id="atgLivingVideoCloseBtn" class="atg-btn-secondary" style="min-height: 44px; min-width: 44px; white-space: nowrap;">
+                                                <span>Hide Player</span>
+                                            </button>
+                                        </div>
+                                    </div>
                                     <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
                                         <button type="button" id="atgLivingRecordVoiceBtn" class="btn btn-sm fw-bold rounded-pill px-3" style="min-height: 44px; min-width: 44px; background: #be123c; color: #ffffff; border: 0; white-space: nowrap; flex-shrink: 0;">
                                             🎙️ Record My Voice
@@ -466,18 +506,6 @@
                                             <input type="checkbox" id="atgLivingCinemaZoomCheck" checked style="width: 17px; height: 17px; accent-color: #b45309;">
                                             <span>🎥 Cinema Zoom</span>
                                         </label>
-                                    </div>
-                                    <div id="atgLivingVideoStatusMsg" class="small mt-2 text-muted" aria-live="polite"></div>
-                                    <div id="atgLivingVideoResultWrap" class="mt-2" hidden>
-                                        <video id="atgLivingVideoPlayer" class="w-100 rounded-3" controls autoplay playsinline style="background:#0f172a;"></video>
-                                        <div class="d-flex flex-wrap gap-2 mt-2">
-                                            <a id="atgLivingVideoDownloadLink" class="atg-btn-secondary flex-grow-1 text-decoration-none d-inline-flex align-items-center justify-content-center" download="living-motion-video.mp4" style="min-height: 44px; white-space: nowrap;">
-                                                <span>⬇️ Download Video</span>
-                                            </a>
-                                            <button type="button" id="atgLivingVideoCloseBtn" class="atg-btn-secondary" style="min-height: 44px; min-width: 44px; white-space: nowrap;">
-                                                <span>Back to Stage</span>
-                                            </button>
-                                        </div>
                                     </div>
                                 </div>
 
@@ -694,7 +722,7 @@
     {{-- Floating PiP & Expandable Preview for Living Photo --}}
     @include('member.includes.studioPip', [
         'mode' => 'canvas',
-        'title' => 'Living photo preview',
+        'title' => 'Preview',
         'blockedExpr' => '!livingPhotoTabActive',
         'hasVideoControls' => false,
     ])
@@ -1022,8 +1050,8 @@
                 return;
             }
             btn.dataset.busy = '1';
-            btn.disabled = true;
             if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(btn);
+            btn.disabled = true;
             try {
                 if (mode === 'download') {
                     await livingStage.downloadAnimatedVideo();
@@ -1222,8 +1250,8 @@
                 return;
             }
             btn.dataset.busy = '1';
-            btn.disabled = true;
             if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(btn);
+            btn.disabled = true;
             if (statusEl) statusEl.textContent = 'Submitting portrait to ATG Neural GPU worker…';
 
             try {
@@ -1291,6 +1319,7 @@
         const wrapEl = document.getElementById('atgLivingVideoResultWrap');
         const videoEl = document.getElementById('atgLivingVideoPlayer');
         const dlLink = document.getElementById('atgLivingVideoDownloadLink');
+        const shareVideoBtn = document.getElementById('atgLivingVideoShareBtn');
         const closeBtn = document.getElementById('atgLivingVideoCloseBtn');
         if (!genBtn) return;
 
@@ -1457,22 +1486,87 @@
             ].join('|');
         };
 
+        const setStudioStatus = (text, spinning) => {
+            if (!statusEl) return;
+            statusEl.textContent = '';
+            if (!text) return;
+            if (spinning) {
+                const sp = document.createElement('span');
+                sp.className = 'st-spinner-border';
+                sp.style.width = '1em';
+                sp.style.height = '1em';
+                sp.setAttribute('aria-hidden', 'true');
+                statusEl.appendChild(sp);
+            }
+            const span = document.createElement('span');
+            span.textContent = text;
+            statusEl.appendChild(span);
+        };
+
+        const shareStudioVideoUrl = async (url, filename, caption) => {
+            if (!url) return;
+            if (window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
+                await window.AtgLivingMotionShare.shareWhatsAppStory(url, {
+                    filename: filename,
+                    title: 'Living Motion Video — myfamilyplatform.com',
+                    caption: caption
+                });
+                return;
+            }
+            const dlFallback = (hrefUrl) => {
+                const a = document.createElement('a');
+                a.href = hrefUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                if (window.swalToast) window.swalToast('Living Motion MP4 downloaded — ready to share!', 'success');
+            };
+            try {
+                const blob = await fetch(url, { credentials: 'same-origin' }).then(r => r.blob());
+                const file = new File([blob], filename, { type: 'video/mp4' });
+                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: 'Living Motion Video', text: caption });
+                    return;
+                }
+                dlFallback(URL.createObjectURL(blob));
+            } catch (err) {
+                if (!err || err.name !== 'AbortError') dlFallback(url);
+            }
+        };
+
         const runStudioGeneration = async (overrideFormat) => {
             if (genBtn.dataset.busy === '1') return null;
             const canvas = document.getElementById('atgPhotoLivingCanvas');
             if (!canvas) return null;
 
-            genBtn.dataset.busy = '1';
-            genBtn.disabled = true;
-            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(genBtn);
+            const origGenHtml = genBtn.innerHTML;
+            const origWaHtml = waStoryBtn ? waStoryBtn.innerHTML : '';
             const chosenFormat = overrideFormat || (formatSel ? formatSel.value : 'portrait');
             const preset = presetSel ? presetSel.value : 'warm_smile';
             const isGroup = Boolean((groupChk && groupChk.checked) || preset === 'group_celebration');
             const reqFp = computeStudioFingerprint(chosenFormat);
-            if (statusEl) {
-                statusEl.textContent = chosenFormat === 'story_9_16'
-                    ? 'Compiling 9:16 WhatsApp Story MP4…'
-                    : (isGroup ? 'Animating subtle group micro-expressions & camera push-in…' : 'Generating neural motion frames & video…');
+
+            genBtn.dataset.busy = '1';
+            genBtn.disabled = true;
+            genBtn.setAttribute('aria-busy', 'true');
+            if (overrideFormat === 'story_9_16' && waStoryBtn) {
+                waStoryBtn.disabled = true;
+                waStoryBtn.setAttribute('aria-busy', 'true');
+                waStoryBtn.innerHTML = '<span class="st-spinner-border me-2" role="status" aria-hidden="true"></span><span>Building 9:16 Story…</span>';
+            } else {
+                genBtn.innerHTML = '<span class="st-spinner-border me-2" role="status" aria-hidden="true"></span><span>Generating video…</span>';
+                if (waStoryBtn) waStoryBtn.disabled = true;
+            }
+
+            setStudioStatus(
+                chosenFormat === 'story_9_16'
+                    ? 'Compiling 9:16 WhatsApp Story MP4 (usually 10–25s)…'
+                    : (isGroup ? 'Animating subtle group micro-expressions & camera push-in (10–25s)…' : 'Generating neural motion frames & MP4 video (10–25s)…'),
+                true
+            );
+            if (statusEl && typeof statusEl.scrollIntoView === 'function') {
+                statusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
 
             try {
@@ -1507,6 +1601,7 @@
                     throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
                 }
                 if (res.status === 'processing' && res.job_id) {
+                    setStudioStatus('Rendering HD video with FFmpeg… almost ready!', true);
                     res = await pollJob(res.job_id);
                 }
 
@@ -1523,10 +1618,12 @@
                         dlLink.download = 'living-motion-' + (chosenFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
                     }
                     videoEl.play().catch(() => {});
-                    if (statusEl) {
-                        const fastNote = res.keyframes_reused ? ' ⚡ Fast re-take (reused facial frames)' : '';
-                        statusEl.textContent = '✅ Photo-to-video ready (' + (res.provider_label || 'ATG Neural Motion') + ')' + fastNote + '!';
+                    const fastNote = res.keyframes_reused ? ' ⚡ Fast re-take (reused facial frames)' : '';
+                    setStudioStatus('✅ Photo-to-video ready (' + (res.provider_label || 'ATG Neural Motion') + ')' + fastNote + '!', false);
+                    if (typeof wrapEl.scrollIntoView === 'function') {
+                        wrapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }
+                    if (window.swalToast) window.swalToast('Your Living Motion video is ready!', 'success');
                     return res;
                 } else if (Array.isArray(res.keyframes) && res.keyframes.length > 0 && typeof window.AtgLivingMotionEngine === 'function') {
                     const tempCanvas = document.createElement('canvas');
@@ -1550,21 +1647,33 @@
                             dlLink.download = 'living-motion-' + preset + '.' + recorded.extension;
                         }
                         videoEl.play().catch(() => {});
+                        if (typeof wrapEl.scrollIntoView === 'function') {
+                            wrapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
                     }
-                    if (statusEl) statusEl.textContent = '✅ Photo-to-video ready (WebGL2 Delaunay Morph)!';
+                    setStudioStatus('✅ Photo-to-video ready (WebGL2 Delaunay Morph)!', false);
+                    if (window.swalToast) window.swalToast('Your Living Motion video is ready!', 'success');
                     return { video_url: blobUrl, output_format: chosenFormat };
                 } else {
                     throw new Error('No playable video frames were returned.');
                 }
             } catch (err) {
                 const msg = String((err && err.message) || err);
-                if (statusEl) statusEl.textContent = msg;
+                setStudioStatus('⚠️ ' + msg, false);
                 if (window.swalToast) window.swalToast(msg, 'error');
                 return null;
             } finally {
                 genBtn.dataset.busy = '';
                 genBtn.disabled = false;
-                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(genBtn);
+                genBtn.removeAttribute('aria-busy');
+                genBtn.innerHTML = origGenHtml;
+                if (waStoryBtn) {
+                    waStoryBtn.disabled = false;
+                    waStoryBtn.removeAttribute('aria-busy');
+                    if (overrideFormat === 'story_9_16' && origWaHtml) {
+                        waStoryBtn.innerHTML = origWaHtml;
+                    }
+                }
             }
         };
 
@@ -1572,12 +1681,20 @@
             runStudioGeneration();
         });
 
+        if (shareVideoBtn) {
+            shareVideoBtn.addEventListener('click', async () => {
+                if (!lastGeneratedUrl) return;
+                const preset = presetSel ? presetSel.value : 'warm_smile';
+                const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'Made by myfamilyplatform.com';
+                const fname = 'living-motion-' + (lastGeneratedFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
+                await shareStudioVideoUrl(lastGeneratedUrl, fname, cap);
+            });
+        }
+
         if (waStoryBtn) {
             waStoryBtn.addEventListener('click', async () => {
-                if (waStoryBtn.dataset.busy === '1') return;
+                if (waStoryBtn.dataset.busy === '1' || genBtn.dataset.busy === '1') return;
                 waStoryBtn.dataset.busy = '1';
-                waStoryBtn.disabled = true;
-                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(waStoryBtn);
                 if (formatSel) formatSel.value = 'story_9_16';
                 try {
                     const wantedFp = computeStudioFingerprint('story_9_16');
@@ -1585,18 +1702,13 @@
                         ? { video_url: lastGeneratedUrl }
                         : await runStudioGeneration('story_9_16');
                     const url = (res && res.video_url) || lastGeneratedUrl;
-                    if (url && window.AtgLivingMotionShare && typeof window.AtgLivingMotionShare.shareWhatsAppStory === 'function') {
+                    if (url) {
                         const preset = presetSel ? presetSel.value : 'warm_smile';
-                        await window.AtgLivingMotionShare.shareWhatsAppStory(url, {
-                            filename: 'family-story-9x16-' + preset + '.mp4',
-                            title: 'Living Avatar 9:16 Story',
-                            caption: (tributeInputEl && tributeInputEl.value.trim()) || 'Made on FamilyPlatform'
-                        });
+                        const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'Made by myfamilyplatform.com';
+                        await shareStudioVideoUrl(url, 'family-story-9x16-' + preset + '.mp4', cap);
                     }
                 } finally {
                     waStoryBtn.dataset.busy = '';
-                    waStoryBtn.disabled = false;
-                    if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(waStoryBtn);
                 }
             });
         }

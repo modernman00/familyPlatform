@@ -29,6 +29,7 @@ final class LivingMotionVideoService
     public const STALE_LOCAL_JOB_SECONDS = 180;
     public const DEFAULT_FFMPEG_MODE = 'lightweight';
     public const DEFAULT_FFMPEG_THREADS = 2;
+    public const BRAND_WATERMARK_TEXT = 'made by myfamilyplatform.com';
 
     public const TTS_VOICES = [
         'Kore'   => 'Warm Feminine',
@@ -922,10 +923,125 @@ final class LivingMotionVideoService
         return self::pcmToWav($pcm, $sampleRate, 1, 16);
     }
 
+    private static function resolveGdFontFile(): ?string
+    {
+        foreach ([
+            '/System/Library/Fonts/Supplemental/Arial.ttf',
+            '/System/Library/Fonts/Helvetica.ttc',
+            '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+        ] as $candidateFont) {
+            if (is_file($candidateFont)) {
+                return $candidateFont;
+            }
+        }
+        return null;
+    }
+
     /**
-     * Render a sharp translucent heritage caption overlay PNG for FFmpeg compositing.
+     * Render a subtle anti-aliased stadium pill advert badge ("made by myfamilyplatform.com").
      */
-    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 116): ?string
+    public static function renderBrandWatermarkPng(
+        int $width = 512,
+        int $height = 38,
+        string $label = self::BRAND_WATERMARK_TEXT,
+        bool $centred = false
+    ): ?string {
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
+            return null;
+        }
+        $safeW = max(160, $width);
+        $safeH = max(28, $height);
+        $clean = trim(preg_replace('/\s+/', ' ', strip_tags($label)) ?? '');
+        if ($clean === '') {
+            $clean = self::BRAND_WATERMARK_TEXT;
+        }
+
+        $img = @imagecreatetruecolor($safeW, $safeH);
+        if (!$img instanceof \GdImage) {
+            return null;
+        }
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+
+        $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefilledrectangle($img, 0, 0, $safeW, $safeH, $transparent);
+        }
+
+        $fontFile = self::resolveGdFontFile();
+        $fontSize = 9.0;
+        if ($fontFile !== null && function_exists('imagettfbbox') && function_exists('imagettftext')) {
+            $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $clean);
+            $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($clean) * 7;
+            $txtH = is_array($bbox) ? (int)abs($bbox[7] - $bbox[1]) : 12;
+        } else {
+            $txtW = strlen($clean) * imagefontwidth(2);
+            $txtH = imagefontheight(2);
+        }
+
+        $dotDia = 5;
+        $dotGap = 6;
+        $contentW = $dotDia + $dotGap + $txtW;
+        $pillPadX = 11;
+        $pillH = max(23, min($safeH - 6, $txtH + 10));
+        if ($pillH % 2 === 0) {
+            $pillH++;
+        }
+        $pillW = max($pillH + 4, min($safeW - 16, $contentW + $pillPadX * 2));
+        $pillY2 = $safeH - 6;
+        $pillY1 = max(2, $pillY2 - $pillH + 1);
+        $pillX1 = $centred
+            ? max(8, (int)round(($safeW - $pillW) / 2))
+            : max(8, ($safeW - 10) - $pillW);
+        $pillX2 = min($safeW - 8, $pillX1 + $pillW);
+
+        $radius = (int)(($pillH - 1) / 2);
+        $leftCx = $pillX1 + $radius;
+        $rightCx = max($leftCx, $pillX2 - $radius);
+        $cy = $pillY1 + $radius;
+
+        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 42);
+        $accentCol = imagecolorallocatealpha($img, 245, 158, 11, 14);
+        $textCol = imagecolorallocatealpha($img, 248, 250, 252, 8);
+        // Keep alphablending off while drawing the capsule base so overlapping circles & rect never double-darken
+        if ($bgCol !== false) {
+            imagefilledellipse($img, $leftCx, $cy, $pillH, $pillH, $bgCol);
+            imagefilledellipse($img, $rightCx, $cy, $pillH, $pillH, $bgCol);
+            imagefilledrectangle($img, $leftCx, $pillY1, $rightCx, $pillY1 + $pillH - 1, $bgCol);
+        }
+        imagealphablending($img, true);
+
+        $contentX = $pillX1 + (int)round(($pillW - $contentW) / 2);
+        if ($accentCol !== false) {
+            $dotCx = $contentX + 2;
+            imagefilledellipse($img, $dotCx, $cy, $dotDia, $dotDia, $accentCol);
+        }
+        if ($textCol !== false) {
+            $tx = $contentX + $dotDia + $dotGap;
+            if ($fontFile !== null && function_exists('imagettftext')) {
+                $ty = $pillY1 + (int)round(($pillH + $txtH) / 2) - 1;
+                @imagettftext($img, $fontSize, 0.0, $tx, $ty, $textCol, $fontFile, $clean);
+            } else {
+                $ty = $pillY1 + (int)round(($pillH - $txtH) / 2);
+                @imagestring($img, 2, $tx, $ty, $clean, $textCol);
+            }
+        }
+
+        ob_start();
+        imagepng($img);
+        $pngBytes = ob_get_clean();
+        imagedestroy($img);
+
+        return (is_string($pngBytes) && strlen($pngBytes) > 64) ? $pngBytes : null;
+    }
+
+    /**
+     * Render a sharp translucent heritage caption overlay PNG (plus small-print attribution) for FFmpeg compositing.
+     */
+    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 132): ?string
     {
         $clean = trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? '');
         if ($clean === '' || !function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
@@ -938,7 +1054,9 @@ final class LivingMotionVideoService
             return null;
         }
 
-        $img = @imagecreatetruecolor(max(120, $width), max(60, $height));
+        $safeW = max(120, $width);
+        $safeH = max(84, $height);
+        $img = @imagecreatetruecolor($safeW, $safeH);
         if (!$img instanceof \GdImage) {
             return null;
         }
@@ -947,38 +1065,28 @@ final class LivingMotionVideoService
 
         $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
         if ($transparent !== false) {
-            imagefilledrectangle($img, 0, 0, $width, $height, $transparent);
+            imagefilledrectangle($img, 0, 0, $safeW, $safeH, $transparent);
         }
         imagealphablending($img, true);
 
         $lineCount = count($lines);
-        $boxH = 26 + ($lineCount * 22);
-        $topY = max(8, $height - $boxH - 12);
+        $boxH = 42 + ($lineCount * 22);
+        $topY = max(8, $safeH - $boxH - 10);
         $padX = 16;
 
         $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 26);
         $borderCol = imagecolorallocatealpha($img, 245, 158, 11, 20);
         $whiteCol = imagecolorallocatealpha($img, 255, 255, 255, 0);
+        $brandCol = imagecolorallocatealpha($img, 253, 230, 138, 18);
 
         if ($bgCol !== false) {
-            imagefilledrectangle($img, $padX, $topY, $width - $padX, $topY + $boxH, $bgCol);
+            imagefilledrectangle($img, $padX, $topY, $safeW - $padX, $topY + $boxH, $bgCol);
         }
         if ($borderCol !== false) {
-            imagefilledrectangle($img, $padX, $topY, $width - $padX, $topY + 3, $borderCol);
+            imagefilledrectangle($img, $padX, $topY, $safeW - $padX, $topY + 3, $borderCol);
         }
 
-        $fontFile = null;
-        foreach ([
-            '/System/Library/Fonts/Supplemental/Arial.ttf',
-            '/System/Library/Fonts/Helvetica.ttc',
-            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
-        ] as $candidateFont) {
-            if (is_file($candidateFont)) {
-                $fontFile = $candidateFont;
-                break;
-            }
-        }
+        $fontFile = self::resolveGdFontFile();
 
         foreach ($lines as $i => $lineText) {
             if ($whiteCol === false) {
@@ -988,14 +1096,31 @@ final class LivingMotionVideoService
                 $fontSize = 13.0;
                 $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $lineText);
                 $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($lineText) * 8;
-                $x = max($padX + 12, (int)round(($width - $txtW) / 2));
+                $x = max($padX + 12, (int)round(($safeW - $txtW) / 2));
                 $y = $topY + 25 + ($i * 22);
                 @imagettftext($img, $fontSize, 0.0, $x, $y, $whiteCol, $fontFile, $lineText);
             } else {
                 $txtW = strlen($lineText) * 8;
-                $x = max($padX + 10, (int)round(($width - $txtW) / 2));
+                $x = max($padX + 10, (int)round(($safeW - $txtW) / 2));
                 $y = $topY + 12 + ($i * 20);
                 @imagestring($img, 4, $x, $y, $lineText, $whiteCol);
+            }
+        }
+
+        if ($brandCol !== false) {
+            $wmText = self::BRAND_WATERMARK_TEXT;
+            if ($fontFile !== null && function_exists('imagettftext')) {
+                $wmSize = 8.5;
+                $wmBox = @imagettfbbox($wmSize, 0.0, $fontFile, $wmText);
+                $wmW = is_array($wmBox) ? (int)abs($wmBox[2] - $wmBox[0]) : strlen($wmText) * 6;
+                $wmX = max($padX + 12, (int)round(($safeW - $wmW) / 2));
+                $wmY = $topY + $boxH - 7;
+                @imagettftext($img, $wmSize, 0.0, $wmX, $wmY, $brandCol, $fontFile, $wmText);
+            } else {
+                $wmW = strlen($wmText) * imagefontwidth(1);
+                $wmX = max($padX + 10, (int)round(($safeW - $wmW) / 2));
+                $wmY = $topY + $boxH - 14;
+                @imagestring($img, 1, $wmX, $wmY, $wmText, $brandCol);
             }
         }
 
@@ -1100,13 +1225,13 @@ final class LivingMotionVideoService
         $hasMusic = $musicAbsPath !== null && is_file($musicAbsPath) && filesize($musicAbsPath) > 0;
 
         $captionAbsPath = null;
-        if ($burnCaptions && $captionText !== '') {
-            $captionPng = self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 140 : 116);
-            if ($captionPng !== null) {
-                $capCandidate = $outputPath . '_cap.png';
-                if (@file_put_contents($capCandidate, $captionPng) !== false) {
-                    $captionAbsPath = $capCandidate;
-                }
+        $overlayPng = ($burnCaptions && $captionText !== '')
+            ? self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 156 : 132)
+            : self::renderBrandWatermarkPng($outW, 38, self::BRAND_WATERMARK_TEXT, $isStory);
+        if ($overlayPng !== null) {
+            $capCandidate = $outputPath . '_cap.png';
+            if (@file_put_contents($capCandidate, $overlayPng) !== false) {
+                $captionAbsPath = $capCandidate;
             }
         }
         $hasCaption = $captionAbsPath !== null && is_file($captionAbsPath) && filesize($captionAbsPath) > 0;
@@ -1163,16 +1288,25 @@ final class LivingMotionVideoService
 
                 $filterParts = [];
                 if ($isStory) {
-                    // 9:16 WhatsApp Story vertical canvas: blurred warm heritage backdrop + full aspect-preserved animated subject
+                    // 9:16 WhatsApp Story vertical canvas: blurred warm heritage backdrop + framed museum-grade inset subject
+                    $fgMaxW = max(240, $outW - 32);
+                    $fgMaxH = max(320, $outH - 64);
                     $filterParts[] = sprintf('[0:v]%s,split=2[fg0][bg0]', $motionChain);
-                    $filterParts[] = sprintf('[bg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:4,eq=brightness=-0.16:saturation=1.18[bg]', $outW, $outH, $outW, $outH);
-                    $filterParts[] = sprintf('[fg0]scale=%d:%d:force_original_aspect_ratio=decrease[fg]', $outW, $outH);
+                    $filterParts[] = sprintf('[bg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[bg]', $outW, $outH, $outW, $outH);
+                    $filterParts[] = sprintf('[fg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[fg]', $fgMaxW, $fgMaxH);
                     $storyCompose = "[bg][fg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
                     if ($cinematicPolish || $groupPhoto) {
                         $storyX = $groupPhoto
                             ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))'
                             : 'iw/2-(iw/zoom/2)';
-                        $storyCompose .= sprintf(",zoompan=z='min(1.05,1+0.00032*on)':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6", $storyX, $outW, $outH);
+                        $storyCompose .= sprintf(
+                            ",scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28",
+                            $storyX,
+                            $outW,
+                            $outH
+                        );
+                    } else {
+                        $storyCompose .= ',fade=t=in:st=0:d=0.28';
                     }
                     if ($capIdx !== null) {
                         $filterParts[] = $storyCompose . '[vmotion]';
@@ -1183,16 +1317,18 @@ final class LivingMotionVideoService
                 } else {
                     $vfBase = $motionChain;
                     if ($cinematicPolish || $groupPhoto) {
-                        // Gentle slow camera push-in + subtle horizontal parallax drift for group photos (zero face warping)
+                        // 2x Lanczos supersampling + sinusoidal ease-in-out push-in + subtle horizontal parallax drift
                         $panX = $groupPhoto
                             ? '(iw-iw/zoom)*(0.5+0.18*sin(on*0.022))'
                             : 'iw/2-(iw/zoom/2)';
                         $vfBase .= sprintf(
-                            ",zoompan=z='min(1.06,1+0.00036*on)':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6",
+                            ",scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28",
                             $panX,
                             $outW,
                             $outH
                         );
+                    } else {
+                        $vfBase .= ',fade=t=in:st=0:d=0.28';
                     }
                     if ($capIdx !== null) {
                         $filterParts[] = sprintf('[0:v]%s[vmotion]', $vfBase);
@@ -1205,14 +1341,14 @@ final class LivingMotionVideoService
                 $audioMap = null;
                 if ($voiceIdx !== null && $musicIdx !== null) {
                     $filterParts[] = sprintf('[%d:a]apad[va]', $voiceIdx);
-                    $filterParts[] = sprintf('[%d:a]volume=0.16[ma]', $musicIdx);
+                    $filterParts[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25[ma]', $musicIdx);
                     $filterParts[] = '[va][ma]amix=inputs=2:duration=first:dropout_transition=2[aout]';
                     $audioMap = '[aout]';
                 } elseif ($voiceIdx !== null) {
                     $filterParts[] = sprintf('[%d:a]apad[aout]', $voiceIdx);
                     $audioMap = '[aout]';
                 } elseif ($musicIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]volume=0.28[aout]', $musicIdx);
+                    $filterParts[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25[aout]', $musicIdx);
                     $audioMap = '[aout]';
                 }
 
@@ -1288,12 +1424,24 @@ final class LivingMotionVideoService
                     $offset += $segDur;
                 }
                 if ($isStory) {
+                    $fgMaxW2 = max(240, $outW - 32);
+                    $fgMaxH2 = max(320, $outH - 64);
                     $filters[] = '[vxf]split=2[sfg0][sbg0]';
-                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:4,eq=brightness=-0.16:saturation=1.18[sbg]', $outW, $outH, $outW, $outH);
-                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease[sfg]', $outW, $outH);
+                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
+                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW2, $fgMaxH2);
                     $storyCompose2 = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
                     if ($cinematicPolish || $groupPhoto) {
-                        $storyCompose2 .= sprintf(",zoompan=z='min(1.05,1+0.00032*on)':x='iw/2-(iw/zoom/2)':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6", $outW, $outH);
+                        $storyX2 = $groupPhoto
+                            ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))'
+                            : 'iw/2-(iw/zoom/2)';
+                        $storyCompose2 .= sprintf(
+                            ",scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28",
+                            $storyX2,
+                            $outW,
+                            $outH
+                        );
+                    } else {
+                        $storyCompose2 .= ',fade=t=in:st=0:d=0.28';
                     }
                     if ($capIdx2 !== null) {
                         $filters[] = $storyCompose2 . '[vst]';
@@ -1304,17 +1452,19 @@ final class LivingMotionVideoService
                 } else {
                     $motionTag = '[vxf]';
                     if ($cinematicPolish || $groupPhoto) {
-                        // Gentle slow camera push-in + subtle horizontal parallax drift (never warps background faces)
                         $xExpr = $groupPhoto
                             ? '(iw-iw/zoom)*(0.5+0.18*sin(on*0.022))'
                             : 'iw/2-(iw/zoom/2)';
                         $filters[] = sprintf(
-                            "[vxf]zoompan=z='min(1.06,1+0.00036*on)':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6[vpan]",
+                            "[vxf]scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28[vpan]",
                             $xExpr,
                             $outW,
                             $outH
                         );
                         $motionTag = '[vpan]';
+                    } else {
+                        $filters[] = '[vxf]fade=t=in:st=0:d=0.28[vfade]';
+                        $motionTag = '[vfade]';
                     }
                     if ($capIdx2 !== null) {
                         $filters[] = sprintf('%s[%d:v]overlay=0:H-h,scale=out_range=tv,format=yuv420p[vout]', $motionTag, $capIdx2);
@@ -1326,14 +1476,14 @@ final class LivingMotionVideoService
                 $audioMap2 = null;
                 if ($voiceIdx2 !== null && $musicIdx2 !== null) {
                     $filters[] = sprintf('[%d:a]apad[va]', $voiceIdx2);
-                    $filters[] = sprintf('[%d:a]volume=0.16[ma]', $musicIdx2);
+                    $filters[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25[ma]', $musicIdx2);
                     $filters[] = '[va][ma]amix=inputs=2:duration=first:dropout_transition=2[aout]';
                     $audioMap2 = '[aout]';
                 } elseif ($voiceIdx2 !== null) {
                     $filters[] = sprintf('[%d:a]apad[aout]', $voiceIdx2);
                     $audioMap2 = '[aout]';
                 } elseif ($musicIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]volume=0.28[aout]', $musicIdx2);
+                    $filters[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25[aout]', $musicIdx2);
                     $audioMap2 = '[aout]';
                 }
                 array_push($args2, '-filter_complex', implode(';', $filters), '-map', '[vout]');
@@ -1797,7 +1947,7 @@ final class LivingMotionVideoService
         ]));
 
         $cacheKey = hash('sha256', implode('|', [
-            'choreo_v4_story_group',
+            'choreo_v6_mgx',
             sha1($sourceJpeg),
             $activeProvider,
             $preset,

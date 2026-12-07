@@ -1114,6 +1114,21 @@ try {
         $failCount
     );
 
+    $wmPng = LivingMotionVideoService::renderBrandWatermarkPng(512, 38);
+    assertCond(
+        is_string($wmPng) && strlen($wmPng) > 100 && str_starts_with($wmPng, "\x89PNG"),
+        'renderBrandWatermarkPng produces valid RGBA PNG badge for made by myfamilyplatform.com',
+        $passCount,
+        $failCount
+    );
+    $wmStoryPng = LivingMotionVideoService::renderBrandWatermarkPng(576, 38, LivingMotionVideoService::BRAND_WATERMARK_TEXT, true);
+    assertCond(
+        is_string($wmStoryPng) && strlen($wmStoryPng) > 100 && str_starts_with($wmStoryPng, "\x89PNG"),
+        'renderBrandWatermarkPng produces valid centred 9:16 Story pill PNG badge',
+        $passCount,
+        $failCount
+    );
+
     // 7. Cleanup test DB records & files
     $del1 = $pdo->prepare("DELETE FROM family_living_heirlooms WHERE fam_code = ?");
     $del1->execute([$famCode]);
