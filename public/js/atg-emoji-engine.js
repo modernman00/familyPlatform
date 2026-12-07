@@ -945,24 +945,7 @@
                 this.loadPhotoFromUrl(initialProfileUrl, false);
             }
 
-            canvas.addEventListener('pointermove', e => {
-                const r = canvas.getBoundingClientRect();
-                pr.targetX = ((e.clientX - r.left) / (r.width || 1) - 0.5) * 0.24;
-                pr.targetY = ((e.clientY - r.top) / (r.height || 1) - 0.5) * 0.18;
-            });
-            canvas.addEventListener('pointerleave', () => {
-                pr.targetX = 0;
-                pr.targetY = 0;
-            });
-
-            // Tap on the Living Photo canvas to cycle fun expressions
-            canvas.addEventListener('click', () => {
-                const actions = ['smile', 'dance', 'wink', 'laugh', 'nod', 'love'];
-                const next = actions[Math.floor(Math.random() * actions.length)];
-                self.playPhotoReaction(next);
-            });
-
-            // Bind Before/After vs Living Motion view mode switcher & draggable split slider
+            // Bind Before/After split-comparison draggable slider
             this.bindPhotoCompareSlider();
 
             // Bind Avatar Art Style Cards (6 styles + Original Photo reset chip)
@@ -1051,25 +1034,6 @@
             // Bind Webcam Snapshot capture & drag-and-drop upload
             this.bindPhotoCameraAndDrop();
 
-            // Bind Living Photo expression buttons (Smile, Dance, Wink, Laugh, Nod, Love)
-            document.querySelectorAll('.atg-photo-react-btn').forEach(btn => {
-                btn.addEventListener('click', function () {
-                    const action = this.dataset.photoAction || 'smile';
-                    document.querySelectorAll('.atg-photo-react-btn').forEach(b => b.classList.remove('active', 'btn-dark', 'text-white'));
-                    this.classList.add('active');
-                    self.playPhotoReaction(action);
-                });
-            });
-
-            // Bind choreography loop selector
-            const choreoSelect = document.getElementById('atgPhotoChoreographySelect');
-            if (choreoSelect) {
-                choreoSelect.addEventListener('change', function () {
-                    pr.choreoLoop = this.value || 'smile';
-                    self.playPhotoReaction(pr.choreoLoop === 'idle' ? 'nod' : pr.choreoLoop);
-                });
-            }
-
             // Bind file upload
             const fileInput = document.getElementById('atgPhotoUploadInput');
             if (fileInput) {
@@ -1118,14 +1082,7 @@
                 }
             });
 
-            if (!pr.raf) {
-                const startT = performance.now();
-                const loop = now => {
-                    self.renderPhotoLivingFrame((now - startT) / 1000, now);
-                    pr.raf = requestAnimationFrame(loop);
-                };
-                pr.raf = requestAnimationFrame(loop);
-            }
+            this.renderPhotoLivingFrame();
         },
 
         /**
@@ -1385,6 +1342,7 @@
             sctx.imageSmoothingQuality = 'high';
             sctx.drawImage(sourceCanvas, 0, 0, targetW, targetH);
             pr.img = stageImg;
+            this.renderPhotoLivingFrame();
         },
 
         updateEngineBadge: function (label) {
@@ -1796,58 +1754,9 @@
         },
 
         /**
-         * Trigger an interactive expression / choreography on the Living Photo canvas
-         * (smile, dance, wink, laugh, nod, love) with floating particles.
+         * Kept as a safe no-op so external callers never trigger 2D canvas tilting/warping.
          */
-        playPhotoReaction: function (action) {
-            const pr = this.photoRig;
-            const allowed = {
-                smile: ['😄', '✨', '🌟'],
-                dance: ['💃', '🎶', '🕺', '✨'],
-                wink:  ['😉', '⭐', '✨'],
-                laugh: ['😂', '🤣', '✨'],
-                nod:   ['👍', '✅', '✨'],
-                love:  ['❤️', '💖', '💕']
-            };
-            const key = allowed[action] ? action : 'smile';
-            pr.activeAction = key;
-            pr.actionUntil = performance.now() + (key === 'dance' ? 3200 : 2600);
-            if (pr.compareMode && typeof this.setPhotoCompareMode === 'function') {
-                this.setPhotoCompareMode(false);
-            }
-
-            const statusLabels = {
-                smile: '😄 Living Photo: Warm Smile & Cheek Lift',
-                dance: '💃 Living Photo: Dancing & Grooving!',
-                wink:  '😉 Living Photo: Cheeky Wink & Head Tilt',
-                laugh: '😂 Living Photo: Joyful Laughter!',
-                nod:   '👍 Living Photo: Affirmative Head Nod',
-                love:  '❤️ Living Photo: Sending Family Love!'
-            };
-            const statusEl = document.getElementById('atgPhotoCanvasStatus');
-            if (statusEl && statusLabels[key]) {
-                statusEl.textContent = statusLabels[key];
-            }
-
-            if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) {
-                try { navigator.vibrate(12); } catch (_) { /* unsupported */ }
-            }
-
-            const layer = document.getElementById('atgPhotoReactLayer');
-            if (!layer) return;
-            const glyphs = allowed[key];
-            for (let i = 0; i < 6; i++) {
-                const p = document.createElement('span');
-                p.className = 'atg-react-particle';
-                p.textContent = glyphs[i % glyphs.length];
-                p.style.left = (16 + Math.random() * 68) + '%';
-                p.style.setProperty('--drift', (Math.random() * 54 - 27).toFixed(0) + 'px');
-                p.style.animationDelay = (i * 65) + 'ms';
-                p.style.fontSize = (18 + Math.random() * 12).toFixed(0) + 'px';
-                layer.appendChild(p);
-                setTimeout(() => p.remove(), 1850 + i * 65);
-            }
-        },
+        playPhotoReaction: function () {},
 
         loadDefaultPhotoPortrait: function () {
             const pr = this.photoRig;
@@ -1957,169 +1866,16 @@
             }
         },
 
-        renderPhotoLivingFrame: function (elapsedSec, now) {
+        renderPhotoLivingFrame: function () {
             const pr = this.photoRig;
             if (!pr.ctx || !pr.img) return;
             const ctx = pr.ctx;
             const w = pr.canvas.width;
             const h = pr.canvas.height;
-            const scale = w / 240;
-
-            pr.tiltX += (pr.targetX - pr.tiltX) * 0.12;
-            pr.tiltY += (pr.targetY - pr.tiltY) * 0.12;
-
-            // Active reaction or continuous choreography loop
-            const isReacting = now < pr.actionUntil;
-            const mode = isReacting ? pr.activeAction : (pr.choreoLoop || 'smile');
-
-            let danceDx = 0;
-            let danceDy = 0;
-            let danceRot = 0;
-            let smileFactor = 0;
-            let winkRight = false;
-            let rosyGlow = 0;
-
-            if (mode === 'dance') {
-                // 120 BPM rhythmic dance groove
-                const beat = elapsedSec * 6.2;
-                danceDx = Math.sin(beat) * 7.5;
-                danceDy = -Math.abs(Math.cos(beat)) * 6.5;
-                danceRot = Math.sin(beat) * 0.085;
-                smileFactor = 0.75 + Math.sin(beat * 2) * 0.25;
-                rosyGlow = 0.18;
-            } else if (mode === 'laugh') {
-                const shake = elapsedSec * 14;
-                danceDy = Math.sin(shake) * 4.2;
-                danceRot = Math.cos(shake * 0.5) * 0.04;
-                smileFactor = 1.0;
-                rosyGlow = 0.22;
-            } else if (mode === 'wink') {
-                danceRot = 0.055;
-                smileFactor = 0.75;
-                winkRight = isReacting || (Math.sin(elapsedSec * 2.2) > 0.55);
-                rosyGlow = 0.15;
-            } else if (mode === 'nod') {
-                danceDy = Math.sin(elapsedSec * 9.0) * 7.0;
-                smileFactor = 0.45;
-            } else if (mode === 'love') {
-                danceRot = Math.sin(elapsedSec * 2.4) * 0.05;
-                smileFactor = 0.85;
-                rosyGlow = 0.28;
-            } else if (mode === 'smile') {
-                smileFactor = isReacting ? 0.95 : (0.45 + Math.sin(elapsedSec * 1.8) * 0.35);
-                rosyGlow = 0.14;
-            }
-
-            const idleX = Math.sin(elapsedSec * 0.9) * 0.025;
-            const idleY = Math.cos(elapsedSec * 0.7) * 0.018;
-            const tx = pr.tiltX + idleX;
-            const ty = pr.tiltY + idleY;
-
-            // Natural breathing cycle (4.2s)
-            const breath = Math.sin((elapsedSec * Math.PI * 2) / 4.2) * 2.6;
-
-            // Blink state machine
-            if (!pr.blinking && now > pr.nextBlink) {
-                pr.blinking = true;
-                pr.blink = 0;
-            }
-            if (pr.blinking) {
-                pr.blink += 0.18;
-                if (pr.blink >= 2) {
-                    pr.blinking = false;
-                    pr.blink = 0;
-                    pr.nextBlink = now + 2600 + Math.random() * 2600;
-                }
-            }
-
-            const sharpen = parseFloat((document.getElementById('atgParamSharpening') || {}).value || '0.45');
-            const eyeRetouch = parseFloat((document.getElementById('atgParamEyeRetouch') || {}).value || '0.80');
-            const skinTex = parseFloat((document.getElementById('atgParamSkinTexture') || {}).value || '0.72');
-            const talkLevel = (this.motion && this.motion.talking) ? (this.motion.talkLevel || 0) : 0;
-
-            // In Before/After Compare mode (while not actively playing a tapped expression),
-            // lock geometric translation/scale to 1:1 so the Before and After halves align pixel-for-pixel across the split slider.
-            const lockCompareAlignment = pr.compareMode && !isReacting;
-
             ctx.clearRect(0, 0, w, h);
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
-            ctx.save();
-            if (lockCompareAlignment) {
-                ctx.drawImage(pr.img, 0, 0, w, h);
-            } else if (typeof window.AtgDeformablePhotoPuppet === 'function') {
-                ctx.filter = `contrast(${(1 + (sharpen - 0.4) * 0.18).toFixed(2)}) saturate(${(1 + (skinTex - 0.5) * 0.15).toFixed(2)})`;
-                ctx.translate(w / 2 + danceDx * scale, h / 2 + danceDy * scale);
-                ctx.rotate(tx * 0.22 + danceRot);
-                ctx.scale(1.06, 1.06);
-                ctx.translate(-w / 2, -h / 2);
-
-                if (!pr.meshPuppet) {
-                    pr.meshPuppet = new window.AtgDeformablePhotoPuppet({ gridCols: 28, gridRows: 30 });
-                }
-                if (pr.meshPuppet.image !== pr.img) {
-                    pr.meshPuppet.setImage(pr.img);
-                }
-
-                const blinkAmount = pr.blinking ? (pr.blink <= 1 ? pr.blink : 2 - pr.blink) : 0;
-                const actionKey = isReacting ? (pr.activeAction || 'smile') : (talkLevel > 0.04 ? 'talk' : 'hello');
-                const actionEnv = isReacting ? Math.min(1, (pr.actionUntil - now) / 600) : 0;
-
-                pr.meshPuppet.updateDeformation({
-                    elapsedSec: elapsedSec,
-                    mode: actionKey,
-                    intensity: Math.max(0, actionEnv),
-                    voiceLevel: talkLevel,
-                    blinkAmount: blinkAmount,
-                    winkAmount: (isReacting && actionKey === 'wink') ? Math.sin(actionEnv * Math.PI) : 0,
-                    smileAmount: smileFactor,
-                    tiltX: tx * 3.5,
-                    tiltY: ty * 3.5
-                });
-                pr.meshPuppet.render(ctx, 0, 0, w, h);
-            } else {
-                ctx.filter = `contrast(${(1 + (sharpen - 0.4) * 0.18).toFixed(2)}) saturate(${(1 + (skinTex - 0.5) * 0.15).toFixed(2)})`;
-                ctx.translate(w / 2 + danceDx * scale, h / 2 + danceDy * scale);
-                ctx.rotate(tx * 0.22 + danceRot);
-                ctx.scale(1.06, 1.06);
-                ctx.translate(-w / 2, -h / 2);
-
-                const sx = tx * 14 * scale;
-                const sy = (ty * 10 + breath) * scale;
-
-                // 2.5D Horizontal Strip Facial Warping (Cheek-lift Smile + Talk Jaw Motion)
-                const stripH = Math.max(6, Math.round(6 * scale));
-                const imgW = pr.img.width || w;
-                const imgH = pr.img.height || h;
-                for (let y = 0; y < h; y += stripH) {
-                    const ny = y / h;
-                    let liftY = 0;
-                    let expandX = 1.0;
-
-                    // Cheek & smile zone (46% to 74% vertical height)
-                    if (smileFactor > 0.02 && ny >= 0.44 && ny <= 0.76) {
-                        const bell = Math.sin(((ny - 0.44) / 0.32) * Math.PI);
-                        liftY = -smileFactor * bell * 5.2 * scale;
-                        expandX = 1.0 + smileFactor * bell * 0.036;
-                    }
-
-                    // Talk mode jaw motion (62% to 84% vertical height)
-                    if (talkLevel > 0.04 && ny >= 0.62 && ny <= 0.84) {
-                        const jawBell = Math.sin(((ny - 0.62) / 0.22) * Math.PI);
-                        liftY += talkLevel * jawBell * 6.5 * scale;
-                    }
-
-                    const destW = w * expandX;
-                    const destX = sx - (destW - w) / 2;
-                    const srcY = (y / h) * imgH;
-                    const srcStripH = Math.min((stripH / h) * imgH, imgH - srcY);
-                    if (srcStripH > 0) {
-                        ctx.drawImage(pr.img, 0, srcY, imgW, srcStripH, destX, y + sy + liftY, destW, stripH + (0.6 * scale));
-                    }
-                }
-            }
-
-            ctx.restore();
+            ctx.drawImage(pr.img, 0, 0, w, h);
         },
 
         /**
@@ -2172,7 +1928,6 @@
 
             const csrfToken = document.querySelector('input[name="token"]')?.value ||
                               document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            const choreo = (document.getElementById('atgPhotoChoreographySelect') || {}).value || 'smile';
 
             fetch('/api/emoji/save-avatar', {
                 method: 'POST',
@@ -2186,11 +1941,11 @@
                     csrf_token: csrfToken,
                     mode: 'living_photo',
                     avatar_style: pr.style || 'illustrated_comic',
-                    choreography: choreo,
+                    choreography: 'idle',
                     sample_r: pr.sampleRgb[0],
                     sample_g: pr.sampleRgb[1],
                     sample_b: pr.sampleRgb[2],
-                    animated: true,
+                    animated: false,
                     png_base64: pngDataUrl
                 }))
             })

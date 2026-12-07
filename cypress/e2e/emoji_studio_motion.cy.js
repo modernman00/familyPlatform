@@ -178,20 +178,18 @@ describe('Living Avatar & Emoji Studio', () => {
         cy.wait('@photoToAvatarReq').its('response.statusCode').should('eq', 200);
         cy.get('#atgPhotoCanvasStatus').should('contain', 'Profile photo');
 
-        // 4. Trigger Smile, Dance, and Wink on the Living Photo
-        cy.get('.atg-photo-react-btn[data-photo-action="smile"]').click();
-        cy.get('#atgPhotoCanvasStatus').should('contain', 'Warm Smile');
-        cy.get('.atg-photo-react-btn[data-photo-action="dance"]').click();
-        cy.get('#atgPhotoCanvasStatus').should('contain', 'Dancing & Grooving');
-        cy.get('#atgPhotoReactLayer .atg-react-particle').should('have.length.greaterThan', 0);
+        // 4. Verify deforming 2D Living Motion tilt controls are removed while Photo-to-Video stays active
+        cy.get('#atgViewModeLivingBtn').should('not.exist');
+        cy.get('.atg-photo-react-btn').should('have.length', 0);
+        cy.get('#atgPhotoChoreographySelect').should('not.exist');
+        cy.get('#atgLivingMotionVideoBar').should('be.visible');
 
-        // 5. Select Dance loop and click "Save Living Photo as Profile Picture" (#atgSaveLivingPortraitBtn)
-        cy.get('#atgPhotoChoreographySelect').select('dance');
+        // 5. Save Living Photo as Profile Picture (#atgSaveLivingPortraitBtn) with clean idle framing
         cy.get('#atgSaveLivingPortraitBtn').click();
         cy.wait('@saveAvatarReq').then(interception => {
             expect(interception.response.statusCode).to.eq(200);
             expect(interception.request.body.mode).to.eq('living_photo');
-            expect(interception.request.body.choreography).to.eq('dance');
+            expect(interception.request.body.choreography).to.eq('idle');
             expect(interception.response.body.success).to.eq(true);
             expect(interception.response.body.url).to.match(/\.svg$/);
         });

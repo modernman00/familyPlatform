@@ -6,8 +6,7 @@
 <link rel="stylesheet" href="/public/css/atg-emoji.css?v={{ time() }}">
 <link rel="stylesheet" href="/public/css/studio-pip.css?v={{ assetVersion('css/studio-pip.css') }}">
 <style>
-#atgLivingMotionVideoBar select.form-select,
-#atgPhotoChoreographySelect {
+#atgLivingMotionVideoBar select.form-select {
     -webkit-appearance: none !important;
     -moz-appearance: none !important;
     appearance: none !important;
@@ -20,8 +19,7 @@
     padding-bottom: 6px !important;
     padding-right: 2.25rem !important;
 }
-#atgLivingMotionVideoBar select.form-select::picker-icon,
-#atgPhotoChoreographySelect::picker-icon {
+#atgLivingMotionVideoBar select.form-select::picker-icon {
     display: none !important;
 }
 #atgLivingMotionVideoBar input.form-control,
@@ -340,22 +338,13 @@
                                         <span x-text="(pipForced && !pipMinimised) ? 'Docked' : 'Pop out'"></span>
                                     </button>
                                 </div>
-                                <div class="atg-p2a-view-switch" role="group" aria-label="Portrait preview mode">
-                                    <button type="button" id="atgViewModeCompareBtn" class="atg-p2a-view-btn active" aria-pressed="true">
-                                        <span>🔀 Before / After</span>
-                                    </button>
-                                    <button type="button" id="atgViewModeLivingBtn" class="atg-p2a-view-btn" aria-pressed="false">
-                                        <span>✨ Living Motion</span>
-                                    </button>
-                                </div>
-
                                 <!-- Interactive Before/After Split Stage wrapping #atgPhotoLivingCanvas -->
                                 <div class="atg-compare-stage is-comparing" id="atgPhotoCompareStage" style="--atg-split: 50%;">
                                     <canvas id="atgPhotoLivingCanvas" width="960" height="1080"
                                             data-profile-photo="{{ $currentProfilePhotoUrl ?? '/resources/images/profile/avatarM.png' }}"
                                             class="atg-living-after-canvas"
-                                            title="Tap your Living Avatar to make it react · move cursor for 2.5D depth"
-                                            aria-label="Interactive stylised living avatar preview"></canvas>
+                                            title="Stylised avatar preview"
+                                            aria-label="Interactive stylised avatar preview"></canvas>
 
                                     <div class="atg-compare-before-layer" id="atgCompareBeforeLayer" aria-hidden="true">
                                         <canvas id="atgPhotoBeforeCanvas" width="960" height="1080" class="atg-before-raw-canvas"></canvas>
@@ -381,7 +370,7 @@
                                 </div>
 
                                 <div class="atg-p2a-status-line" id="atgPhotoCanvasStatus">
-                                    Drag the ↔ slider to compare Before &amp; After · or tap an expression below
+                                    Drag the ↔ slider to compare Before &amp; After · or use Photo-to-Video below
                                 </div>
 
                                 <!-- Inline Webcam Snapshot Panel (Hidden until Camera is clicked) -->
@@ -414,31 +403,6 @@
                                 </div>
                                 <div class="atg-p2a-drop-hint">
                                     Or drag and drop a JPEG, PNG or WEBP portrait onto this card
-                                </div>
-
-                                <!-- Living Photo Expressions & Choreography Bar -->
-                                <div class="atg-p2a-expressions-wrap">
-                                    <div class="atg-p2a-sublabel">Animate Your Stylised Avatar</div>
-                                    <div class="d-flex flex-wrap justify-content-center gap-2" role="group" aria-label="Living photo expressions">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="smile" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
-                                            😄 Smile
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="dance" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
-                                            💃 Dance
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="wink" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
-                                            😉 Wink
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="laugh" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
-                                            😂 Laugh
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="nod" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
-                                            👍 Nod
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold atg-photo-react-btn" data-photo-action="love" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0;">
-                                            ❤️ Love
-                                        </button>
-                                    </div>
                                 </div>
 
                                 <div class="atg-p2a-panel mt-3 text-start" id="atgLivingMotionVideoBar">
@@ -515,17 +479,6 @@
                                             </button>
                                         </div>
                                     </div>
-                                </div>
-
-                                <div class="atg-p2a-choreo-wrap text-start">
-                                    <label for="atgPhotoChoreographySelect" class="atg-p2a-field-label">Saved Living Profile Motion:</label>
-                                    <select id="atgPhotoChoreographySelect" class="form-select atg-p2a-select">
-                                        <option value="smile" selected>😄 Warm Smile, Blink &amp; Breathe</option>
-                                        <option value="dance">💃 Happy Dance &amp; Groove Loop</option>
-                                        <option value="wink">😉 Cheeky Wink &amp; Head Sway</option>
-                                        <option value="laugh">😂 Joyful Laugh &amp; Bounce</option>
-                                        <option value="idle">😌 Natural Breathe &amp; Blink Only</option>
-                                    </select>
                                 </div>
 
                                 <!-- Tier B: In-House Neural Talking Movie Generator (Kokoro TTS + LivePortrait/MuseTalk) -->
