@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
+import { LIVING_MOTION_MUSIC_MOODS } from '@modernman00/shared-js-lib/LivingMotionClient.js';
 import { HEIRLOOM_REACTIONS, getHeirloomGlassSvg } from '../../components/profilePage/heirloomGlassReactions';
 import { apiFetch } from '../shared/apiClient';
 import { getCsrfToken, notifyToast } from '../shared/bootstrap';
@@ -852,10 +853,16 @@ export function LightboxModal({
                                         value={musicBed}
                                         onChange={(e) => setMusicBed(e.target.value)}
                                     >
-                                        <option value="none">🎵 No Music</option>
-                                        <option value="warm_piano">🎹 Warm Piano</option>
-                                        <option value="joyful_celebration">🎉 Joyful Celebration</option>
-                                        <option value="nostalgic_acoustic">🎸 Nostalgic Acoustic</option>
+                                        {LIVING_MOTION_MUSIC_MOODS.map((m) => {
+                                            const icons = {
+                                                none: '🎵 ',
+                                                warm_piano: '🎹 ',
+                                                joyful_celebration: '🎉 ',
+                                                nostalgic_acoustic: '🎸 ',
+                                            };
+                                            const lbl = m.id === 'none' ? 'No Music' : m.label;
+                                            return <option key={m.id} value={m.id}>{(icons[m.id] || '') + lbl}</option>;
+                                        })}
                                     </select>
                                     <label
                                         className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold"

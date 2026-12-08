@@ -1556,16 +1556,16 @@
         },
         {
             "name": "modernman00/shared-lib",
-            "version": "v2.12.30",
+            "version": "v2.12.33",
             "source": {
                 "type": "git",
                 "url": "https://github.com/modernman00/shared-lib.git",
-                "reference": "e617e757ac6911d9f5d7020dd5bf1f49e6908904"
+                "reference": "160952e3c3aa0720a16067f05d23462d7a57c4fb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/modernman00/shared-lib/zipball/e617e757ac6911d9f5d7020dd5bf1f49e6908904",
-                "reference": "e617e757ac6911d9f5d7020dd5bf1f49e6908904",
+                "url": "https://api.github.com/repos/modernman00/shared-lib/zipball/160952e3c3aa0720a16067f05d23462d7a57c4fb",
+                "reference": "160952e3c3aa0720a16067f05d23462d7a57c4fb",
                 "shasum": ""
             },
             "require": {
@@ -1627,10 +1627,10 @@
             ],
             "description": "Shared library for common functions and classes across projects",
             "support": {
-                "source": "https://github.com/modernman00/shared-lib/tree/v2.12.30",
+                "source": "https://github.com/modernman00/shared-lib/tree/v2.12.33",
                 "issues": "https://github.com/modernman00/shared-lib/issues"
             },
-            "time": "2026-12-04T21:32:57+00:00"
+            "time": "2026-12-08T00:36:37+00:00"
         },
         {
             "name": "monolog/monolog",
