@@ -55,15 +55,17 @@ final class LogoutController extends BaseController
      */
     private function clearAuthenticationCookies(): void
     {
-        $cookiesToClear = [
+        $cookiesToClear = array_values(array_unique([
             'waleToken',                                    // Your JWT token
-            $_ENV['COOKIE_TOKEN_LOGIN'] ?? 'auth_token',   // Login token from env
+            $_ENV['COOKIE_TOKEN_LOGIN'] ?? 'familyCookie',  // Login token from env
+            'familyCookie',                                 // RouteDispatch fallback cookie
+            'auth_token',                                   // Legacy fallback cookie
             $_ENV['COOKIE_NAME_GENERAL'] ?? 'auth_forgot', // General auth cookie
             'tokenJWT',                                     // JWT token
             'XSRF-TOKEN',                                   // CSRF token
             'app_locale',                                   // Diaspora language selection cookie
             session_name(),                                 // PHP session cookie
-        ];
+        ]));
 
         PostShareController::clearShareIntentCookie();
 

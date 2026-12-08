@@ -44,11 +44,6 @@ $router->map('GET', '/login/forgot', 'App\controller\login\Forgot@show', 'Forgot
 $router->map('POST', '/login/forgot', 'App\controller\login\Forgot@verify', 'ForgotPost');
 
 
-//admin SIGN OUT 
-$router->map('GET', '/admin/signout', 'App\controller\login\Login@adminSignOut', 'ADMIN SIGN OUT');
-
-// $router->map('GET', '/signout', 'App\controller\login\Login@adminSignOut', 'signout');
-
 // LOG OUT PAGE
 $router->map('GET', '/signout/[a:redirect]?', 'App\controller\LogoutController@signout', 'signout');
 
