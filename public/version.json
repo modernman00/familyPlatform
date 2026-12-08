@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Feat(living-motion): viseme speech sync, group face compositor, heirloom cleanup & vendor sync",
+    "title": "Feat(living-motion): shared-lib extraction, memory reels, music moods & clean watermark",
     "notes": [
+        "Feat(living-motion): shared-lib extraction, memory reels, music moods & clean watermark",
         "Feat(living-motion): viseme speech sync, group face compositor, heirloom cleanup & vendor sync",
-        "Fix(living-motion): bound apad/amix duration, normalise WebKit voice WAV & add fallback",
-        "Feat(living-motion): phone download proxy, native share sheets, 56px watermark, autoplay, & Living Profile Picture on profile/feed"
+        "Fix(living-motion): bound apad/amix duration, normalise WebKit voice WAV & add fallback"
     ],
     "released_at": "2026-12-08",
-    "commit": "4141aeab"
+    "commit": "54571f8a"
 }
