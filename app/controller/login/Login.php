@@ -54,8 +54,8 @@ final class Login
 
     public function showAdmin(): void
     {
-        if (\class_exists('\App\middleware\AdminGuardMiddleware')) {
-            \App\middleware\AdminGuardMiddleware::enforce();
+        if (\class_exists('\Src\Auth\AdminGuardMiddleware')) {
+            \Src\Auth\AdminGuardMiddleware::enforce();
         }
 
         if (\class_exists('\App\controller\BaseController')) {
@@ -78,8 +78,8 @@ final class Login
 
     public function showAdminDisguised(): void
     {
-        if (\class_exists('\App\middleware\AdminGuardMiddleware')) {
-            \App\middleware\AdminGuardMiddleware::renderDisguised404();
+        if (\class_exists('\Src\Auth\AdminGuardMiddleware')) {
+            \Src\Auth\AdminGuardMiddleware::renderDisguised404();
             return;
         }
         if (!headers_sent()) {
@@ -97,9 +97,15 @@ final class Login
             $adminSecretPath = (string) ($_ENV['ADMIN_SECRET_PATH'] ?? getenv('ADMIN_SECRET_PATH') ?: '/lasu');
             $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
             if (str_contains($requestUri, $adminSecretPath)) {
-                if (\class_exists('\App\middleware\AdminGuardMiddleware')) {
-                    \App\middleware\AdminGuardMiddleware::enforce();
-                    \App\middleware\AdminGuardMiddleware::enforceLoginRateLimit();
+                if (\class_exists('\Src\Auth\AdminGuardMiddleware')) {
+                    \Src\Auth\AdminGuardMiddleware::enforce();
+                    try {
+                        \Src\Limiter::limit('admin_login:' . \Src\Auth\AdminGuardMiddleware::getClientIp(), 'login');
+                    } catch (\Throwable $e) {
+                        error_log("[AdminGuard] Brute-force login lockout triggered: " . $e->getMessage());
+                        Utility::msgException(429, 'Too Many Failed Login Attempts. Administrative access locked for 15 minutes.');
+                        return;
+                    }
                 }
             }
 
@@ -208,9 +214,9 @@ final class Login
                     }
                 }
 
-                if (\class_exists('\App\middleware\AdminGuardMiddleware')) {
-                    \App\middleware\AdminGuardMiddleware::bindSession(
-                        \App\middleware\AdminGuardMiddleware::getClientIp(),
+                if (\class_exists('\Src\Auth\AdminGuardMiddleware')) {
+                    \Src\Auth\AdminGuardMiddleware::bindSession(
+                        \Src\Auth\AdminGuardMiddleware::getClientIp(),
                         (string) ($_SERVER['HTTP_USER_AGENT'] ?? 'Unknown')
                     );
                 }

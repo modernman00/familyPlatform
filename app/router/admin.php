@@ -22,8 +22,8 @@ $router->map('GET',  $adminSecretPath . '/logout',                'App\controlle
 
 // Enforce Zero-Trust Administrative Security (IP Gating, Rate Limiting, Fingerprint Check)
 $requestUri = $_SERVER['REQUEST_URI'] ?? '';
-if ((str_starts_with($requestUri, '/admin') || str_starts_with($requestUri, $adminSecretPath)) && \class_exists('\App\middleware\AdminGuardMiddleware')) {
-    \App\middleware\AdminGuardMiddleware::enforce();
+if ((str_starts_with($requestUri, '/admin') || str_starts_with($requestUri, $adminSecretPath)) && \class_exists('\Src\Auth\AdminGuardMiddleware')) {
+    \Src\Auth\AdminGuardMiddleware::enforce();
 }
 
 // NEW APPLICATION

@@ -68,19 +68,6 @@ final class Code
             $input = \Src\functionality\middleware\GetRequestData::getRequestData();
             \App\controller\BaseController::validateCsrf($input);
 
-            if (\Src\Limiter::$argLimiter === null || \Src\Limiter::$ipLimiter === null) {
-                $noopLimiter = new class {
-                    public function reset(): void {}
-                    public function consume(int $tokens = 1): object {
-                        return new class {
-                            public function isAccepted(): bool { return true; }
-                        };
-                    }
-                };
-                \Src\Limiter::$argLimiter ??= $noopLimiter;
-                \Src\Limiter::$ipLimiter ??= $noopLimiter;
-            }
-
             $preVerifyPendingUser = is_array($_SESSION['auth']['pendingUser'] ?? null)
                 ? $_SESSION['auth']['pendingUser']
                 : null;

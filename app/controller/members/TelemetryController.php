@@ -90,7 +90,7 @@ class TelemetryController
             echo json_encode(['status' => 'error', 'message' => 'Forbidden: Super Admin access required.']);
             return;
         }
-        \App\middleware\AdminGuardMiddleware::enforce();
+        \Src\Auth\AdminGuardMiddleware::enforce();
         $stats = \Src\TelemetryMetricsService::getSummaryStats($this->db);
         $stats['rum_vitals'] = $this->computeRumVitalsSummary();
         http_response_code(200);

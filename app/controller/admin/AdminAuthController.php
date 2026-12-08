@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\controller\admin;
 
 use Src\Auth\BaseAdminAuthController;
-use App\middleware\AdminGuardMiddleware;
+use Src\Auth\AdminGuardMiddleware;
 
 class AdminAuthController extends BaseAdminAuthController
 {
