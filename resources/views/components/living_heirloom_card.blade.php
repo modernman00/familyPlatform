@@ -14,6 +14,8 @@
     background: var(--card, #ffffff);
     border: 1px solid var(--border, #e2e8f0);
     border-radius: 20px;
+    max-width: 100%;
+    overflow-x: clip;
 }
 .lh-state-badge {
     font-size: 12px;
@@ -440,9 +442,285 @@ html.dark-mode .lh-reel-gallery-tile {
     border-color: rgba(255, 255, 255, 0.18);
 }
 @media (max-width: 767.98px) {
-    #lhMemoryReelControlsWrap {
+    #lhMemoryReelControlsWrap,
+    #lhRestoreControlsWrap {
         padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
     }
+}
+/* Heritage Photo Restore & Before/After Comparison Slider */
+#lhRestoreControlsWrap {
+    max-width: 100%;
+}
+.lh-restore-toggle-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+}
+.lh-restore-switch-input {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    position: relative;
+    width: 56px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.lh-restore-switch-input::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 3px;
+    width: 50px;
+    height: 28px;
+    border-radius: 999px;
+    background: #64748b;
+    transition: background-color 0.18s ease;
+}
+.lh-restore-switch-input::after {
+    content: "";
+    position: absolute;
+    top: 11px;
+    left: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+    transition: transform 0.18s ease;
+}
+.lh-restore-switch-input:checked::before {
+    background: #b45309;
+}
+.lh-restore-switch-input:checked::after {
+    transform: translateX(22px);
+}
+.lh-restore-switch-input:focus-visible {
+    outline: 2px solid #d97706;
+    outline-offset: 2px;
+    border-radius: 10px;
+}
+.lh-restore-progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+.lh-restore-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #d97706, #f59e0b);
+    border-radius: 999px;
+    transition: width 0.3s ease;
+}
+.lh-restore-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+.lh-compare-stage {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    min-height: 220px;
+    max-height: 460px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #0f172a;
+    border: 1px solid rgba(217, 119, 6, 0.45);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y;
+}
+.lh-compare-img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+.lh-compare-stage.is-matched-cover .lh-compare-img {
+    object-fit: cover;
+}
+.lh-compare-before-clip {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    clip-path: inset(0 calc(100% - var(--lh-compare-pct, 50%)) 0 0);
+    pointer-events: none;
+}
+.lh-compare-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--lh-compare-pct, 50%);
+    width: 2px;
+    transform: translateX(-50%);
+    background: #ffffff;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.55), 0 0 12px rgba(15, 23, 42, 0.65);
+    pointer-events: none;
+    z-index: 3;
+}
+.lh-compare-handle {
+    position: absolute;
+    top: 50%;
+    left: var(--lh-compare-pct, 50%);
+    transform: translate(-50%, -50%);
+    min-width: 44px;
+    min-height: 44px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 999px;
+    border: 2px solid #d97706;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 800;
+    font-size: 17px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.45);
+    cursor: ew-resize;
+    touch-action: none;
+    z-index: 4;
+}
+.lh-compare-handle:focus-visible {
+    outline: 3px solid #fbbf24;
+    outline-offset: 2px;
+}
+.lh-compare-badge {
+    position: absolute;
+    top: 10px;
+    z-index: 5;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    pointer-events: none;
+}
+.lh-compare-badge--before {
+    left: 10px;
+}
+.lh-compare-badge--after {
+    right: 10px;
+}
+.lh-compare-range {
+    width: 100%;
+    min-height: 44px;
+    min-width: 44px;
+    accent-color: #d97706;
+    cursor: ew-resize;
+    display: block;
+}
+.lh-restore-cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+.lh-restore-cta-primary {
+    min-height: 48px;
+    min-width: 44px;
+    max-width: 100%;
+    padding: 10px 20px;
+    background: linear-gradient(135deg, #d97706, #b45309);
+    border: 0;
+    border-radius: 12px;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.lh-restore-cta-save {
+    min-height: 48px;
+    min-width: 44px;
+    max-width: 100%;
+    padding: 10px 18px;
+    background: linear-gradient(135deg, #059669, #047857);
+    border: 0;
+    border-radius: 12px;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 13.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+@media (max-width: 480px) {
+    .lh-restore-cta-primary,
+    .lh-restore-cta-save {
+        padding: 10px 12px;
+        font-size: 12.5px;
+    }
+}
+.lh-restore-status-msg {
+    color: #047857;
+}
+body.dark-mode .lh-restore-status-msg,
+body.dark-theme .lh-restore-status-msg,
+[data-bs-theme="dark"] .lh-restore-status-msg,
+html.dark .lh-restore-status-msg,
+html.dark-mode .lh-restore-status-msg {
+    color: #34d399 !important;
+}
+body.dark-mode .lh-restore-toggle-card,
+body.dark-theme .lh-restore-toggle-card,
+[data-bs-theme="dark"] .lh-restore-toggle-card,
+html.dark .lh-restore-toggle-card,
+html.dark-mode .lh-restore-toggle-card {
+    background: #111827 !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #f8fafc !important;
+}
+body.dark-mode .lh-restore-progress-track,
+body.dark-theme .lh-restore-progress-track,
+[data-bs-theme="dark"] .lh-restore-progress-track,
+html.dark .lh-restore-progress-track,
+html.dark-mode .lh-restore-progress-track {
+    background: rgba(255, 255, 255, 0.16) !important;
+}
+body.dark-mode .lh-restore-error,
+body.dark-theme .lh-restore-error,
+[data-bs-theme="dark"] .lh-restore-error,
+html.dark .lh-restore-error,
+html.dark-mode .lh-restore-error {
+    background: rgba(153, 27, 27, 0.3) !important;
+    border-color: rgba(248, 113, 113, 0.45) !important;
+    color: #fecaca !important;
 }
 </style>
 
@@ -455,7 +733,7 @@ html.dark-mode .lh-reel-gallery-tile {
             <span id="heirloomStateBadge" class="lh-state-badge">
                 Ready for Photo-to-Video
             </span>
-            <button type="button" class="spip-trigger" @click="togglePipPopout()" :aria-pressed="pipForced && !pipMinimised" title="Pop out preview while editing">
+            <button type="button" class="spip-trigger" x-show="!isRestoreMode" @click="togglePipPopout()" :aria-pressed="pipForced && !pipMinimised" title="Pop out preview while editing">
                 <i class="bi bi-pip" aria-hidden="true"></i>
                 <span x-text="(pipForced && !pipMinimised) ? 'Docked' : 'Pop out'"></span>
             </button>
@@ -470,11 +748,14 @@ html.dark-mode .lh-reel-gallery-tile {
     </p>
 
     <div class="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Living Motion studio mode">
-        <button type="button" id="lhModeSingleBtn" class="lh-preset-pill is-active" data-studio-mode="single" aria-pressed="true">
+        <button type="button" id="lhModeSingleBtn" class="lh-preset-pill is-active" data-studio-mode="single" role="tab" aria-selected="true" aria-pressed="true">
             <span>📸 Single Photo</span>
         </button>
-        <button type="button" id="lhModeReelBtn" class="lh-preset-pill" data-studio-mode="memory_reel" aria-pressed="false">
+        <button type="button" id="lhModeReelBtn" class="lh-preset-pill" data-studio-mode="memory_reel" role="tab" aria-selected="false" aria-pressed="false">
             <span>🎞️ Memory Reel (2–5 Photos)</span>
+        </button>
+        <button type="button" id="lhModeRestoreBtn" class="lh-preset-pill" data-studio-mode="restore" role="tab" aria-selected="false" aria-pressed="false">
+            <span>🕰️ Restore Old Photo</span>
         </button>
     </div>
 
@@ -521,8 +802,8 @@ html.dark-mode .lh-reel-gallery-tile {
                 <input type="file" id="heirloomUploadInput" accept="image/jpeg,image/png,image/webp" class="form-control mb-2" style="min-height:44px;">
 
                 @if(!empty($treeInventory['photographed']))
-                <select id="heirloomTreePortraitSelect" class="form-select mb-2" style="min-height:44px;" aria-label="Choose Family Tree Portrait">
-                    <option value="">-- Or select a relative from your Family Tree --</option>
+                <select id="heirloomTreePortraitSelect" class="form-select mb-2" style="min-height:44px; max-width:100%; overflow:hidden; text-overflow:ellipsis;" aria-label="Choose Family Tree Portrait">
+                    <option value="">Select from Family Tree…</option>
                     @foreach($treeInventory['photographed'] as $pm)
                         <option value="{{ $pm['photo_url'] }}">{{ $pm['full_name'] }}</option>
                     @endforeach
@@ -584,8 +865,126 @@ html.dark-mode .lh-reel-gallery-tile {
                 </div>
             </div>
 
+            <!-- Restore Old Photo (Two-Step Heritage Archival Repair & Natural Colourisation) -->
+            <div id="lhRestoreControlsWrap" class="d-none">
+                <div class="p-3 rounded-4 mb-3 lh-panel">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <span class="form-label fw-bold lh-panel-label mb-0">1. Restore &amp; Colourise a Vintage Family Photo</span>
+                        <span id="lhRestoreSourceBadge" class="lh-state-badge text-truncate" style="max-width: 220px;">Using current portrait</span>
+                    </div>
+                    <p class="lh-hint mt-0 mb-2">
+                        Automatically trims snapshot borders, softens glass glare, removes scratches, creases and stains, and restores lifelike detail while preserving authentic facial likeness.
+                    </p>
+
+                    <label for="lhRestoreUploadInput" class="form-label small fw-semibold lh-panel-label mb-1">Upload old photo (JPEG, PNG, WebP or HEIC) — or use loaded portrait</label>
+                    <input type="file" id="lhRestoreUploadInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" class="form-control mb-2" style="min-height:44px;">
+
+                    @if(!empty($treeInventory['photographed']))
+                    <select id="lhRestoreTreeSelect" class="form-select mb-3" style="min-height:44px; max-width:100%; overflow:hidden; text-overflow:ellipsis;" aria-label="Choose Family Tree Portrait to restore">
+                        <option value="">Select from Family Tree…</option>
+                        @foreach($treeInventory['photographed'] as $pm)
+                            <option value="{{ $pm['photo_url'] }}">{{ $pm['full_name'] }}</option>
+                        @endforeach
+                    </select>
+                    @endif
+
+                    <!-- Colourisation Toggle: Restore Natural Colour (default ON) vs Keep Classic B&W -->
+                    <div class="lh-restore-toggle-card mb-2">
+                        <label for="lhRestoreColourToggle" class="mb-0" style="cursor:pointer; flex:1 1 auto; min-width:0;">
+                            <div id="lhRestoreColourTitle" class="fw-bold lh-panel-label">🎨 Restore Natural Colour</div>
+                            <div id="lhRestoreColourSub" class="small lh-hint mt-0">Restores lifelike skin tones &amp; fabrics — switch off to Keep Classic B&amp;W.</div>
+                        </label>
+                        <input type="checkbox" id="lhRestoreColourToggle" class="lh-restore-switch-input" role="switch" checked aria-checked="true" aria-label="Restore Natural Colour (off keeps Classic Black and White)">
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Colourisation mode">
+                        <button type="button" id="lhRestoreColourOnBtn" class="lh-preset-pill is-active" aria-pressed="true">
+                            <span>🎨 Restore Natural Colour</span>
+                        </button>
+                        <button type="button" id="lhRestoreColourOffBtn" class="lh-preset-pill" aria-pressed="false">
+                            <span>🖤 Keep Classic B&amp;W</span>
+                        </button>
+                    </div>
+
+                    <!-- Auto-Frame & De-Glare Switch -->
+                    <div class="lh-restore-toggle-card mb-3">
+                        <label for="lhRestoreAutoFrameToggle" class="mb-0" style="cursor:pointer; flex:1 1 auto; min-width:0;">
+                            <div class="fw-bold lh-panel-label">🖼️ Auto-Frame &amp; De-Glare</div>
+                            <div class="small lh-hint mt-0">Trims table or picture-frame borders and softens flash glare on printed photos.</div>
+                        </label>
+                        <input type="checkbox" id="lhRestoreAutoFrameToggle" class="lh-restore-switch-input" role="switch" checked aria-checked="true" aria-label="Auto-frame and de-glare printed photo snapshots">
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" id="lhRestoreRunBtn" data-spin="true" class="lh-restore-cta-primary">
+                            <span>✨ Restore Photo</span>
+                        </button>
+                    </div>
+
+                    <!-- Async Progress Bar -->
+                    <div id="lhRestoreProgressWrap" class="d-none mt-3" role="status" aria-live="polite">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span id="lhRestoreProgressLabel" class="small fw-bold lh-panel-label">Removing scratches &amp; restoring clarity…</span>
+                            <span id="lhRestoreProgressPct" class="small fw-bold" style="color:#b45309;">15%</span>
+                        </div>
+                        <div class="lh-restore-progress-track">
+                            <div id="lhRestoreProgressFill" class="lh-restore-progress-fill" style="width:15%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Polite Quota (429) & Error Box -->
+                    <div id="lhRestoreErrorBox" class="d-none mt-3 p-3 rounded-3 lh-restore-error" role="alert"></div>
+                </div>
+
+                <!-- Step 2: Interactive Before / After Comparison Slider & Action CTAs -->
+                <div id="lhCompareSliderWrap" class="d-none p-3 rounded-4 mb-3 lh-panel">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <span class="form-label fw-bold lh-panel-label mb-0">2. Inspect Before &amp; After</span>
+                        <span id="lhRestoreMetaBadge" class="lh-state-badge">Restored • Ready</span>
+                    </div>
+
+                    <div id="lhCompareStage" class="lh-compare-stage" style="--lh-compare-pct: 50%;">
+                        <img id="lhCompareAfterImg" class="lh-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Restored family photo (After)">
+                        <div id="lhCompareBeforeClip" class="lh-compare-before-clip">
+                            <img id="lhCompareBeforeImg" class="lh-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Original family photo (Before)">
+                        </div>
+                        <span id="lhCompareLabelBefore" class="lh-compare-badge lh-compare-badge--before">Before</span>
+                        <span id="lhCompareLabelAfter" class="lh-compare-badge lh-compare-badge--after">After</span>
+                        <div id="lhCompareDivider" class="lh-compare-divider" aria-hidden="true"></div>
+                        <button type="button" id="lhCompareHandle" class="lh-compare-handle"
+                                role="slider"
+                                aria-label="Drag to compare Before and After restored photo"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                                aria-valuenow="50">
+                            <span aria-hidden="true">↔</span>
+                        </button>
+                    </div>
+
+                    <div class="mt-2">
+                        <input type="range" id="lhCompareRange" class="lh-compare-range" min="0" max="100" value="50" step="1" aria-label="Before and After comparison slider">
+                        <div class="d-flex align-items-center justify-content-between small lh-hint mt-0">
+                            <span>Before (0%)</span>
+                            <span id="lhComparePctReadout" class="fw-bold lh-panel-label">50%</span>
+                            <span>After (100%)</span>
+                        </div>
+                    </div>
+
+                    <div class="lh-restore-cta-row">
+                        <button type="button" id="lhNowMakeItMoveBtn" class="lh-restore-cta-primary">
+                            <span>🎬 Now Make It Move</span>
+                        </button>
+                        <button type="button" id="lhSaveRestoredBtn" data-spin="true" class="lh-restore-cta-save">
+                            <span>🏛️ Save Restored Photo to Gallery</span>
+                        </button>
+                    </div>
+
+                    <div id="lhRestoreStatusMsg" class="d-none small fw-bold mt-2 lh-restore-status-msg" role="status" aria-live="polite"></div>
+                </div>
+            </div>
+
             <!-- 3. Voice & Speech (Own Voice or AI Voice) -->
-            <div class="p-3 rounded-4 mb-3 lh-panel">
+            <div id="lhVoiceAndOptionsPanel" class="p-3 rounded-4 mb-3 lh-panel">
                 <label for="heirloomTributeInput" class="form-label fw-bold lh-panel-label">3. Make Portrait Talk (Use Your Own Voice or AI Voice)</label>
                 <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
                     <input type="file" id="heirloomAudioUpload" accept="audio/wav,audio/mpeg,audio/mp3,audio/webm,audio/ogg,audio/mp4,.wav,.mp3,.m4a,.webm,.ogg" class="form-control" style="min-height:44px; flex:1 1 200px;" aria-label="Upload your own voice note">
@@ -648,7 +1047,7 @@ html.dark-mode .lh-reel-gallery-tile {
     </div>
 
     <!-- Primary Action Bar -->
-    <div class="lh-action-bar">
+    <div id="lhPrimaryActionBar" class="lh-action-bar">
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <button type="button" id="generateLivingVideoBtn" data-spin="true"
                 style="min-height:46px; min-width:44px; padding:0 22px; background:linear-gradient(135deg,#d97706,#b45309); border:0; border-radius:12px; color:#ffffff; font-weight:800; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; white-space:nowrap; flex-shrink:0;">
@@ -685,7 +1084,7 @@ html.dark-mode .lh-reel-gallery-tile {
     @include('member.includes.studioPip', [
         'mode' => 'canvas',
         'title' => 'Living heirloom preview',
-        'blockedExpr' => '!heirloomMotionTabActive',
+        'blockedExpr' => '!heirloomMotionTabActive || isRestoreMode || (isMemoryReelMode && _isMobileViewport())',
         'hasVideoControls' => false,
     ])
 </div>
@@ -720,17 +1119,21 @@ function livingHeirloomPip() {
     return Object.assign({}, base, {
         heirloomMotionTabActive: true,
         isMemoryReelMode: false,
+        isRestoreMode: false,
         _isMobileViewport: function () {
             if (window.matchMedia) {
                 return window.matchMedia('(max-width: 767.98px)').matches;
             }
             return window.innerWidth < 768;
         },
-        collapseMobilePip: function () {
-            if (!this._isMobileViewport()) return;
+        collapsePipAllViewports: function () {
             this.pipMinimised = true;
             this.pipForced = false;
             this.pipExpanded = false;
+        },
+        collapseMobilePip: function () {
+            if (!this._isMobileViewport()) return;
+            this.collapsePipAllViewports();
         },
         initHeirloomPip: function () {
             var self = this;
@@ -748,30 +1151,49 @@ function livingHeirloomPip() {
             });
 
             var reelWrap = document.getElementById('lhMemoryReelControlsWrap');
+            var restoreWrap = document.getElementById('lhRestoreControlsWrap');
             self.isMemoryReelMode = Boolean(reelWrap && !reelWrap.classList.contains('d-none'));
-            if (self.isMemoryReelMode) {
+            self.isRestoreMode = Boolean(restoreWrap && !restoreWrap.classList.contains('d-none'));
+            if (self.isRestoreMode) {
+                self.collapsePipAllViewports();
+            } else if (self.isMemoryReelMode) {
                 self.collapseMobilePip();
             }
 
             window.addEventListener('heirloom:studio-mode-changed', function (e) {
                 var mode = e && e.detail ? e.detail.mode : 'single';
                 self.isMemoryReelMode = (mode === 'memory_reel');
-                if (self.isMemoryReelMode) {
+                self.isRestoreMode = (mode === 'restore');
+                if (self.isRestoreMode) {
+                    self.collapsePipAllViewports();
+                } else if (self.isMemoryReelMode) {
                     self.collapseMobilePip();
                 }
             });
 
-            if (reelWrap && 'IntersectionObserver' in window) {
-                var reelObs = new IntersectionObserver(function (entries) {
-                    if (entries[0] && entries[0].isIntersecting && !reelWrap.classList.contains('d-none')) {
-                        self.collapseMobilePip();
-                    }
-                }, { threshold: 0.08 });
-                reelObs.observe(reelWrap);
+            if ('IntersectionObserver' in window) {
+                if (reelWrap) {
+                    var reelObs = new IntersectionObserver(function (entries) {
+                        if (entries[0] && entries[0].isIntersecting && !reelWrap.classList.contains('d-none')) {
+                            self.collapseMobilePip();
+                        }
+                    }, { threshold: 0.08 });
+                    reelObs.observe(reelWrap);
+                }
+                if (restoreWrap) {
+                    var restoreObs = new IntersectionObserver(function (entries) {
+                        if (entries[0] && entries[0].isIntersecting && !restoreWrap.classList.contains('d-none')) {
+                            self.collapsePipAllViewports();
+                        }
+                    }, { threshold: 0.08 });
+                    restoreObs.observe(restoreWrap);
+                }
             }
 
             window.addEventListener('resize', function () {
-                if (self.isMemoryReelMode) {
+                if (self.isRestoreMode) {
+                    self.collapsePipAllViewports();
+                } else if (self.isMemoryReelMode) {
                     self.collapseMobilePip();
                 }
             });
@@ -837,8 +1259,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     var modeSingleBtn = document.getElementById('lhModeSingleBtn');
     var modeReelBtn = document.getElementById('lhModeReelBtn');
+    var modeRestoreBtn = document.getElementById('lhModeRestoreBtn');
     var singleControlsWrap = document.getElementById('lhSingleControlsWrap');
     var reelControlsWrap = document.getElementById('lhMemoryReelControlsWrap');
+    var restoreControlsWrap = document.getElementById('lhRestoreControlsWrap');
+    var voiceAndOptionsPanel = document.getElementById('lhVoiceAndOptionsPanel');
+    var primaryActionBar = document.getElementById('lhPrimaryActionBar');
     var groupToggleLabel = document.getElementById('lhGroupToggleLabel');
     var restoreToggleLabel = document.getElementById('lhRestoreToggleLabel');
     var cinemaToggleLabel = document.getElementById('lhCinemaToggleLabel');
@@ -850,6 +1276,42 @@ document.addEventListener('DOMContentLoaded', function() {
     var REEL_GALLERY_PHOTOS = @json($reelGalleryPhotos);
     var selectedReelPhotos = [];
     var draggedReelIdx = -1;
+
+    // Track 2: Restore Old Photo & Interactive Before/After Comparison DOM refs
+    var restoreSourceBadge = document.getElementById('lhRestoreSourceBadge');
+    var restoreUploadInput = document.getElementById('lhRestoreUploadInput');
+    var restoreTreeSelect = document.getElementById('lhRestoreTreeSelect');
+    var restoreColourToggle = document.getElementById('lhRestoreColourToggle');
+    var restoreColourTitle = document.getElementById('lhRestoreColourTitle');
+    var restoreColourSub = document.getElementById('lhRestoreColourSub');
+    var restoreColourOnBtn = document.getElementById('lhRestoreColourOnBtn');
+    var restoreColourOffBtn = document.getElementById('lhRestoreColourOffBtn');
+    var restoreAutoFrameToggle = document.getElementById('lhRestoreAutoFrameToggle');
+    var restoreRunBtn = document.getElementById('lhRestoreRunBtn');
+    var restoreProgressWrap = document.getElementById('lhRestoreProgressWrap');
+    var restoreProgressLabel = document.getElementById('lhRestoreProgressLabel');
+    var restoreProgressPct = document.getElementById('lhRestoreProgressPct');
+    var restoreProgressFill = document.getElementById('lhRestoreProgressFill');
+    var restoreErrorBox = document.getElementById('lhRestoreErrorBox');
+    var compareSliderWrap = document.getElementById('lhCompareSliderWrap');
+    var compareStage = document.getElementById('lhCompareStage');
+    var compareBeforeImg = document.getElementById('lhCompareBeforeImg');
+    var compareAfterImg = document.getElementById('lhCompareAfterImg');
+    var compareHandle = document.getElementById('lhCompareHandle');
+    var compareRange = document.getElementById('lhCompareRange');
+    var comparePctReadout = document.getElementById('lhComparePctReadout');
+    var restoreMetaBadge = document.getElementById('lhRestoreMetaBadge');
+    var saveRestoredBtn = document.getElementById('lhSaveRestoredBtn');
+    var nowMakeItMoveBtn = document.getElementById('lhNowMakeItMoveBtn');
+    var restoreStatusMsg = document.getElementById('lhRestoreStatusMsg');
+
+    var restoreUploadedDataUrl = '';
+    var isRestoringPhoto = false;
+    var isSavingRestored = false;
+    var restoreProgressTimer = null;
+    var activeRestoredResult = null;
+    var activeRestoredFaceBoxes = [];
+    var activeRestoredFaceBoxesSource = '';
 
     if (!canvas || (typeof AtgLivingHeirloomMotionStage === 'undefined' && typeof AtgLivingMotionEngine === 'undefined')) return;
 
@@ -975,6 +1437,13 @@ document.addEventListener('DOMContentLoaded', function() {
         canvas.classList.remove('d-none');
     }
 
+    function syncRestoreSourceBadge() {
+        if (restoreSourceBadge) {
+            restoreSourceBadge.textContent = activePortraitLabel ? ('Photo: ' + activePortraitLabel) : 'Using current portrait';
+            restoreSourceBadge.title = restoreSourceBadge.textContent;
+        }
+    }
+
     function loadSourceIntoAnimator(src, label) {
         var cleanSrc = typeof src === 'string' ? src.trim() : '';
         if (!cleanSrc) return;
@@ -983,6 +1452,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         activePortraitSource = cleanSrc;
         if (label) activePortraitLabel = label.trim();
+        syncRestoreSourceBadge();
         resetGeneratedOutput();
         if (badge) badge.textContent = 'Loading ' + activePortraitLabel + '…';
         animator.loadImage(cleanSrc).then(function() {
@@ -1034,8 +1504,26 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (sampleBtn) sampleBtn.addEventListener('click', initSample);
 
+    function mapRecommendedPresetKey(presetKey) {
+        var clean = String(presetKey || '').trim().toLowerCase();
+        if (clean === 'group_photo') return 'group_celebration';
+        if (clean === 'warm_lean_in') return 'warm_embrace';
+        if (clean === 'vintage_portrait') return 'vintage_heirloom';
+        return clean || 'warm_smile';
+    }
+
     function selectMotionPreset(presetKey) {
-        activeMotionPreset = presetKey || 'warm_smile';
+        var mapped = mapRecommendedPresetKey(presetKey);
+        var hasMatchingBtn = false;
+        presetButtons.forEach(function(other) {
+            if (other.getAttribute('data-motion-preset') === mapped) {
+                hasMatchingBtn = true;
+            }
+        });
+        if (!hasMatchingBtn && mapped === 'vintage_heirloom') {
+            mapped = 'loving_gaze';
+        }
+        activeMotionPreset = mapped || 'warm_smile';
         presetButtons.forEach(function(other) {
             var active = other.getAttribute('data-motion-preset') === activeMotionPreset;
             other.classList.toggle('is-active', active);
@@ -1094,7 +1582,12 @@ document.addEventListener('DOMContentLoaded', function() {
             if (e.target.files && e.target.files[0]) {
                 var f = e.target.files[0];
                 var reader = new FileReader();
-                reader.onload = function() { loadSourceIntoAnimator(reader.result, f.name); };
+                reader.onload = function() {
+                    restoreUploadedDataUrl = '';
+                    activeRestoredFaceBoxes = [];
+                    activeRestoredFaceBoxesSource = '';
+                    loadSourceIntoAnimator(reader.result, f.name);
+                };
                 reader.readAsDataURL(f);
             }
         });
@@ -1104,6 +1597,9 @@ document.addEventListener('DOMContentLoaded', function() {
         treeSelect.addEventListener('change', function() {
             if (treeSelect.value) {
                 var opt = treeSelect.selectedOptions[0];
+                restoreUploadedDataUrl = '';
+                activeRestoredFaceBoxes = [];
+                activeRestoredFaceBoxesSource = '';
                 loadSourceIntoAnimator(treeSelect.value, opt ? opt.textContent : 'Family Relative');
             }
         });
@@ -1529,7 +2025,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
             card.addEventListener('drop', function(ev) {
                 ev.preventDefault();
-                if (draggedReelIdx >= 0 && draggedReelIdx !== idx && draggedReelPhotos[draggedReelIdx]) {
+                if (draggedReelIdx >= 0 && draggedReelIdx !== idx && selectedReelPhotos[draggedReelIdx]) {
                     var moved = selectedReelPhotos.splice(draggedReelIdx, 1)[0];
                     selectedReelPhotos.splice(idx, 0, moved);
                     draggedReelIdx = -1;
@@ -1670,29 +2166,54 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function setStudioMode(mode) {
-        activeStudioMode = mode === 'memory_reel' ? 'memory_reel' : 'single';
+    function setStudioMode(mode, opts) {
+        var options = opts || {};
+        if (mode === 'memory_reel') {
+            activeStudioMode = 'memory_reel';
+        } else if (mode === 'restore') {
+            activeStudioMode = 'restore';
+        } else {
+            activeStudioMode = 'single';
+        }
         var isReel = activeStudioMode === 'memory_reel';
+        var isRestore = activeStudioMode === 'restore';
+        var isSingle = activeStudioMode === 'single';
+
         if (modeSingleBtn) {
-            modeSingleBtn.classList.toggle('is-active', !isReel);
-            modeSingleBtn.setAttribute('aria-pressed', !isReel ? 'true' : 'false');
+            modeSingleBtn.classList.toggle('is-active', isSingle);
+            modeSingleBtn.setAttribute('aria-pressed', isSingle ? 'true' : 'false');
+            modeSingleBtn.setAttribute('aria-selected', isSingle ? 'true' : 'false');
         }
         if (modeReelBtn) {
             modeReelBtn.classList.toggle('is-active', isReel);
             modeReelBtn.setAttribute('aria-pressed', isReel ? 'true' : 'false');
+            modeReelBtn.setAttribute('aria-selected', isReel ? 'true' : 'false');
         }
-        if (singleControlsWrap) singleControlsWrap.classList.toggle('d-none', isReel);
+        if (modeRestoreBtn) {
+            modeRestoreBtn.classList.toggle('is-active', isRestore);
+            modeRestoreBtn.setAttribute('aria-pressed', isRestore ? 'true' : 'false');
+            modeRestoreBtn.setAttribute('aria-selected', isRestore ? 'true' : 'false');
+        }
+
+        if (singleControlsWrap) singleControlsWrap.classList.toggle('d-none', !isSingle);
         if (reelControlsWrap) reelControlsWrap.classList.toggle('d-none', !isReel);
-        if (groupToggleLabel) groupToggleLabel.classList.toggle('d-none', isReel);
-        if (restoreToggleLabel) restoreToggleLabel.classList.toggle('d-none', isReel);
-        if (cinemaToggleLabel) cinemaToggleLabel.classList.toggle('d-none', isReel);
-        if (startBtn) startBtn.classList.toggle('d-none', isReel);
+        if (restoreControlsWrap) restoreControlsWrap.classList.toggle('d-none', !isRestore);
+        if (voiceAndOptionsPanel) voiceAndOptionsPanel.classList.toggle('d-none', isRestore);
+        if (primaryActionBar) primaryActionBar.classList.toggle('d-none', isRestore);
+
+        if (groupToggleLabel) groupToggleLabel.classList.toggle('d-none', !isSingle);
+        if (restoreToggleLabel) restoreToggleLabel.classList.toggle('d-none', !isSingle);
+        if (cinemaToggleLabel) cinemaToggleLabel.classList.toggle('d-none', !isSingle);
+        if (startBtn) startBtn.classList.toggle('d-none', !isSingle);
         if (generateBtn) {
             var spans = generateBtn.querySelectorAll('span');
             if (spans[0]) spans[0].textContent = isReel ? 'Generate Memory Reel' : 'Generate Living Video';
             if (spans[1]) spans[1].textContent = isReel ? '🎞️' : '🎬';
         }
-        resetGeneratedOutput();
+
+        if (!options.skipReset) {
+            resetGeneratedOutput();
+        }
         if (isReel) {
             renderReelSelectedList();
             renderReelGalleryGrid();
@@ -1701,9 +2222,14 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (badge) {
                 badge.textContent = 'Select 2–5 photos for Memory Reel';
             }
+        } else if (isRestore) {
+            syncRestoreSourceBadge();
+            if (badge) {
+                badge.textContent = activeRestoredResult ? 'Restored Photo Ready' : 'Restore Old Photo';
+            }
         } else {
-            if (activePortraitSource) {
-                loadSourceIntoAnimator(activePortraitSource, 'Family Portrait');
+            if (!options.skipReload && activePortraitSource) {
+                loadSourceIntoAnimator(activePortraitSource, activePortraitLabel || 'Family Portrait');
             }
         }
         window.dispatchEvent(new CustomEvent('heirloom:studio-mode-changed', { detail: { mode: activeStudioMode } }));
@@ -1711,6 +2237,542 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (modeSingleBtn) modeSingleBtn.addEventListener('click', function() { setStudioMode('single'); });
     if (modeReelBtn) modeReelBtn.addEventListener('click', function() { setStudioMode('memory_reel'); });
+    if (modeRestoreBtn) modeRestoreBtn.addEventListener('click', function() { setStudioMode('restore'); });
+
+    // ── Track 2: Restore Old Photo, Colourise & Interactive Before/After Slider ──
+    function syncRestoreColourUi() {
+        var isColour = !restoreColourToggle || Boolean(restoreColourToggle.checked);
+        if (restoreColourToggle) {
+            restoreColourToggle.setAttribute('aria-checked', isColour ? 'true' : 'false');
+        }
+        if (restoreColourOnBtn) {
+            restoreColourOnBtn.classList.toggle('is-active', isColour);
+            restoreColourOnBtn.setAttribute('aria-pressed', isColour ? 'true' : 'false');
+        }
+        if (restoreColourOffBtn) {
+            restoreColourOffBtn.classList.toggle('is-active', !isColour);
+            restoreColourOffBtn.setAttribute('aria-pressed', !isColour ? 'true' : 'false');
+        }
+        if (restoreColourTitle) {
+            restoreColourTitle.textContent = isColour ? '🎨 Restore Natural Colour' : '🖤 Keep Classic B&W';
+        }
+        if (restoreColourSub) {
+            restoreColourSub.textContent = isColour
+                ? 'Restores lifelike skin tones & fabrics — switch off to Keep Classic B&W.'
+                : 'Preserves true neutral archival black-and-white tones with scratches & stains removed.';
+        }
+    }
+
+    if (restoreColourToggle) {
+        restoreColourToggle.addEventListener('change', syncRestoreColourUi);
+    }
+    if (restoreColourOnBtn) {
+        restoreColourOnBtn.addEventListener('click', function() {
+            if (restoreColourToggle) restoreColourToggle.checked = true;
+            syncRestoreColourUi();
+        });
+    }
+    if (restoreColourOffBtn) {
+        restoreColourOffBtn.addEventListener('click', function() {
+            if (restoreColourToggle) restoreColourToggle.checked = false;
+            syncRestoreColourUi();
+        });
+    }
+    if (restoreAutoFrameToggle) {
+        restoreAutoFrameToggle.addEventListener('change', function() {
+            restoreAutoFrameToggle.setAttribute('aria-checked', restoreAutoFrameToggle.checked ? 'true' : 'false');
+        });
+    }
+    syncRestoreColourUi();
+
+    function showRestoreError(msg) {
+        if (!restoreErrorBox) return;
+        if (!msg) {
+            restoreErrorBox.textContent = '';
+            restoreErrorBox.classList.add('d-none');
+            return;
+        }
+        restoreErrorBox.textContent = msg;
+        restoreErrorBox.classList.remove('d-none');
+    }
+
+    function showRestoreStatus(msg, isError) {
+        if (!restoreStatusMsg) return;
+        if (!msg) {
+            restoreStatusMsg.textContent = '';
+            restoreStatusMsg.classList.add('d-none');
+            return;
+        }
+        restoreStatusMsg.style.color = isError ? '#b91c1c' : '#047857';
+        restoreStatusMsg.textContent = msg;
+        restoreStatusMsg.classList.remove('d-none');
+    }
+
+    function updateRestoreProgressUi(pct, label) {
+        var clamped = Math.max(0, Math.min(100, parseInt(pct || 0, 10) || 0));
+        if (restoreProgressFill) restoreProgressFill.style.width = clamped + '%';
+        if (restoreProgressPct) restoreProgressPct.textContent = clamped + '%';
+        if (label && restoreProgressLabel) restoreProgressLabel.textContent = label;
+    }
+
+    function setRestoringBusy(busy, initialLabel) {
+        if (restoreProgressTimer) {
+            clearInterval(restoreProgressTimer);
+            restoreProgressTimer = null;
+        }
+        isRestoringPhoto = Boolean(busy);
+        if (restoreRunBtn) {
+            restoreRunBtn.disabled = isRestoringPhoto;
+            if (isRestoringPhoto) restoreRunBtn.setAttribute('aria-busy', 'true');
+            else restoreRunBtn.removeAttribute('aria-busy');
+            if (window.ScoreTenantSpinner) {
+                if (isRestoringPhoto) window.ScoreTenantSpinner.start(restoreRunBtn);
+                else window.ScoreTenantSpinner.stop(restoreRunBtn);
+            }
+        }
+        if (restoreProgressWrap) {
+            restoreProgressWrap.classList.toggle('d-none', !isRestoringPhoto);
+        }
+        if (isRestoringPhoto) {
+            updateRestoreProgressUi(14, initialLabel || 'Inspecting photo & framing borders…');
+            var rStages = [
+                [34, 'Removing scratches, creases & stains…'],
+                [62, restoreColourToggle && !restoreColourToggle.checked ? 'Balancing archival monochrome contrast…' : 'Restoring natural skin tones & colours…'],
+                [84, 'Finalising high-resolution restored portrait…']
+            ];
+            var rIdx = 0;
+            restoreProgressTimer = setInterval(function() {
+                var st = rStages[Math.min(rIdx, rStages.length - 1)];
+                updateRestoreProgressUi(st[0], st[1]);
+                if (rIdx < rStages.length - 1) rIdx++;
+            }, 2200);
+        }
+    }
+
+    function setCompareSplit(pct) {
+        var clamped = Math.max(0, Math.min(100, Number(pct)));
+        if (!isFinite(clamped)) clamped = 50;
+        var rounded = Math.round(clamped);
+        if (compareStage) {
+            compareStage.style.setProperty('--lh-compare-pct', clamped.toFixed(2) + '%');
+        }
+        if (compareRange && String(compareRange.value) !== String(rounded)) {
+            compareRange.value = String(rounded);
+        }
+        if (compareHandle) {
+            compareHandle.setAttribute('aria-valuenow', String(rounded));
+        }
+        if (comparePctReadout) {
+            comparePctReadout.textContent = rounded + '%';
+        }
+    }
+
+    function updateCompareFromClientX(clientX) {
+        if (!compareStage) return;
+        var rect = compareStage.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return;
+        var pct = ((clientX - rect.left) / rect.width) * 100;
+        setCompareSplit(pct);
+    }
+
+    if (compareRange) {
+        compareRange.addEventListener('input', function() {
+            setCompareSplit(compareRange.value);
+        });
+        compareRange.addEventListener('change', function() {
+            setCompareSplit(compareRange.value);
+        });
+    }
+
+    if (compareStage && compareHandle) {
+        var isDraggingCompare = false;
+        var onDragStart = function(clientX) {
+            isDraggingCompare = true;
+            updateCompareFromClientX(clientX);
+        };
+        var onDragMove = function(clientX) {
+            if (!isDraggingCompare) return;
+            updateCompareFromClientX(clientX);
+        };
+        var onDragEnd = function() {
+            isDraggingCompare = false;
+        };
+
+        if (window.PointerEvent) {
+            var bindPointerStart = function(ev) {
+                if (ev.button !== undefined && ev.button !== 0 && ev.pointerType === 'mouse') return;
+                ev.preventDefault();
+                onDragStart(ev.clientX);
+                if (typeof compareHandle.setPointerCapture === 'function' && ev.pointerId !== undefined) {
+                    try { compareHandle.setPointerCapture(ev.pointerId); } catch (_) {}
+                }
+            };
+            compareHandle.addEventListener('pointerdown', bindPointerStart);
+            compareStage.addEventListener('pointerdown', bindPointerStart);
+            window.addEventListener('pointermove', function(ev) {
+                if (!isDraggingCompare) return;
+                onDragMove(ev.clientX);
+            });
+            window.addEventListener('pointerup', onDragEnd);
+            window.addEventListener('pointercancel', onDragEnd);
+        } else {
+            var bindMouseStart = function(ev) {
+                ev.preventDefault();
+                onDragStart(ev.clientX);
+            };
+            compareHandle.addEventListener('mousedown', bindMouseStart);
+            compareStage.addEventListener('mousedown', bindMouseStart);
+            window.addEventListener('mousemove', function(ev) { onDragMove(ev.clientX); });
+            window.addEventListener('mouseup', onDragEnd);
+
+            var bindTouchStart = function(ev) {
+                if (ev.touches && ev.touches[0]) {
+                    onDragStart(ev.touches[0].clientX);
+                }
+            };
+            compareHandle.addEventListener('touchstart', bindTouchStart, { passive: true });
+            compareStage.addEventListener('touchstart', bindTouchStart, { passive: true });
+            window.addEventListener('touchmove', function(ev) {
+                if (isDraggingCompare && ev.touches && ev.touches[0]) {
+                    onDragMove(ev.touches[0].clientX);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', onDragEnd);
+        }
+
+        compareHandle.addEventListener('keydown', function(ev) {
+            var cur = compareRange ? Number(compareRange.value) : 50;
+            var step = ev.shiftKey ? 1 : 5;
+            if (ev.key === 'ArrowLeft') {
+                ev.preventDefault();
+                setCompareSplit(cur - step);
+            } else if (ev.key === 'ArrowRight') {
+                ev.preventDefault();
+                setCompareSplit(cur + step);
+            } else if (ev.key === 'PageDown') {
+                ev.preventDefault();
+                setCompareSplit(cur - 10);
+            } else if (ev.key === 'PageUp') {
+                ev.preventDefault();
+                setCompareSplit(cur + 10);
+            } else if (ev.key === 'Home') {
+                ev.preventDefault();
+                setCompareSplit(0);
+            } else if (ev.key === 'End') {
+                ev.preventDefault();
+                setCompareSplit(100);
+            }
+        });
+    }
+
+    if (restoreUploadInput) {
+        restoreUploadInput.addEventListener('change', function(e) {
+            if (e.target.files && e.target.files[0]) {
+                var f = e.target.files[0];
+                var reader = new FileReader();
+                reader.onload = function() {
+                    restoreUploadedDataUrl = typeof reader.result === 'string' ? reader.result : '';
+                    activePortraitLabel = f.name || 'Vintage Family Photo';
+                    activeRestoredResult = null;
+                    activeRestoredFaceBoxes = [];
+                    activeRestoredFaceBoxesSource = '';
+                    showRestoreError('');
+                    showRestoreStatus('');
+                    if (compareSliderWrap) compareSliderWrap.classList.add('d-none');
+                    syncRestoreSourceBadge();
+                    if (restoreUploadedDataUrl && !/\.heic$|\.heif$/i.test(f.name || '')) {
+                        loadSourceIntoAnimator(restoreUploadedDataUrl, activePortraitLabel);
+                    } else if (badge) {
+                        badge.textContent = activePortraitLabel + ' Ready to Restore';
+                    }
+                };
+                reader.readAsDataURL(f);
+            }
+        });
+    }
+
+    if (restoreTreeSelect) {
+        restoreTreeSelect.addEventListener('change', function() {
+            if (restoreTreeSelect.value) {
+                var opt = restoreTreeSelect.selectedOptions[0];
+                restoreUploadedDataUrl = '';
+                activeRestoredResult = null;
+                activeRestoredFaceBoxes = [];
+                activeRestoredFaceBoxesSource = '';
+                showRestoreError('');
+                showRestoreStatus('');
+                if (compareSliderWrap) compareSliderWrap.classList.add('d-none');
+                loadSourceIntoAnimator(restoreTreeSelect.value, opt ? opt.textContent : 'Family Relative');
+            }
+        });
+    }
+
+    function pollRestoreStatus(jobId) {
+        var attempts = 0;
+        var maxAttempts = 60;
+        return new Promise(function(resolve, reject) {
+            function check() {
+                attempts++;
+                fetch('/api/heirloom/restore-status/' + encodeURIComponent(jobId), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && typeof data.progress_percent === 'number') {
+                        if (restoreProgressTimer) { clearInterval(restoreProgressTimer); restoreProgressTimer = null; }
+                        updateRestoreProgressUi(data.progress_percent, data.progress_label || 'Restoring photo…');
+                    }
+                    if (data && data.status === 'completed') {
+                        updateRestoreProgressUi(100, data.progress_label || 'Restored!');
+                        resolve(data);
+                    } else if (data && data.status === 'failed') {
+                        reject(new Error(data.error || 'Photo restoration failed.'));
+                    } else if (attempts >= maxAttempts) {
+                        reject(new Error('Photo restoration is taking longer than expected. Please try again.'));
+                    } else {
+                        setTimeout(check, 1500);
+                    }
+                })
+                .catch(reject);
+            }
+            setTimeout(check, 1500);
+        });
+    }
+
+    function getRestoreImageSource() {
+        if (restoreUploadedDataUrl) return restoreUploadedDataUrl;
+        var needsClientRaster = !activePortraitSource
+            || /\.svg(\?|$)/i.test(activePortraitSource)
+            || /^(?:blob:|data:image\/)/i.test(activePortraitSource);
+        return needsClientRaster ? getNormalisedPortraitPayload() : activePortraitSource;
+    }
+
+    if (restoreRunBtn) {
+        restoreRunBtn.addEventListener('click', function() {
+            if (isRestoringPhoto) return;
+            var imgSrc = getRestoreImageSource();
+            if (!imgSrc) {
+                showRestoreError('Please upload or choose a family photo to restore first.');
+                return;
+            }
+            var wantColourise = !restoreColourToggle || Boolean(restoreColourToggle.checked);
+            var wantAutoFrame = !restoreAutoFrameToggle || Boolean(restoreAutoFrameToggle.checked);
+            showRestoreError('');
+            showRestoreStatus('');
+            setRestoringBusy(true, 'Analysing photo & framing borders…');
+
+            resolveGroupFaceBoxes(true, imgSrc).then(function(detectedBoxes) {
+                return fetch('/api/heirloom/restore-photo', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        token: csrfToken,
+                        csrf_token: csrfToken,
+                        image_source: imgSrc,
+                        colourise: wantColourise,
+                        auto_frame: wantAutoFrame,
+                        face_boxes: Array.isArray(detectedBoxes) ? detectedBoxes : []
+                    })
+                });
+            })
+            .then(function(r) {
+                return r.json().catch(function() { return {}; }).then(function(body) {
+                    if (r.status === 429 || (body && body.quota_exceeded)) {
+                        var qMsg = (body && (body.error || body.message))
+                            || 'You have reached today’s photo restoration limit. Please try again tomorrow.';
+                        if (body && typeof body.daily_used === 'number' && typeof body.daily_limit === 'number' && qMsg.indexOf(String(body.daily_limit)) === -1) {
+                            qMsg += ' (' + body.daily_used + ' / ' + body.daily_limit + ' used today)';
+                        }
+                        var qErr = new Error(qMsg);
+                        qErr.isQuota = true;
+                        throw qErr;
+                    }
+                    if (!r.ok) {
+                        throw new Error((body && (body.error || body.message)) || ('Restoration failed (HTTP ' + r.status + ').'));
+                    }
+                    return body;
+                });
+            })
+            .then(function(res) {
+                if (!res || res.success === false) {
+                    throw new Error((res && (res.error || res.message)) || 'Could not restore this photo.');
+                }
+                if (typeof res.progress_percent === 'number') {
+                    if (restoreProgressTimer) { clearInterval(restoreProgressTimer); restoreProgressTimer = null; }
+                    updateRestoreProgressUi(res.progress_percent, res.progress_label || 'Restoring photo…');
+                }
+                if (res.status === 'processing' && res.job_id) {
+                    return pollRestoreStatus(res.job_id);
+                }
+                return res;
+            })
+            .then(function(finalRes) {
+                if (!finalRes || !finalRes.restored_url) {
+                    throw new Error('Restored image URL was missing from the server response.');
+                }
+                updateRestoreProgressUi(100, 'Photo restored!');
+                activeRestoredResult = finalRes;
+                activeRestoredFaceBoxes = sanitiseClientFaceBoxes(finalRes.face_boxes);
+                activeRestoredFaceBoxesSource = finalRes.restored_url;
+
+                var beforeUrl = finalRes.original_url || imgSrc;
+                var afterUrl = finalRes.restored_url;
+                if (compareBeforeImg) compareBeforeImg.src = beforeUrl;
+                if (compareAfterImg) compareAfterImg.src = afterUrl;
+                if (compareStage) {
+                    var rw = parseInt(finalRes.width || 0, 10) || 0;
+                    var rh = parseInt(finalRes.height || 0, 10) || 0;
+                    if (rw > 0 && rh > 0) {
+                        var ratio = Math.max(0.65, Math.min(1.75, rw / rh));
+                        compareStage.style.aspectRatio = ratio.toFixed(3);
+                        compareStage.classList.add('is-matched-cover');
+                    } else {
+                        compareStage.style.aspectRatio = '4 / 3';
+                        compareStage.classList.remove('is-matched-cover');
+                    }
+                }
+                setCompareSplit(50);
+
+                var faceCount = parseInt(finalRes.face_count || 0, 10) || (activeRestoredFaceBoxes.length || 1);
+                var modeLabel = finalRes.colourise === false ? 'Classic B&W' : 'Natural Colour';
+                if (restoreMetaBadge) {
+                    restoreMetaBadge.textContent = modeLabel + ' • ' + faceCount + (faceCount === 1 ? ' face' : ' faces');
+                }
+                if (compareSliderWrap) {
+                    compareSliderWrap.classList.remove('d-none');
+                }
+                if (badge) badge.textContent = 'Restored Photo Ready';
+                loadSourceIntoAnimator(afterUrl, (activePortraitLabel || 'Family Portrait').replace(/\s*\(Restored\)$/i, '') + ' (Restored)');
+                showRestoreStatus('✅ Restored! Drag the slider from 0% to 100% to compare Before & After.', false);
+                if (compareSliderWrap && typeof compareSliderWrap.scrollIntoView === 'function') {
+                    try { compareSliderWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+                }
+            })
+            .catch(function(err) {
+                var msg = (err && err.message) || 'Could not restore this photo. Please try again.';
+                showRestoreError(msg);
+                showAlert(msg, 'error');
+            })
+            .finally(function() {
+                setRestoringBusy(false);
+            });
+        });
+    }
+
+    if (saveRestoredBtn) {
+        saveRestoredBtn.addEventListener('click', function() {
+            if (isSavingRestored) return;
+            if (!activeRestoredResult || !activeRestoredResult.restored_url) {
+                showRestoreError('Please restore a photo first before saving to your gallery.');
+                return;
+            }
+            isSavingRestored = true;
+            saveRestoredBtn.disabled = true;
+            saveRestoredBtn.setAttribute('aria-busy', 'true');
+            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(saveRestoredBtn);
+            showRestoreError('');
+
+            var cleanTitle = (activePortraitLabel || 'Restored Heritage Portrait').replace(/\s*\(Restored\)$/i, '');
+            var isColour = activeRestoredResult.colourise !== false;
+
+            fetch('/api/heirloom/save-restored-gallery', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    token: csrfToken,
+                    csrf_token: csrfToken,
+                    restored_url: activeRestoredResult.restored_url,
+                    title: cleanTitle + ' (Restored)',
+                    era_year: isColour ? 'Restored & Colourised' : 'Restored Classic B&W',
+                    story_note: 'Archival heritage photo restored in Heritage & Portrait Studio.'
+                })
+            })
+            .then(function(r) {
+                return r.json().catch(function() { return {}; }).then(function(body) {
+                    if (!r.ok || !body || body.success === false) {
+                        throw new Error((body && (body.error || body.message)) || ('Could not save restored photo (HTTP ' + r.status + ').'));
+                    }
+                    return body;
+                });
+            })
+            .then(function(res) {
+                var savedUrl = res.saved_url || activeRestoredResult.restored_url;
+                var msg = res.message || 'Restored photo saved permanently to your Family Gallery!';
+                showRestoreStatus('✅ ' + msg, false);
+                showAlert(msg, 'success');
+                if (Array.isArray(REEL_GALLERY_PHOTOS) && savedUrl) {
+                    var exists = REEL_GALLERY_PHOTOS.some(function(p) { return p && p.url === savedUrl; });
+                    if (!exists) {
+                        REEL_GALLERY_PHOTOS.unshift({ url: savedUrl, label: cleanTitle + ' (Restored)' });
+                    }
+                }
+            })
+            .catch(function(err) {
+                var msg = (err && err.message) || 'Could not save restored photo to gallery.';
+                showRestoreError(msg);
+                showAlert(msg, 'error');
+            })
+            .finally(function() {
+                isSavingRestored = false;
+                saveRestoredBtn.disabled = false;
+                saveRestoredBtn.removeAttribute('aria-busy');
+                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(saveRestoredBtn);
+            });
+        });
+    }
+
+    if (nowMakeItMoveBtn) {
+        nowMakeItMoveBtn.addEventListener('click', function() {
+            if (!activeRestoredResult || !activeRestoredResult.restored_url) {
+                showRestoreError('Please restore a photo first before animating it.');
+                return;
+            }
+            var restoredUrl = activeRestoredResult.restored_url;
+            var faceCount = parseInt(activeRestoredResult.face_count || 0, 10) || activeRestoredFaceBoxes.length || 1;
+            var targetPreset = faceCount >= 2
+                ? 'group_celebration'
+                : mapRecommendedPresetKey(activeRestoredResult.recommended_preset || 'vintage_heirloom');
+            var cleanLabel = (activePortraitLabel || 'Restored Heritage Portrait').replace(/\s*\(Restored\)$/i, '') + ' (Restored)';
+
+            activePortraitSource = restoredUrl;
+            activePortraitLabel = cleanLabel;
+            restoreUploadedDataUrl = '';
+            activeRestoredFaceBoxes = sanitiseClientFaceBoxes(activeRestoredResult.face_boxes);
+            activeRestoredFaceBoxesSource = restoredUrl;
+
+            if (restoreCheck) restoreCheck.checked = false;
+            if (groupPhotoCheck) {
+                var useGroup = faceCount >= 2 || targetPreset === 'group_celebration';
+                groupPhotoCheck.checked = useGroup;
+                if (animator && typeof animator.setGroupMode === 'function') {
+                    animator.setGroupMode(useGroup);
+                }
+            }
+
+            setStudioMode('single', { skipReload: true, skipReset: true });
+            selectMotionPreset(targetPreset);
+            loadSourceIntoAnimator(restoredUrl, cleanLabel);
+
+            if (badge) badge.textContent = 'Restored PNG loaded — generating Living Motion…';
+            setTimeout(function() {
+                requestLivingVideoGeneration();
+            }, 60);
+        });
+    }
     if (reelClearBtn) {
         reelClearBtn.addEventListener('click', function() {
             selectedReelPhotos = [];
@@ -1760,24 +2822,58 @@ document.addEventListener('DOMContentLoaded', function() {
         var qsMode = new URLSearchParams(window.location.search).get('mode');
         if (qsMode === 'memory_reel') {
             setStudioMode('memory_reel');
+        } else if (qsMode === 'restore' || qsMode === 'restore_photo') {
+            setStudioMode('restore');
         }
     } catch (_) {}
 
+    function sanitiseClientFaceBoxes(boxes) {
+        if (!Array.isArray(boxes)) return [];
+        var clean = [];
+        for (var i = 0; i < boxes.length && clean.length < 5; i++) {
+            var b = boxes[i];
+            if (!b || typeof b !== 'object') continue;
+            var x = Number(b.x);
+            var y = Number(b.y);
+            var w = Number(b.w);
+            var h = Number(b.h);
+            if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) continue;
+            if (w <= 0.01 || h <= 0.01) continue;
+            x = Math.max(0, Math.min(0.98, x));
+            y = Math.max(0, Math.min(0.98, y));
+            w = Math.max(0.02, Math.min(1 - x, w));
+            h = Math.max(0.02, Math.min(1 - y, h));
+            clean.push({
+                x: Number(x.toFixed(4)),
+                y: Number(y.toFixed(4)),
+                w: Number(w.toFixed(4)),
+                h: Number(h.toFixed(4))
+            });
+        }
+        return clean;
+    }
+
     function resolveGroupFaceBoxes(isGroup, src) {
+        if (src && activeRestoredFaceBoxesSource === src && activeRestoredFaceBoxes.length >= (isGroup ? 2 : 1)) {
+            return Promise.resolve(sanitiseClientFaceBoxes(activeRestoredFaceBoxes));
+        }
         var cachedBoxes = animator && typeof animator.getDetectedFaceBoxes === 'function'
-            ? animator.getDetectedFaceBoxes()
+            ? sanitiseClientFaceBoxes(animator.getDetectedFaceBoxes())
             : [];
-        if (Array.isArray(cachedBoxes) && cachedBoxes.length >= (isGroup ? 2 : 1)) {
+        if (cachedBoxes.length >= (isGroup ? 2 : 1)) {
             return Promise.resolve(cachedBoxes);
         }
         var Engine = window.AtgLivingMotionEngine;
         if (!Engine || typeof Engine.detectFaceBoxesFromImage !== 'function' || !src) {
-            return Promise.resolve([]);
+            return Promise.resolve(cachedBoxes);
         }
         return Promise.race([
-            Engine.detectFaceBoxesFromImage(src, 6),
-            new Promise(function(resolve) { setTimeout(function() { resolve([]); }, 1500); })
-        ]).catch(function() { return []; });
+            Engine.detectFaceBoxesFromImage(src, 5).then(function(detected) {
+                var clean = sanitiseClientFaceBoxes(detected);
+                return clean.length > 0 ? clean : cachedBoxes;
+            }),
+            new Promise(function(resolve) { setTimeout(function() { resolve(cachedBoxes); }, 1500); })
+        ]).catch(function() { return cachedBoxes; });
     }
 
     function requestLivingVideoGeneration(overrideFormat) {
@@ -1853,7 +2949,11 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
-        var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || activeMotionPreset === 'group_celebration');
+        var isMultiFacePreset = activeMotionPreset === 'group_celebration'
+            || activeMotionPreset === 'group_photo'
+            || activeMotionPreset === 'warm_lean_in'
+            || activeMotionPreset === 'warm_embrace';
+        var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || isMultiFacePreset);
         var needsClientRaster = !activePortraitSource
             || /\.svg(\?|$)/i.test(activePortraitSource)
             || /^(?:blob:|data:image\/)/i.test(activePortraitSource);
@@ -1868,7 +2968,10 @@ document.addEventListener('DOMContentLoaded', function() {
         setGeneratingState(true, 'Analysing photo…', stageSub);
         scrollToHeirloomStage();
 
-        return resolveGroupFaceBoxes(isGroup, src).then(function(faceBoxes) {
+        return resolveGroupFaceBoxes(true, src).then(function(faceBoxes) {
+            var cleanBoxes = sanitiseClientFaceBoxes(faceBoxes);
+            var effectiveGroup = Boolean(isGroup || cleanBoxes.length >= 2);
+            var payloadFaceBoxes = (effectiveGroup || isMultiFacePreset || cleanBoxes.length >= 2) ? cleanBoxes : [];
             return fetch('/api/heirloom/generate-video', {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -1882,8 +2985,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     csrf_token: csrfToken,
                     image_source: src,
                     motion_preset: activeMotionPreset,
-                    group_photo: isGroup,
-                    face_boxes: Array.isArray(faceBoxes) ? faceBoxes : [],
+                    group_photo: effectiveGroup,
+                    face_boxes: payloadFaceBoxes,
                     output_format: chosenFormat,
                     custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
                     tribute_text: tributeInput ? tributeInput.value.trim() : '',

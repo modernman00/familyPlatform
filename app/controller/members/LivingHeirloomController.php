@@ -7,6 +7,7 @@ namespace App\controller\members;
 use App\controller\BaseController;
 use App\services\AncestralReverseEngine;
 use App\services\FamilyPortraitSynthesisService;
+use App\services\HeritagePhotoRestoreService;
 use App\services\LivingMotionVideoService;
 use InvalidArgumentException;
 use Src\AuditLogger;
@@ -489,11 +490,16 @@ final class LivingHeirloomController extends BaseController
                 throw new \Src\Exceptions\UnauthorisedException('Unauthorised image reference.');
             }
 
+            $payload = is_array($json) ? $json : [];
+            if (array_key_exists('face_boxes', $payload)) {
+                $payload['face_boxes'] = HeritagePhotoRestoreService::sanitiseFaceBoxes($payload['face_boxes']);
+            }
+
             $service = new LivingMotionVideoService();
             if (!$this->enforceDailyQuotaOrRespond429($pdo, $service)) {
                 return;
             }
-            $result = $service->startGeneration($pdo, $this->userId, $this->famCode, is_array($json) ? $json : []);
+            $result = $service->startGeneration($pdo, $this->userId, $this->famCode, $payload);
 
             if (class_exists(AuditLogger::class)) {
                 AuditLogger::log('living_motion.video_generated', [
@@ -520,6 +526,234 @@ final class LivingHeirloomController extends BaseController
                 error_log('[LivingHeirloomController::generateVideo] ' . $e->getMessage());
                 http_response_code(500);
                 echo json_encode(['success' => false, 'error' => 'Unable to generate Living Motion video right now.']);
+            }
+        }
+    }
+
+    /**
+     * API: Restore, de-glare, repair scratches/stains and optionally colourise an archival family photo.
+     * Route: POST /api/heirloom/restore-photo
+     */
+    public function restorePhoto(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            $payload = is_array($json) ? $json : [];
+            self::validateCsrf($payload);
+
+            if (class_exists(Limiter::class)) {
+                Limiter::limit($this->userId, 'heirloom_photo_restore');
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $pdo = Db::connect2();
+            $imageSource = trim((string)($payload['image_source'] ?? ''));
+            if ($imageSource === '') {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Please select or upload a photograph to restore.']);
+                return;
+            }
+            if (!self::userCanAccessPostImage($pdo, $this->userId, $this->famCode, $imageSource)) {
+                throw new \Src\Exceptions\UnauthorisedException('Unauthorised photograph reference.');
+            }
+
+            $restoreService = new HeritagePhotoRestoreService();
+            $priv = $this->resolveCallerQuotaPrivilege($pdo);
+            $quota = $restoreService->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
+            if (!$quota['allowed']) {
+                http_response_code(429);
+                echo json_encode([
+                    'success'        => false,
+                    'quota_exceeded' => true,
+                    'daily_used'     => $quota['used'],
+                    'daily_limit'    => $quota['limit'],
+                    'error'          => sprintf(
+                        'You have reached your daily limit of %d Heritage Studio restorations and renders. Please try again tomorrow or upgrade your membership for a higher daily allowance.',
+                        (int)($quota['limit'] ?? LivingMotionVideoService::DEFAULT_DAILY_QUOTA_STANDARD)
+                    ),
+                ]);
+                return;
+            }
+
+            if (array_key_exists('face_boxes', $payload)) {
+                $payload['face_boxes'] = HeritagePhotoRestoreService::sanitiseFaceBoxes($payload['face_boxes']);
+            }
+
+            $result = $restoreService->restorePhoto($pdo, $this->userId, $this->famCode, $payload);
+            $updatedQuota = $restoreService->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
+            $result['quota'] = $updatedQuota;
+
+            if (class_exists(AuditLogger::class)) {
+                AuditLogger::log('living_motion.photo_restored', [
+                    'user_id'            => $this->userId,
+                    'fam_code'           => $this->famCode,
+                    'job_id'             => $result['job_id'] ?? '',
+                    'colourise'          => (bool)($result['colourise'] ?? true),
+                    'face_count'         => (int)($result['face_count'] ?? 1),
+                    'recommended_preset' => (string)($result['recommended_preset'] ?? 'vintage_portrait'),
+                    'tier'               => (string)($result['tier'] ?? 'sovereign_gd'),
+                ]);
+            }
+
+            echo json_encode($result);
+        } catch (InvalidArgumentException $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            if ($e instanceof \Src\Exceptions\UnauthorisedException) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } else {
+                error_log('[LivingHeirloomController::restorePhoto] ' . $e->getMessage());
+                http_response_code(500);
+                echo json_encode(['success' => false, 'error' => 'Unable to restore this photograph right now.']);
+            }
+        }
+    }
+
+    /**
+     * API: Poll status of a Heritage Photo Restoration job (strictly family-scoped).
+     * Route: GET /api/heirloom/restore-status/{jobId}
+     */
+    public function restoreStatus(string $jobId = ''): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $cleanJobId = trim($jobId);
+            if ($cleanJobId === '') {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Restoration job identifier is required.']);
+                return;
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $pdo = Db::connect2();
+            $restoreService = new HeritagePhotoRestoreService();
+            $result = $restoreService->getRestoreJobStatus($pdo, $this->famCode, $cleanJobId);
+
+            if ($result === null) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'Heritage restoration job not found.']);
+                return;
+            }
+
+            echo json_encode($result);
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::restoreStatus] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Unable to retrieve restoration status right now.']);
+        }
+    }
+
+    /**
+     * API: Persist a restored heritage photograph to family_living_heirlooms so the 24h TTL cleanup cron protects it.
+     * Route: POST /api/heirloom/save-restored-gallery
+     */
+    public function saveRestoredGallery(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            $payload = is_array($json) ? $json : [];
+            self::validateCsrf($payload);
+
+            if (class_exists(Limiter::class)) {
+                Limiter::limit($this->userId, 'heirloom_save_restored');
+            }
+
+            $restoredUrl = trim((string)($payload['restored_url'] ?? ''));
+            $titleRaw = trim(strip_tags((string)($payload['title'] ?? $payload['ancestor_name'] ?? 'Restored Heritage Portrait')));
+            $title = $titleRaw !== '' ? mb_substr($titleRaw, 0, 180) : 'Restored Heritage Portrait';
+            $eraYearRaw = trim(strip_tags((string)($payload['era_year'] ?? 'Restored Archive')));
+            $eraYear = $eraYearRaw !== '' ? mb_substr($eraYearRaw, 0, 50) : 'Restored Archive';
+            $storyNote = mb_substr(trim(strip_tags((string)($payload['story_note'] ?? ''))), 0, 1000);
+
+            if (!HeritagePhotoRestoreService::isAllowedRestoredUrl($restoredUrl)) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'A valid restored heritage photograph URL is required.']);
+                return;
+            }
+
+            $jobId = HeritagePhotoRestoreService::extractJobIdFromRestoredUrl($restoredUrl);
+            if ($jobId === null) {
+                http_response_code(400);
+                echo json_encode(['success' => false, 'error' => 'Invalid restored photograph reference.']);
+                return;
+            }
+
+            $pdo = Db::connect2();
+            (new LivingMotionVideoService())->ensureSchema($pdo);
+
+            // Strict fail-closed tenant/owner IDOR check against caller's fam_code
+            $ownStmt = $pdo->prepare(
+                'SELECT 1 FROM family_living_motion_jobs
+                 WHERE job_id = ? AND fam_code = ? AND motion_preset = ?
+                 LIMIT 1'
+            );
+            $ownStmt->execute([$jobId, $this->famCode, HeritagePhotoRestoreService::MOTION_PRESET_KEY]);
+            if ($ownStmt->fetchColumn() === false) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'Unauthorised restored photograph reference.']);
+                return;
+            }
+
+            $rootDir = dirname(__DIR__, 3);
+            $expectedDir = realpath($rootDir . '/public/uploads/heirloom-videos');
+            $srcFile = realpath($rootDir . $restoredUrl);
+            if ($expectedDir === false || $srcFile === false || !str_starts_with($srcFile, $expectedDir . DIRECTORY_SEPARATOR) || !is_file($srcFile)) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'error' => 'Restored photograph file could not be located on disk.']);
+                return;
+            }
+
+            $ins = $pdo->prepare(
+                'INSERT INTO family_living_heirlooms (user_id, fam_code, ancestor_name, era_year, image_url, story_note, video_url, motion_preset)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $ins->execute([
+                $this->userId,
+                $this->famCode,
+                $title,
+                $eraYear,
+                $restoredUrl,
+                $storyNote !== '' ? $storyNote : 'Restored in the Heritage Photo Studio.',
+                null,
+                HeritagePhotoRestoreService::MOTION_PRESET_KEY,
+            ]);
+            $heirloomId = (int)$pdo->lastInsertId();
+
+            if (class_exists(AuditLogger::class)) {
+                AuditLogger::log('living_motion.restored_photo_saved', [
+                    'user_id'     => $this->userId,
+                    'fam_code'    => $this->famCode,
+                    'job_id'      => $jobId,
+                    'heirloom_id' => $heirloomId,
+                ]);
+            }
+
+            echo json_encode([
+                'success'     => true,
+                'saved_url'   => $restoredUrl,
+                'heirloom_id' => $heirloomId,
+                'message'     => 'Restored heritage photo saved to your family gallery.',
+            ]);
+        } catch (Throwable $e) {
+            if ($e instanceof \Src\Exceptions\UnauthorisedException) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } else {
+                error_log('[LivingHeirloomController::saveRestoredGallery] ' . $e->getMessage());
+                http_response_code(500);
+                echo json_encode(['success' => false, 'error' => 'Unable to save restored photograph to your gallery right now.']);
             }
         }
     }
@@ -1202,7 +1436,7 @@ final class LivingHeirloomController extends BaseController
         }
 
         if (str_starts_with($canonicalPath, '/public/uploads/heirloom-videos/')) {
-            if (preg_match('#^/public/uploads/heirloom-videos/(lm_[a-f0-9]+)(?:_f\d+)?\.(?:jpg|jpeg|png|webp|mp4|webm)$#i', $canonicalPath, $m) !== 1) {
+            if (preg_match('#^/public/uploads/heirloom-videos/(lm_[a-f0-9]+)(?:_f\d+|_restored|_orig)?\.(?:jpg|jpeg|png|webp|mp4|webm)$#i', $canonicalPath, $m) !== 1) {
                 return false;
             }
             $jobStmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE job_id = ? AND fam_code = ? LIMIT 1');

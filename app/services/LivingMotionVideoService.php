@@ -17,7 +17,7 @@ use Throwable;
  * Multi-tier architecture:
  *  - Tier 1: Cloud Diffusion I2V (Fal.ai Kling 2.1 / OmniHuman, Veo, Replicate, or ATG GPU Sidecar)
  *  - Tier 2: Parallel Gemini Neural Keyframes (curl_multi) + Gemini Neural TTS (24kHz PCM -> WAV)
- *            + Server Optical-Flow H.264 MP4 (ffmpeg minterpolate / xfade) + Client WebGL2 478-Point Delaunay Morph
+ *            + Server Lightweight H.264 MP4 (ffmpeg xfade=transition=fade + zoompan) + Client WebGL2 478-Point Delaunay Morph
  *  - Tier 3: Deterministic Offline / Test Safe Fallback
  */
 final class LivingMotionVideoService
@@ -35,7 +35,7 @@ final class LivingMotionVideoService
     public const MEMORY_REEL_MAX_PHOTOS = 5;
     public const DEFAULT_DAILY_QUOTA_STANDARD = 10;
     public const DEFAULT_DAILY_QUOTA_PREMIUM = 50;
-    private const CHOREO_CACHE_VERSION = 'choreo_v19_clean_domain_watermark';
+    private const CHOREO_CACHE_VERSION = 'choreo_v20_voronoi_group_motion';
     private const MEMORY_REEL_CACHE_VERSION = 'memory_reel_v2';
 
     public const TTS_VOICES = [
@@ -458,6 +458,10 @@ final class LivingMotionVideoService
         $canonical = preg_replace('#/+#', '/', rawurldecode((string)(strtok($clean, '?') ?: $clean))) ?? '';
         if ($canonical === '' || str_contains($canonical, '..') || str_contains($canonical, '/./') || str_ends_with($canonical, '/.')) {
             return false;
+        }
+        // Explicitly allow local heirloom frames, Track 2 restored portraits (lm_*_restored.png/.jpg), and family post images
+        if (preg_match('#^/public/uploads/heirloom-videos/lm_[a-zA-Z0-9_\-]+_restored\.(?:png|jpe?g)$#i', $canonical) === 1) {
+            return true;
         }
         if (preg_match('#^/(?:public/uploads/heirloom-videos|resources/images)/[a-zA-Z0-9_\-/ ]+\.(?:jpg|jpeg|png|webp|heic|heif)$#i', $canonical) === 1) {
             return true;
@@ -1040,12 +1044,154 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Per-Face Crop-and-Composite ("Face Tile") pipeline for multi-person group photos:
-     * crops each face at full 448x448 detail, animates every face in parallel via curl_multi,
-     * and feather-blends staggered "Wave of Smiles" frames onto the untouched original backdrop.
+     * Detect 2 to $maxFaces human face bounding boxes server-side via Gemini Vision JSON (non-image model).
+     *
+     * @return list<array{x: float, y: float, w: float, h: float}>
+     */
+    public function detectGroupFaceBoxesViaGemini(
+        string $baseJpeg,
+        int $maxFaces = GroupFaceTileCompositor::MAX_GROUP_TILE_FACES
+    ): array {
+        $apiKey = self::resolveGeminiKey();
+        if ($apiKey === '' || $baseJpeg === '') {
+            return [];
+        }
+
+        $cap = max(2, min(GroupFaceTileCompositor::MAX_FACE_TILES, $maxFaces));
+        $prompt = sprintf(
+            'Detect every clearly visible human face in this family photograph (up to %d faces). '
+            . 'Return ONLY strict JSON with no markdown fences in the exact schema: '
+            . '{"faces":[{"x":0.12,"y":0.18,"w":0.18,"h":0.24}]} '
+            . 'where x,y is the top-left corner and w,h are width and height normalised to 0.0..1.0 covering forehead to chin and cheek to cheek.',
+            $cap
+        );
+        $payload = json_encode([
+            'contents' => [[
+                'role'  => 'user',
+                'parts' => [
+                    ['text' => $prompt],
+                    [
+                        'inlineData' => [
+                            'mimeType' => 'image/jpeg',
+                            'data'     => base64_encode($baseJpeg),
+                        ],
+                    ],
+                ],
+            ]],
+            'generationConfig' => [
+                'temperature'      => 0.1,
+                'responseMimeType' => 'application/json',
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+
+        if (!is_string($payload)) {
+            return [];
+        }
+
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+        $resp = $this->httpPostJson($url, ['x-goog-api-key: ' . $apiKey], $payload, 10);
+        if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
+            return [];
+        }
+
+        $decoded = json_decode($resp['body'], true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $textOut = '';
+        $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
+        if (is_array($parts)) {
+            foreach ($parts as $part) {
+                if (is_array($part) && is_string($part['text'] ?? null)) {
+                    $textOut .= $part['text'];
+                }
+            }
+        }
+        $textOut = trim($textOut);
+        if ($textOut === '') {
+            return [];
+        }
+        $textOut = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $textOut) ?? $textOut;
+        $json = json_decode(trim($textOut), true);
+        if (!is_array($json)) {
+            return [];
+        }
+
+        $rawList = isset($json['faces']) && is_array($json['faces']) ? $json['faces'] : $json;
+
+        $normalised = [];
+        foreach ($rawList as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            if (isset($item['x'], $item['y'], $item['w'], $item['h'])) {
+                $normalised[] = $item;
+            } elseif (isset($item['box_2d']) && is_array($item['box_2d']) && count($item['box_2d']) === 4) {
+                // Gemini native [ymin, xmin, ymax, xmax] in 0..1000 coordinates
+                $ymin = ((float)$item['box_2d'][0]) / 1000.0;
+                $xmin = ((float)$item['box_2d'][1]) / 1000.0;
+                $ymax = ((float)$item['box_2d'][2]) / 1000.0;
+                $xmax = ((float)$item['box_2d'][3]) / 1000.0;
+                $normalised[] = [
+                    'x' => $xmin,
+                    'y' => $ymin,
+                    'w' => max(0.0, $xmax - $xmin),
+                    'h' => max(0.0, $ymax - $ymin),
+                ];
+            }
+        }
+
+        $sanitised = GroupFaceTileCompositor::sanitiseFaceBoxes($normalised);
+        return array_slice($sanitised, 0, $cap);
+    }
+
+    /**
+     * Resolve 2 to 5 group face boxes using client MediaPipe detections first,
+     * then server-side Gemini multi-face detection, then deterministic spatial skin/contrast detection.
+     *
+     * @param list<array{x: float, y: float, w: float, h: float}> $clientFaceBoxes
+     * @return list<array{x: float, y: float, w: float, h: float}>
+     */
+    public function resolveGroupFaceBoxes(
+        string $baseJpeg,
+        array $clientFaceBoxes = [],
+        bool $allowGemini = true
+    ): array {
+        $sanitisedClient = GroupFaceTileCompositor::sanitiseFaceBoxes($clientFaceBoxes);
+        if (count($sanitisedClient) >= 2) {
+            return array_slice($sanitisedClient, 0, GroupFaceTileCompositor::MAX_GROUP_TILE_FACES);
+        }
+
+        if ($allowGemini && self::resolveGeminiKey() !== '') {
+            $geminiBoxes = $this->detectGroupFaceBoxesViaGemini($baseJpeg, GroupFaceTileCompositor::MAX_GROUP_TILE_FACES);
+            if (count($geminiBoxes) >= 2) {
+                return $geminiBoxes;
+            }
+        }
+
+        $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($baseJpeg, GroupFaceTileCompositor::MAX_GROUP_TILE_FACES);
+        if (count($detBoxes) >= 2) {
+            return $detBoxes;
+        }
+
+        return $sanitisedClient;
+    }
+
+    /**
+     * Per-Face Crop-and-Composite ("Face Tile") pipeline for multi-person group photos & close-up couples:
+     * crops each face (2 to 5 faces) into a padded head-and-upper-shoulders square tile, animates every face
+     * concurrently via curl_multi (with deterministic warm-smile fallback & anti-freeze parity guard),
+     * re-locks head anchors, and feather-blends staggered "Wave of Smiles" frames onto the untouched original
+     * backdrop using Voronoi half-plane clipping + 20-28px elliptical Gaussian masks.
      *
      * @param list<array{x: float, y: float, w: float, h: float}> $faceBoxes
-     * @return array{frames: list<string>, face_tiles_used: int}
+     * @return array{
+     *     frames: list<string>,
+     *     face_tiles_used: int,
+     *     face_boxes_used: list<array{x: float, y: float, w: float, h: float}>,
+     *     stagger_offsets_sec: list<float>
+     * }
      */
     public function generateGroupFaceTileKeyframes(
         string $basePortraitJpeg,
@@ -1053,117 +1199,245 @@ final class LivingMotionVideoService
         string $preset,
         string $customPrompt,
         int $sourceW,
-        int $sourceH
+        int $sourceH,
+        bool $forceLocal = false
     ): array {
-        if (count($faceBoxes) < 2 || !GroupFaceTileCompositor::areFaceTilesWellSeparated($faceBoxes, $sourceW, $sourceH)) {
-            return ['frames' => [], 'face_tiles_used' => 0];
+        $cappedBoxes = array_slice(
+            GroupFaceTileCompositor::sanitiseFaceBoxes($faceBoxes),
+            0,
+            GroupFaceTileCompositor::MAX_GROUP_TILE_FACES
+        );
+
+        if (!GroupFaceTileCompositor::canCompositeGroupFaceTiles($cappedBoxes, $sourceW, $sourceH)) {
+            return [
+                'frames'              => [],
+                'face_tiles_used'     => 0,
+                'face_boxes_used'     => [],
+                'stagger_offsets_sec' => [],
+            ];
         }
 
-        /** @var list<array{rect: array{x: int, y: int, w: int, h: int}, crop: string}> $validCrops */
+        /** @var list<array{rect: array{x: int, y: int, w: int, h: int}, crop: string, face_box: array{x: float, y: float, w: float, h: float}, tile_face_box: array{x: float, y: float, w: float, h: float}}> $validCrops */
         $validCrops = [];
-        foreach ($faceBoxes as $box) {
+        foreach ($cappedBoxes as $box) {
             $rect = GroupFaceTileCompositor::computePaddedCropRect($box, $sourceW, $sourceH);
             $cropJpeg = GroupFaceTileCompositor::extractFaceCropJpeg($basePortraitJpeg, $rect, GroupFaceTileCompositor::TILE_SIZE);
             if ($cropJpeg !== null && $cropJpeg !== '') {
-                $validCrops[] = ['rect' => $rect, 'crop' => $cropJpeg];
+                $validCrops[] = [
+                    'rect'          => $rect,
+                    'crop'          => $cropJpeg,
+                    'face_box'      => $box,
+                    'tile_face_box' => GroupFaceTileCompositor::mapFaceBoxToTileNormalized($box, $rect, $sourceW, $sourceH),
+                ];
             }
         }
 
         if (count($validCrops) < 2) {
-            return ['frames' => [], 'face_tiles_used' => 0];
+            return [
+                'frames'              => [],
+                'face_tiles_used'     => 0,
+                'face_boxes_used'     => [],
+                'stagger_offsets_sec' => [],
+            ];
         }
 
         $presetTone = match ($preset) {
-            'warm_embrace'   => 'keep their exact X/Y head centre and shoulder position anchored identically (zero lateral shift) while adding only a subtle 2-5 degree head tilt toward the centre with a warm affectionate smile',
-            'joyful_laugh'   => 'beam with a radiant, lifted-cheek joyful smile and warm crinkled eyes',
-            'loving_gaze'    => 'turn softly toward the camera with tender eyes and a reassuring proud smile',
-            'celebrate_kiss' => 'brighten with a celebratory happy smile and warm joyful eyes',
-            'vintage_heirloom' => 'keep vintage film grain and tone untouched while adding a subtle dignified micro-smile and softened eyes',
-            default          => 'keep their exact X/Y head centre and shoulders strictly anchored in place (zero sideways drift) while transitioning (even if starting serious, neutral, or closed-mouth) into a clear, warm, genuine smile with lifted cheeks, softened crinkled eyes, and only a subtle 2-5 degree head tilt',
+            'warm_embrace'     => 'keep their exact X/Y head centre and shoulder position anchored identically (zero lateral shift) while adding only a subtle 2-4 degree head tilt toward the centre with a clear warm affectionate smile, lifted cheeks, and joyful eyes',
+            'joyful_laugh'     => 'keep their exact X/Y head centre and shoulders strictly anchored while beaming with a radiant, lifted-cheek joyful smile and warm crinkled eyes',
+            'loving_gaze'      => 'keep their exact X/Y head centre and shoulders locked while softening into tender eyes and a reassuring proud warm smile',
+            'celebrate_kiss'   => 'keep head/shoulders anchored while brightening with a celebratory happy smile and warm joyful eyes',
+            'vintage_heirloom' => 'keep vintage film grain and tone untouched with locked head/shoulders while adding a clear warm dignified smile and softened joyful eyes',
+            default            => 'keep their exact X/Y head centre and shoulders strictly anchored in place (zero sideways drift) while transitioning (even if starting serious, neutral, or closed-mouth) into a clear, warm, genuine smile with lifted cheeks, joyful crinkled eyes, and only a subtle 2-4 degree head tilt',
         };
         $extraDir = $customPrompt !== '' ? (' Extra direction: ' . $customPrompt . '.') : '';
         $includeSecondState = count($validCrops) <= 3;
 
-        /** @var list<array{jpeg: string, prompt: string, invariant: string}> $jobs */
-        $jobs = [];
-        /** @var list<array{face_idx: int, slot: string}> $slotMeta */
-        $slotMeta = [];
+        /** @var array<int, array{tile_a: ?string, tile_b: ?string}> $neuralByFace */
+        $neuralByFace = [];
+        foreach ($validCrops as $idx => $_unused) {
+            $neuralByFace[$idx] = ['tile_a' => null, 'tile_b' => null];
+        }
 
-        foreach ($validCrops as $idx => $cropItem) {
-            $jobs[] = [
-                'jpeg'      => $cropItem['crop'],
-                'prompt'    => sprintf(
-                    'Close-up cropped portrait tile of person #%d from a family group photo: make this exact individual %s. Strictly keep their exact X/Y head centre, neck, and shoulders anchored to the original crop so crossfades never double-head ghost, and keep likeness, skin tone, hair, eyewear, collar, lighting, and surrounding background edge colours 100%% consistent.%s',
-                    $idx + 1,
-                    $presetTone,
-                    $extraDir
-                ),
-                'invariant' => self::IDENTITY_INVARIANT,
-            ];
-            $slotMeta[] = ['face_idx' => $idx, 'slot' => 'tile_a'];
+        if (!$forceLocal && self::resolveGeminiKey() !== '') {
+            /** @var list<array{jpeg: string, prompt: string, invariant: string}> $jobs */
+            $jobs = [];
+            /** @var list<array{face_idx: int, slot: string}> $slotMeta */
+            $slotMeta = [];
 
-            if ($includeSecondState) {
+            foreach ($validCrops as $idx => $cropItem) {
                 $jobs[] = [
                     'jpeg'      => $cropItem['crop'],
                     'prompt'    => sprintf(
-                        'Close-up cropped portrait tile of person #%d from a family group photo: strictly keep their exact X/Y head centre and shoulder coordinates locked in place (zero lateral shift) while holding a relaxed, affectionate warm smile, a subtle 2-5 degree gentle head poise, and soft crinkled eyes. Preserve exact likeness, eyewear, hair, skin tone, lighting, and surrounding edge background colour cleanly.%s',
+                        'Close-up cropped portrait tile of person #%d from a family group photo: make this exact individual %s. Strictly keep their exact X/Y head centre, neck, and shoulders anchored to the original crop so crossfades never double-head ghost, and keep likeness, skin tone, hair, eyewear, collar, lighting, and surrounding background edge colours 100%% consistent.%s',
                         $idx + 1,
+                        $presetTone,
                         $extraDir
                     ),
                     'invariant' => self::IDENTITY_INVARIANT,
                 ];
-                $slotMeta[] = ['face_idx' => $idx, 'slot' => 'tile_b'];
+                $slotMeta[] = ['face_idx' => $idx, 'slot' => 'tile_a'];
+
+                if ($includeSecondState) {
+                    $jobs[] = [
+                        'jpeg'      => $cropItem['crop'],
+                        'prompt'    => sprintf(
+                            'Close-up cropped portrait tile of person #%d from a family group photo: strictly keep their exact X/Y head centre and shoulder coordinates locked in place (zero lateral shift) while holding a relaxed, affectionate warm smile, lifted cheeks, a subtle 2-4 degree gentle head poise, and soft crinkled eyes. Preserve exact likeness, eyewear, hair, skin tone, lighting, and surrounding edge background colour cleanly.%s',
+                            $idx + 1,
+                            $extraDir
+                        ),
+                        'invariant' => self::IDENTITY_INVARIANT,
+                    ];
+                    $slotMeta[] = ['face_idx' => $idx, 'slot' => 'tile_b'];
+                }
+            }
+
+            $rawOutputs = $this->generateKeyframesForCropsParallel(
+                $jobs,
+                GroupFaceTileCompositor::TILE_SIZE,
+                GroupFaceTileCompositor::TILE_SIZE
+            );
+
+            foreach ($slotMeta as $jIdx => $metaItem) {
+                $bytes = $rawOutputs[$jIdx] ?? null;
+                if (!is_string($bytes) || $bytes === '') {
+                    continue;
+                }
+                $fIdx = $metaItem['face_idx'];
+                $baseCrop = $validCrops[$fIdx]['crop'];
+                if (!GroupFaceTileCompositor::isCoherentKeyframe($baseCrop, $bytes)) {
+                    continue;
+                }
+                // Re-register to upper-face/eye anchor to guarantee centroid shift <= 3.5%
+                $aligned = GroupFaceTileCompositor::alignTileToBaseAnchor($baseCrop, $bytes);
+                if ($metaItem['slot'] === 'tile_a') {
+                    $neuralByFace[$fIdx]['tile_a'] = $aligned;
+                } else {
+                    $neuralByFace[$fIdx]['tile_b'] = $aligned;
+                }
             }
         }
 
-        $rawOutputs = $this->generateKeyframesForCropsParallel(
-            $jobs,
-            GroupFaceTileCompositor::TILE_SIZE,
-            GroupFaceTileCompositor::TILE_SIZE
-        );
-
-        /** @var array<int, array{rect: array{x: int, y: int, w: int, h: int}, tile_a: string, tile_b: ?string}> $tilesByFace */
-        $tilesByFace = [];
-        foreach ($slotMeta as $jIdx => $metaItem) {
-            $bytes = $rawOutputs[$jIdx] ?? null;
-            if (!is_string($bytes) || $bytes === '') {
-                continue;
-            }
-            $fIdx = $metaItem['face_idx'];
-            if (!isset($tilesByFace[$fIdx])) {
-                $tilesByFace[$fIdx] = [
-                    'rect'   => $validCrops[$fIdx]['rect'],
-                    'tile_a' => '',
-                    'tile_b' => null,
-                ];
-            }
-            if ($metaItem['slot'] === 'tile_a') {
-                $tilesByFace[$fIdx]['tile_a'] = $bytes;
-            } else {
-                $tilesByFace[$fIdx]['tile_b'] = $bytes;
-            }
-        }
-
-        /** @var list<array{rect: array{x: int, y: int, w: int, h: int}, tile_a: string, tile_b?: ?string}> $readyTiles */
+        // Assemble guaranteed animated tiles for 100% of detected faces (zero frozen secondary faces)
+        /** @var list<array{rect: array{x: int, y: int, w: int, h: int}, tile_a: string, tile_b?: ?string, face_box: array{x: float, y: float, w: float, h: float}}> $readyTiles */
         $readyTiles = [];
-        foreach ($tilesByFace as $entry) {
-            if ($entry['tile_a'] !== '') {
-                $readyTiles[] = $entry;
+        /** @var list<array{x: float, y: float, w: float, h: float}> $usedFaceBoxes */
+        $usedFaceBoxes = [];
+
+        foreach ($validCrops as $idx => $cropItem) {
+            $baseCrop = $cropItem['crop'];
+            $tileFaceBox = $cropItem['tile_face_box'];
+            $tiltDir = ($idx % 2 === 0) ? 1.0 : -1.0;
+
+            $tileA = $neuralByFace[$idx]['tile_a'] ?? null;
+            if (!is_string($tileA) || $tileA === '') {
+                $tileA = GroupFaceTileCompositor::synthesiseWarmSmileTile($baseCrop, $tileFaceBox, 1.0, $tiltDir);
+            } else {
+                // Anti-freeze parity guard: if Gemini left this face static (ΔY < 5.0), add natural warm-smile lift
+                $deltaA = GroupFaceTileCompositor::measureMouthCheekLuminanceDelta($baseCrop, $tileA, $tileFaceBox);
+                if ($deltaA < 5.0) {
+                    $boostIntensity = max(0.65, min(1.05, (8.5 - $deltaA) / 7.5));
+                    $tileA = GroupFaceTileCompositor::synthesiseWarmSmileTile($tileA, $tileFaceBox, $boostIntensity, $tiltDir);
+                }
             }
+
+            $tileB = $neuralByFace[$idx]['tile_b'] ?? null;
+            if (!is_string($tileB) || $tileB === '') {
+                $tileB = GroupFaceTileCompositor::synthesiseWarmSmileTile($baseCrop, $tileFaceBox, 0.84, -$tiltDir * 0.65);
+            } else {
+                $deltaB = GroupFaceTileCompositor::measureMouthCheekLuminanceDelta($baseCrop, $tileB, $tileFaceBox);
+                if ($deltaB < 4.5) {
+                    $boostB = max(0.55, min(0.95, (7.5 - $deltaB) / 7.5));
+                    $tileB = GroupFaceTileCompositor::synthesiseWarmSmileTile($tileB, $tileFaceBox, $boostB, -$tiltDir * 0.65);
+                }
+            }
+
+            $readyTiles[] = [
+                'rect'     => $cropItem['rect'],
+                'tile_a'   => $tileA,
+                'tile_b'   => $tileB,
+                'face_box' => $cropItem['face_box'],
+            ];
+            $usedFaceBoxes[] = $cropItem['face_box'];
         }
 
         if (count($readyTiles) < 2) {
-            return ['frames' => [], 'face_tiles_used' => 0];
+            return [
+                'frames'              => [],
+                'face_tiles_used'     => 0,
+                'face_boxes_used'     => [],
+                'stagger_offsets_sec' => [],
+            ];
         }
 
         $waveFrames = GroupFaceTileCompositor::buildStaggeredWaveFrames($basePortraitJpeg, $readyTiles);
         if (count($waveFrames) < 2) {
-            return ['frames' => [], 'face_tiles_used' => 0];
+            return [
+                'frames'              => [],
+                'face_tiles_used'     => 0,
+                'face_boxes_used'     => [],
+                'stagger_offsets_sec' => [],
+            ];
         }
 
         return [
-            'frames'          => $waveFrames,
-            'face_tiles_used' => count($readyTiles),
+            'frames'              => $waveFrames,
+            'face_tiles_used'     => count($readyTiles),
+            'face_boxes_used'     => $usedFaceBoxes,
+            'stagger_offsets_sec' => GroupFaceTileCompositor::computeStaggerOffsetsSec(count($readyTiles)),
+        ];
+    }
+
+    /**
+     * Public/testable helper that builds pre-zoompan group keyframes [F0, F1, F2, F3] and exact
+     * resolved face ROIs directly in memory without requiring a database row (for KPI verification).
+     *
+     * @param list<array{x: float, y: float, w: float, h: float}> $faceBoxes
+     * @return array{
+     *     base_jpeg: string,
+     *     frames: list<string>,
+     *     face_boxes_used: list<array{x: float, y: float, w: float, h: float}>,
+     *     face_tiles_used: int,
+     *     stagger_offsets_sec: list<float>,
+     *     width: int,
+     *     height: int
+     * }
+     */
+    public function buildGroupPreZoompanFrames(
+        string $rawImageBytes,
+        array $faceBoxes = [],
+        string $preset = 'group_celebration',
+        bool $forceLocal = false
+    ): array {
+        $cleanPreset = self::sanitisePreset($preset);
+        $norm = $this->normaliseSourceImage($rawImageBytes, true);
+        $baseJpeg = $norm['jpeg'];
+        $srcW = $norm['width'];
+        $srcH = $norm['height'];
+
+        $resolvedBoxes = $this->resolveGroupFaceBoxes($baseJpeg, $faceBoxes, !$forceLocal);
+        $tileOut = $this->generateGroupFaceTileKeyframes(
+            $baseJpeg,
+            $resolvedBoxes,
+            $cleanPreset,
+            '',
+            $srcW,
+            $srcH,
+            $forceLocal
+        );
+
+        $allFrames = [$baseJpeg];
+        foreach ($tileOut['frames'] as $fBytes) {
+            $allFrames[] = $fBytes;
+        }
+
+        return [
+            'base_jpeg'           => $baseJpeg,
+            'frames'              => $allFrames,
+            'face_boxes_used'     => $tileOut['face_boxes_used'] !== [] ? $tileOut['face_boxes_used'] : $resolvedBoxes,
+            'face_tiles_used'     => $tileOut['face_tiles_used'],
+            'stagger_offsets_sec' => $tileOut['stagger_offsets_sec'],
+            'width'               => $srcW,
+            'height'              => $srcH,
         ];
     }
 
@@ -1280,8 +1554,8 @@ final class LivingMotionVideoService
 
     /**
      * Compile sequential portrait/group keyframes (+ optional audio, music bed, caption overlay,
-     * cinema zoom & 9:16 WhatsApp Story vertical canvas) into a smooth H.264 MP4 using
-     * optical-flow motion interpolation (minterpolate) with xfade fallback.
+     * cinema zoom & 9:16 WhatsApp Story vertical canvas) into a smooth H.264 Main L3.1 MP4 using
+     * lightweight xfade=transition=fade + gentle zoompan (Namecheap-safe, 2 threads).
      *
      * @param array<int, string> $framePaths Ordered local filesystem paths
      * @param array{
@@ -1593,7 +1867,7 @@ final class LivingMotionVideoService
             }
 
             if (!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) {
-                $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $effectiveAudioPath : null);
+                $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $effectiveAudioPath : null, $groupPhoto);
                 $sequence = $choreo['sequence'];
                 $inputFps = $choreo['input_fps'];
             }
@@ -1658,7 +1932,7 @@ final class LivingMotionVideoService
 
                 $applyPushIn = ($ffmpegMode === 'lightweight') && ($cinematicPolish || $groupPhoto || $preset !== 'none');
                 $zoompanX = $groupPhoto ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))' : 'iw/2-(iw/zoom/2)';
-                $zoomAmp = $preset === 'vintage_heirloom' ? '0.04' : ($isSerenePreset ? '0.05' : '0.06');
+                $zoomAmp = $preset === 'vintage_heirloom' ? '0.04' : (($isSerenePreset || $groupPhoto) ? '0.05' : '0.06');
                 $zoomExpr = sprintf("1+%s*(1-cos(min(1,on/%d)*PI))/2", $zoomAmp, $totalFrames);
                 if ($isStory) {
                     $fgMaxW = max(240, $outW - 32);
@@ -1753,7 +2027,7 @@ final class LivingMotionVideoService
             }
 
             if ((!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) && count($createdSeqFiles) >= 2) {
-                // Step 2: Lightweight image-sequence dissolve fallback (zero zoompan/minterpolate, guaranteed bounded output)
+                // Step 2: Lightweight image-sequence framerate fallback (bounded Namecheap-safe output)
                 /** @var list<string> $args2 */
                 $args2 = [
                     $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
@@ -2425,7 +2699,7 @@ final class LivingMotionVideoService
      * @param list<string> $validFrames
      * @return array{sequence: list<string>, input_fps: float}
      */
-    private function buildChoreographySequence(array $validFrames, string $preset, bool $hasAudio, float $targetDurationSec, ?string $audioPath = null): array
+    private function buildChoreographySequence(array $validFrames, string $preset, bool $hasAudio, float $targetDurationSec, ?string $audioPath = null, bool $groupPhoto = false): array
     {
         $n = count($validFrames);
 
@@ -2451,7 +2725,7 @@ final class LivingMotionVideoService
             return ['sequence' => $sequence, 'input_fps' => $inputFps];
         }
 
-        if (($preset === 'group_celebration' || $preset === 'vintage_heirloom') && $n >= 2) {
+        if (($preset === 'group_celebration' || $preset === 'vintage_heirloom' || ($groupPhoto && $preset !== 'talk_tribute')) && $n >= 2) {
             $middleArc = $n >= 4
                 ? [$validFrames[1], $validFrames[2], $validFrames[3]]
                 : ($n >= 3 ? [$validFrames[1], $validFrames[2]] : [$validFrames[1]]);
@@ -2495,7 +2769,7 @@ final class LivingMotionVideoService
             }
         }
         $sequence[] = $validFrames[0];
-        // Trailing duplicate tail frame compensates for minterpolate stopping 1 step before final timestamp
+        // Trailing duplicate tail frame ensures clean end-of-clip hold
         $sequence[] = $validFrames[0];
 
         $effectiveIntervals = max(2, count($sequence) - 2);
@@ -2721,14 +2995,26 @@ final class LivingMotionVideoService
         $caps = $this->detectActiveProvider();
         $activeProvider = $forceLocal ? 'deterministic_local' : $caps['provider'];
 
+        // Server-side multi-face fallback (Gemini Vision + deterministic spatial skin/contrast detector)
+        // whenever group_photo / group_celebration / warm_embrace arrives without >=2 client MediaPipe boxes
+        if (count($faceBoxes) < 2 && ($groupPhoto || $preset === 'group_celebration' || $preset === 'warm_embrace')) {
+            $detectedFaces = $this->resolveGroupFaceBoxes($sourceJpeg, $faceBoxes, !$forceLocal && $caps['tier'] !== 1);
+            if (count($detectedFaces) >= 2) {
+                $faceBoxes = $detectedFaces;
+                $faceBoxesHash = sha1((string)json_encode($faceBoxes));
+            }
+        }
+
         // Keyframe reuse key intentionally omits output_format so portrait -> 9:16 Story export reuses facial frames in ~2s
-        $tilesIsolated = $groupPhoto && count($faceBoxes) >= 2 && GroupFaceTileCompositor::areFaceTilesWellSeparated($faceBoxes, $sourceW, $sourceH);
+        $tilesEligible = ($groupPhoto || count($faceBoxes) >= 2)
+            && $preset !== 'talk_tribute'
+            && GroupFaceTileCompositor::canCompositeGroupFaceTiles($faceBoxes, $sourceW, $sourceH);
         $isMultiPerson = $groupPhoto || count($faceBoxes) >= 2;
         $kfVersion = $preset === 'talk_tribute'
             ? 'kf_v5_viseme3'
-            : ($tilesIsolated
-                ? 'kf_v10_group_tiles_isolated'
-                : (($isMultiPerson || $preset === 'group_celebration' || $preset === 'warm_embrace') ? 'kf_v10_zero_ghost_face_lock' : 'kf_v4'));
+            : ($tilesEligible
+                ? 'kf_v11_voronoi_gaussian_group_tiles'
+                : (($isMultiPerson || $preset === 'group_celebration' || $preset === 'warm_embrace') ? 'kf_v11_zero_ghost_face_lock' : 'kf_v4'));
         $kfCacheKey = hash('sha256', implode('|', [
             $kfVersion,
             sha1($sourceJpeg),
@@ -2872,6 +3158,10 @@ final class LivingMotionVideoService
         $keyframeAbsPaths = [];
         $neuralCount = 0;
         $faceTilesUsed = 0;
+        /** @var list<array{x: float, y: float, w: float, h: float}> $usedFaceBoxes */
+        $usedFaceBoxes = $faceBoxes;
+        /** @var list<float> $staggerOffsets */
+        $staggerOffsets = [];
         $restoreBeforeAbs = null;
 
         if (is_array($reusedSources) && count($reusedSources) >= 2) {
@@ -2997,6 +3287,7 @@ final class LivingMotionVideoService
                     $musicBed,
                     $outputFormat,
                     $groupPhoto ? 'g1' : 'g0',
+                    $faceBoxesHash,
                 ]));
                 $caps['label'] = self::resolveFfmpegBinary() !== null
                     ? 'ATG Neural Keyframes + Optical-Flow MP4'
@@ -3078,18 +3369,18 @@ final class LivingMotionVideoService
             }
 
             if (empty($keyframeAbsPaths)) {
-            // Tier 2 / Tier 3: Generate sequential neural keyframes (use Per-Face Crop & Composite for group photos when face boxes are available)
+            // Tier 2 / Tier 3: Generate sequential keyframes (use Voronoi + elliptical Gaussian Per-Face Tile pipeline for ALL 2-5 person groups & close-up couples)
             $generatedBytesList = null;
             if (
-                $groupPhoto
-                && count($faceBoxes) >= 2
-                && !$forceLocal
-                && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'vintage_heirloom'], true)
+                $tilesEligible
+                && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'celebrate_kiss', 'vintage_heirloom'], true)
             ) {
-                $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH);
+                $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH, $forceLocal);
                 if (count($tileOut['frames']) >= 2) {
                     $generatedBytesList = $tileOut['frames'];
                     $faceTilesUsed = $tileOut['face_tiles_used'];
+                    $usedFaceBoxes = $tileOut['face_boxes_used'];
+                    $staggerOffsets = $tileOut['stagger_offsets_sec'];
                 }
             }
 
@@ -3187,27 +3478,32 @@ final class LivingMotionVideoService
         $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
 
         $meta = [
-            'provider_label'   => $neuralCount > 0 ? $caps['label'] : 'Sovereign Local Face-Mesh Morph',
-            'label'            => $presetMeta['label'],
-            'neural_frames'    => $neuralCount,
-            'ffmpeg_compiled'  => $ffmpegCompiled,
-            'custom_prompt'    => $customPrompt,
-            'tribute_text'     => $tributeText,
-            'kf_cache_key'     => $kfCacheKey,
-            'keyframes_reused' => $keyframesReused,
-            'has_audio'        => $hasOutputAudio,
-            'music_bed'        => $musicBed,
-            'restore_vintage'  => $restoreVintage,
-            'cinematic_polish' => $cinematicPolish,
-            'burn_captions'    => $burnCaptions && $tributeText !== '',
-            'output_format'    => $outputFormat,
-            'group_photo'      => $groupPhoto,
-            'face_tiles_used'  => $faceTilesUsed,
-            'aspect_ratio'     => $aspectRatioLabel,
-            'width'            => $outW,
-            'height'           => $outH,
-            'viseme_timeline'  => $visemeTimeline,
+            'provider_label'      => (!$forceLocal && $neuralCount > 0) ? $caps['label'] : ($faceTilesUsed >= 2 ? 'ATG Voronoi Per-Face Tile Motion' : 'Sovereign Local Face-Mesh Morph'),
+            'label'               => $presetMeta['label'],
+            'neural_frames'       => $neuralCount,
+            'ffmpeg_compiled'     => $ffmpegCompiled,
+            'custom_prompt'       => $customPrompt,
+            'tribute_text'        => $tributeText,
+            'kf_cache_key'        => $kfCacheKey,
+            'keyframes_reused'    => $keyframesReused,
+            'has_audio'           => $hasOutputAudio,
+            'music_bed'           => $musicBed,
+            'restore_vintage'     => $restoreVintage,
+            'cinematic_polish'    => $cinematicPolish,
+            'burn_captions'       => $burnCaptions && $tributeText !== '',
+            'output_format'       => $outputFormat,
+            'group_photo'         => $groupPhoto,
+            'face_tiles_used'     => $faceTilesUsed,
+            'face_boxes_used'     => $usedFaceBoxes,
+            'stagger_offsets_sec' => $staggerOffsets,
+            'pre_zoompan_frames'  => $keyframeUrls,
+            'aspect_ratio'        => $aspectRatioLabel,
+            'width'               => $outW,
+            'height'              => $outH,
+            'viseme_timeline'     => $visemeTimeline,
         ];
+
+        $effectiveProvider = (!$forceLocal && $neuralCount > 0) ? 'gemini_neural_motion' : 'deterministic_local';
 
         $ins = $pdo->prepare(
             'INSERT INTO family_living_motion_jobs
@@ -3219,7 +3515,7 @@ final class LivingMotionVideoService
             $userId,
             $famCode,
             $cacheKey,
-            $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local',
+            $effectiveProvider,
             $preset,
             'completed',
             100,
@@ -3232,32 +3528,35 @@ final class LivingMotionVideoService
         ]);
 
         return [
-            'success'          => true,
-            'job_id'           => $jobId,
-            'status'           => 'completed',
-            'progress_percent' => 100,
-            'progress_label'   => 'Living Video ready!',
-            'provider'         => $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local',
-            'provider_label'   => $meta['provider_label'],
-            'motion_preset'    => $preset,
-            'label'            => $presetMeta['label'],
-            'video_url'        => $videoUrl,
-            'poster_url'       => $f0Url,
-            'audio_url'        => $audioUrl,
-            'has_audio'        => $hasOutputAudio,
-            'music_bed'        => $musicBed,
-            'output_format'    => $outputFormat,
-            'group_photo'      => $groupPhoto,
-            'face_tiles_used'  => $faceTilesUsed,
-            'aspect_ratio'     => $aspectRatioLabel,
-            'width'            => $outW,
-            'height'           => $outH,
-            'keyframes_reused' => $keyframesReused,
-            'keyframes'        => $keyframeUrls,
-            'viseme_timeline'  => $visemeTimeline,
-            'neural_frames'    => $neuralCount,
-            'ffmpeg_compiled'  => $ffmpegCompiled,
-            'cached'           => false,
+            'success'             => true,
+            'job_id'              => $jobId,
+            'status'              => 'completed',
+            'progress_percent'    => 100,
+            'progress_label'      => 'Living Video ready!',
+            'provider'            => $effectiveProvider,
+            'provider_label'      => $meta['provider_label'],
+            'motion_preset'       => $preset,
+            'label'               => $presetMeta['label'],
+            'video_url'           => $videoUrl,
+            'poster_url'          => $f0Url,
+            'audio_url'           => $audioUrl,
+            'has_audio'           => $hasOutputAudio,
+            'music_bed'           => $musicBed,
+            'output_format'       => $outputFormat,
+            'group_photo'         => $groupPhoto,
+            'face_tiles_used'     => $faceTilesUsed,
+            'face_boxes_used'     => $usedFaceBoxes,
+            'stagger_offsets_sec' => $staggerOffsets,
+            'aspect_ratio'        => $aspectRatioLabel,
+            'width'               => $outW,
+            'height'              => $outH,
+            'keyframes_reused'    => $keyframesReused,
+            'keyframes'           => $keyframeUrls,
+            'pre_zoompan_frames'  => $keyframeUrls,
+            'viseme_timeline'     => $visemeTimeline,
+            'neural_frames'       => $neuralCount,
+            'ffmpeg_compiled'     => $ffmpegCompiled,
+            'cached'              => false,
         ];
     }
 
@@ -3883,6 +4182,10 @@ final class LivingMotionVideoService
             $keyframeAbsPaths = [];
             $neuralCount = 0;
             $faceTilesUsed = 0;
+            /** @var list<array{x: float, y: float, w: float, h: float}> $usedFaceBoxes */
+            $usedFaceBoxes = $faceBoxes;
+            /** @var list<float> $staggerOffsets */
+            $staggerOffsets = [];
             $restoreBeforeAbs = null;
 
             if (is_array($reusedSources) && count($reusedSources) >= 2) {
@@ -3914,16 +4217,26 @@ final class LivingMotionVideoService
                     file_put_contents($f0Abs, $basePortraitJpeg);
                 }
 
+                if (count($faceBoxes) < 2 && ($groupPhoto || $preset === 'group_celebration' || $preset === 'warm_embrace')) {
+                    $detectedQueuedFaces = $this->resolveGroupFaceBoxes($basePortraitJpeg, $faceBoxes, true);
+                    if (count($detectedQueuedFaces) >= 2) {
+                        $faceBoxes = $detectedQueuedFaces;
+                        $usedFaceBoxes = $faceBoxes;
+                    }
+                }
+
                 $generatedBytesList = null;
                 if (
-                    $groupPhoto
-                    && count($faceBoxes) >= 2
-                    && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'vintage_heirloom'], true)
+                    ($groupPhoto || count($faceBoxes) >= 2)
+                    && GroupFaceTileCompositor::canCompositeGroupFaceTiles($faceBoxes, $sourceW, $sourceH)
+                    && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'celebrate_kiss', 'vintage_heirloom'], true)
                 ) {
-                    $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH);
+                    $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH, false);
                     if (count($tileOut['frames']) >= 2) {
                         $generatedBytesList = $tileOut['frames'];
                         $faceTilesUsed = $tileOut['face_tiles_used'];
+                        $usedFaceBoxes = $tileOut['face_boxes_used'];
+                        $staggerOffsets = $tileOut['stagger_offsets_sec'];
                     }
                 }
 
@@ -4022,6 +4335,9 @@ final class LivingMotionVideoService
             $meta['ffmpeg_compiled'] = $ffmpegCompiled;
             $meta['keyframes_reused'] = $keyframesReused;
             $meta['face_tiles_used'] = $faceTilesUsed;
+            $meta['face_boxes_used'] = $usedFaceBoxes;
+            $meta['stagger_offsets_sec'] = $staggerOffsets;
+            $meta['pre_zoompan_frames'] = $keyframeUrls;
             $meta['has_audio'] = $hasOutputAudio;
             $meta['viseme_timeline'] = $visemeTimeline;
             $meta['needs_restore'] = false;
@@ -4279,13 +4595,16 @@ final class LivingMotionVideoService
             'has_audio'        => (bool)($meta['has_audio'] ?? !empty($row['audio_url'])),
             'music_bed'        => (string)($meta['music_bed'] ?? 'none'),
             'output_format'    => (string)($meta['output_format'] ?? 'portrait'),
-            'group_photo'      => !$isMemoryReel && (bool)($meta['group_photo'] ?? ($preset === 'group_celebration')),
-            'face_tiles_used'  => (int)($meta['face_tiles_used'] ?? 0),
-            'aspect_ratio'     => (string)($meta['aspect_ratio'] ?? '8:9'),
-            'width'            => (int)($meta['width'] ?? FamilyPortraitSynthesisService::TARGET_WIDTH),
-            'height'           => (int)($meta['height'] ?? FamilyPortraitSynthesisService::TARGET_HEIGHT),
-            'keyframes_reused' => (bool)($meta['keyframes_reused'] ?? false),
-            'keyframes'        => is_array($keyframes) ? $keyframes : [],
+            'group_photo'         => !$isMemoryReel && (bool)($meta['group_photo'] ?? ($preset === 'group_celebration')),
+            'face_tiles_used'     => (int)($meta['face_tiles_used'] ?? 0),
+            'face_boxes_used'     => is_array($meta['face_boxes_used'] ?? null) ? $meta['face_boxes_used'] : (is_array($meta['face_boxes'] ?? null) ? $meta['face_boxes'] : []),
+            'stagger_offsets_sec' => is_array($meta['stagger_offsets_sec'] ?? null) ? $meta['stagger_offsets_sec'] : [],
+            'aspect_ratio'        => (string)($meta['aspect_ratio'] ?? '8:9'),
+            'width'               => (int)($meta['width'] ?? FamilyPortraitSynthesisService::TARGET_WIDTH),
+            'height'              => (int)($meta['height'] ?? FamilyPortraitSynthesisService::TARGET_HEIGHT),
+            'keyframes_reused'    => (bool)($meta['keyframes_reused'] ?? false),
+            'keyframes'           => is_array($keyframes) ? $keyframes : [],
+            'pre_zoompan_frames'  => is_array($meta['pre_zoompan_frames'] ?? null) ? $meta['pre_zoompan_frames'] : (is_array($keyframes) ? $keyframes : []),
             'photo_count'      => (int)($meta['photo_count'] ?? (is_array($keyframes) ? count($keyframes) : 0)),
             'viseme_timeline'  => is_array($meta['viseme_timeline'] ?? null) ? $meta['viseme_timeline'] : null,
             'neural_frames'    => (int)($meta['neural_frames'] ?? 0),

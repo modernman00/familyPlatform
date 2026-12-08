@@ -446,6 +446,9 @@
                                         <button type="button" id="atgLivingWaStoryBtn" class="btn btn-sm fw-bold rounded-pill px-3 btn-spin-on-click" data-spin="true" style="min-height: 44px; min-width: 44px; background: #15803d; color: #ffffff; border: 0; white-space: nowrap; flex-shrink: 0;">
                                             <span>📲 9:16 WhatsApp Story</span>
                                         </button>
+                                        <a id="atgOpenRestorePhotoLink" href="/family/living-heirloom?mode=restore" class="btn btn-sm fw-bold rounded-pill px-3 text-decoration-none d-inline-flex align-items-center gap-1" style="min-height: 44px; min-width: 44px; background: #78350f; color: #ffffff; border: 1px solid #f59e0b; white-space: nowrap; flex-shrink: 0;" title="De-glare, repair scratches &amp; colourise vintage family photos with Before/After slider">
+                                            <span>🕰️ Restore Old Photo</span>
+                                        </a>
                                     </div>
                                     <div id="atgLivingVideoStatusMsg" class="small my-2" role="status" aria-live="polite"></div>
                                     <div id="atgLivingVideoResultWrap" class="my-2" hidden>
@@ -1496,11 +1499,53 @@
 
         if (presetSel && groupChk) {
             presetSel.addEventListener('change', () => {
-                if (presetSel.value === 'group_celebration') {
+                if (presetSel.value === 'group_celebration' || presetSel.value === 'group_photo' || presetSel.value === 'warm_lean_in') {
                     groupChk.checked = true;
                 }
             });
         }
+
+        const sanitiseStudioFaceBoxes = (boxes) => {
+            if (!Array.isArray(boxes)) return [];
+            const clean = [];
+            for (let i = 0; i < boxes.length && clean.length < 5; i++) {
+                const b = boxes[i];
+                if (!b || typeof b !== 'object') continue;
+                let x = Number(b.x);
+                let y = Number(b.y);
+                let w = Number(b.w);
+                let h = Number(b.h);
+                if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) continue;
+                if (w <= 0.01 || h <= 0.01) continue;
+                x = Math.max(0, Math.min(0.98, x));
+                y = Math.max(0, Math.min(0.98, y));
+                w = Math.max(0.02, Math.min(1 - x, w));
+                h = Math.max(0.02, Math.min(1 - y, h));
+                clean.push({
+                    x: Number(x.toFixed(4)),
+                    y: Number(y.toFixed(4)),
+                    w: Number(w.toFixed(4)),
+                    h: Number(h.toFixed(4))
+                });
+            }
+            return clean;
+        };
+
+        const resolveStudioFaceBoxes = async (src) => {
+            const Engine = window.AtgLivingMotionEngine;
+            if (!Engine || typeof Engine.detectFaceBoxesFromImage !== 'function' || !src) {
+                return [];
+            }
+            try {
+                const detected = await Promise.race([
+                    Engine.detectFaceBoxesFromImage(src, 5),
+                    new Promise((resolve) => setTimeout(() => resolve([]), 1500))
+                ]);
+                return sanitiseStudioFaceBoxes(detected);
+            } catch (_) {
+                return [];
+            }
+        };
 
         const computeStudioFingerprint = (chosenFormat) => {
             const preset = presetSel ? presetSel.value : 'warm_smile';
@@ -1567,7 +1612,11 @@
             const origWaHtml = waStoryBtn ? waStoryBtn.innerHTML : '';
             const chosenFormat = overrideFormat || (formatSel ? formatSel.value : 'portrait');
             const preset = presetSel ? presetSel.value : 'warm_smile';
-            const isGroup = Boolean((groupChk && groupChk.checked) || preset === 'group_celebration');
+            const isMultiFacePreset = preset === 'group_celebration'
+                || preset === 'group_photo'
+                || preset === 'warm_lean_in'
+                || preset === 'warm_embrace';
+            const isGroup = Boolean((groupChk && groupChk.checked) || isMultiFacePreset);
             const reqFp = computeStudioFingerprint(chosenFormat);
 
             genBtn.dataset.busy = '1';
@@ -1598,12 +1647,18 @@
                 const imageSourcePayload = (isGroup && rawUploadedPhotoDataUrl)
                     ? rawUploadedPhotoDataUrl
                     : canvas.toDataURL('image/jpeg', 0.92);
+                const detectedFaceBoxes = await resolveStudioFaceBoxes(imageSourcePayload);
+                const effectiveGroup = Boolean(isGroup || detectedFaceBoxes.length >= 2);
+                const payloadFaceBoxes = (effectiveGroup || isMultiFacePreset || detectedFaceBoxes.length >= 2)
+                    ? detectedFaceBoxes
+                    : [];
                 const payload = {
                     token: token,
                     csrf_token: token,
                     image_source: imageSourcePayload,
                     motion_preset: preset,
-                    group_photo: isGroup,
+                    group_photo: effectiveGroup,
+                    face_boxes: payloadFaceBoxes,
                     output_format: chosenFormat,
                     tribute_text: tributeInputEl ? tributeInputEl.value.trim() : '',
                     audio_base64: ownVoiceBase64,
