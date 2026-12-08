@@ -14,6 +14,10 @@ const LIVING_MOTION_PRESETS = [
     { key: 'loving_blessing', label: '🙏 Gentle Nod' },
     { key: 'talk_tribute', label: '🗣️ Speak Tribute' },
     { key: 'group_celebration', label: '👨‍👩‍👧‍👦 Group Photo' },
+    { key: 'warm_embrace', label: '🤗 Warm Lean-In' },
+    { key: 'celebrate_kiss', label: '😘 Send Love / Celebrate' },
+    { key: 'loving_gaze', label: '💛 Loving Gaze' },
+    { key: 'vintage_heirloom', label: '🕰️ Vintage Portrait' },
 ];
 
 export function LightboxModal({
@@ -485,7 +489,7 @@ export function LightboxModal({
                 return;
             }
             const filename = `family-story-9x16-${motionPreset}.mp4`;
-            const caption = tributeText.trim() || `Living Motion family story (${activeResult.label || 'Warm Smile'}) — made by myfamilyplatform.com`;
+            const caption = tributeText.trim() || `Living Motion family story (${activeResult.label || 'Warm Smile'}) — myfamilyplatform.com`;
             const buildProxyUrl = (inline) =>
                 activeResult.video_url.startsWith('blob:')
                     ? activeResult.video_url
@@ -850,7 +854,8 @@ export function LightboxModal({
                                     >
                                         <option value="none">🎵 No Music</option>
                                         <option value="warm_piano">🎹 Warm Piano</option>
-                                        <option value="gentle_strings">🎻 Gentle Strings</option>
+                                        <option value="joyful_celebration">🎉 Joyful Celebration</option>
+                                        <option value="nostalgic_acoustic">🎸 Nostalgic Acoustic</option>
                                     </select>
                                     <label
                                         className="btn btn-sm btn-outline-light rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold"
@@ -974,7 +979,7 @@ export function LightboxModal({
                                             aria-label="Share Living Motion video"
                                             onClick={async () => {
                                                 const fname = `living-motion-${(videoResult.output_format === 'story_9_16' ? 'story-9x16-' : '')}${motionPreset}.mp4`;
-                                                const cap = tributeText.trim() || 'Made by myfamilyplatform.com';
+                                                const cap = tributeText.trim() || 'myfamilyplatform.com';
                                                 const cached = prefetchedShareFileRef.current;
                                                 if (cached && cached.url === videoResult.video_url && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [cached.file] })) {
                                                     try {

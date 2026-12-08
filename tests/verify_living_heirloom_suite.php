@@ -17,6 +17,7 @@ if (file_exists($rootDir . '/.env')) {
     \Dotenv\Dotenv::createImmutable($rootDir)->safeLoad();
 }
 
+use App\services\GroupFaceTileCompositor;
 use App\services\LivingMotionVideoService;
 use Src\Db;
 
@@ -159,7 +160,7 @@ try {
         $mp4DurRaw = shell_exec('PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -show_entries format=duration -of csv=p=0 ' . escapeshellarg($mp4Path) . ' 2>/dev/null');
         $mp4Dur = is_string($mp4DurRaw) ? (float)trim($mp4DurRaw) : 0.0;
         assertCond(is_string($mp4Bytes) && strlen($mp4Bytes) > 1024 && str_contains(substr($mp4Bytes, 0, 32), 'ftyp'), 'FFmpeg compiled valid H.264 MP4 clip with ftyp header', $passCount, $failCount);
-        assertCond($mp4Dur >= 5.0, 'Sustained wave_gesture MP4 spans >= 5.0s instead of <1s flash (' . round($mp4Dur, 2) . 's)', $passCount, $failCount);
+        assertCond($mp4Dur >= 2.4 && $mp4Dur <= 3.1, 'TTS-backed wave_gesture clamps video tightly to min 2.5s instead of dead silence (' . round($mp4Dur, 2) . 's)', $passCount, $failCount);
     }
 
     // 4b. SVG with embedded raster + landscape crop + talk_tribute syllabic MP4
@@ -200,6 +201,14 @@ try {
         $talkOk = is_string($talkBytes) && strlen($talkBytes) > 1024 && str_contains(substr($talkBytes, 0, 32), 'ftyp');
     }
     assertCond($talkOk, 'talk_tribute compiles syllabic MP4 with audio', $passCount, $failCount);
+    assertCond(
+        is_array($resTalk['viseme_timeline'] ?? null)
+        && (float)($resTalk['viseme_timeline']['fps'] ?? 0) === 30.0
+        && !empty($resTalk['viseme_timeline']['visemes']),
+        'talk_tribute response includes compact 30fps per-frame viseme_timeline for client WebGL2 lip-sync',
+        $passCount,
+        $failCount
+    );
 
     // 4c. Own-voice uploaded audio (WAV) bypasses TTS and muxes AAC into MP4
     $ownVoicePcm = str_repeat("\x12\x08\xF0\x05", 12000); // ~1.0s 24kHz PCM
@@ -345,10 +354,25 @@ try {
         $failCount
     );
 
-    $captionPng = LivingMotionVideoService::renderCaptionOverlayPng('Happy 70th Birthday Grandma!');
+    $captionPng = LivingMotionVideoService::renderCaptionOverlayPng('Hello everyone', 512, 172);
+    $capPixelOk = false;
+    if (is_string($captionPng) && str_starts_with($captionPng, "\x89PNG\r\n\x1a\n")) {
+        $capIm = @imagecreatefromstring($captionPng);
+        if ($capIm instanceof \GdImage) {
+            $cw = imagesx($capIm);
+            $ch = imagesy($capIm);
+            $outerRgba = imagecolorsforindex($capIm, imagecolorat($capIm, 4, $ch - 4));
+            $innerRgba = imagecolorsforindex($capIm, imagecolorat($capIm, (int)floor($cw / 2), $ch - 30));
+            $capPixelOk = ($cw === 512)
+                && (($outerRgba['alpha'] ?? 0) === 127)
+                && (($innerRgba['red'] ?? 255) <= 25)
+                && (($innerRgba['alpha'] ?? 127) <= 35);
+            imagedestroy($capIm);
+        }
+    }
     assertCond(
-        is_string($captionPng) && str_starts_with($captionPng, "\x89PNG\r\n\x1a\n"),
-        'renderCaptionOverlayPng renders valid RGBA PNG caption banner',
+        $capPixelOk,
+        'renderCaptionOverlayPng renders cohesive 24px-inset rounded dark pill card (rgba(15,18,25,0.78)) with watermark sub-line',
         $passCount,
         $failCount
     );
@@ -736,6 +760,73 @@ try {
     assertCond(
         $regCompiled && $regElapsed < 15.0 && $regSz > 20480 && $regStreamsOk && $regDurOk,
         sprintf('Regression: 768x768 group_photo + voice + warm_piano compiles cleanly without apad hang (%.2fs, %d bytes)', $regElapsed, $regSz),
+        $passCount,
+        $failCount
+    );
+
+    // Upgrade 1 & 3 verification: tight TTS/voice duration clamp (audio + 0.6s) + xfade + subtle ambient bed + silent 5.4s
+    $tightDir = sys_get_temp_dir() . '/lm_tight_' . bin2hex(random_bytes(4));
+    @mkdir($tightDir, 0755, true);
+    $tightFrames = [];
+    for ($ti = 0; $ti < 4; $ti++) {
+        $tim = imagecreatetruecolor(512, 576);
+        imagefilledrectangle($tim, 0, 0, 512, 576, (int)imagecolorallocate($tim, 50 + $ti * 20, 85, 130));
+        $tfp = $tightDir . '/tf_' . $ti . '.jpg';
+        imagejpeg($tim, $tfp, 90);
+        imagedestroy($tim);
+        $tightFrames[] = $tfp;
+    }
+    $tightPcm28 = '';
+    for ($si = 0; $si < (int)(24000 * 2.8); $si++) {
+        $t = $si / 24000.0;
+        $sv = (int)round(sin(2.0 * M_PI * 260.0 * $t) * 11000.0);
+        $tightPcm28 .= pack('v', $sv & 0xFFFF);
+    }
+    $tightWav28 = $tightDir . '/tts_2_8s.wav';
+    file_put_contents($tightWav28, LivingMotionVideoService::pcmToWav($tightPcm28, 24000, 1, 16));
+    $tightMp4 = $tightDir . '/tight_tts.mp4';
+    $tightOk = $groupService->compileOpticalFlowMp4($tightFrames, $tightWav28, $tightMp4, 'warm_smile', [
+        'cinematic_polish' => true,
+        'burn_captions'    => true,
+        'caption_text'     => 'Hello everyone',
+        'music_bed'        => 'none',
+    ]);
+    $tightDurVal = 0.0;
+    $tightAacOk = false;
+    if ($tightOk && is_file($tightMp4)) {
+        $tProbe = json_decode((string)shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error '
+            . '-show_entries format=duration:stream=codec_name -of json '
+            . escapeshellarg($tightMp4) . ' 2>/dev/null'
+        ), true);
+        $tightDurVal = (float)($tProbe['format']['duration'] ?? 0.0);
+        $tightAacOk = in_array('aac', array_column($tProbe['streams'] ?? [], 'codec_name'), true);
+    }
+    $silentMp4 = $tightDir . '/silent_wave.mp4';
+    $silentOk = $groupService->compileOpticalFlowMp4($tightFrames, null, $silentMp4, 'wave_gesture', [
+        'cinematic_polish' => true,
+        'music_bed'        => 'none',
+    ]);
+    $silentDurVal = 0.0;
+    if ($silentOk && is_file($silentMp4)) {
+        $silentDurVal = (float)trim((string)shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -show_entries format=duration -of csv=p=0 '
+            . escapeshellarg($silentMp4) . ' 2>/dev/null'
+        ));
+    }
+    foreach (glob($tightDir . '/*') ?: [] as $gf) {
+        @unlink($gf);
+    }
+    @rmdir($tightDir);
+    assertCond(
+        $tightOk && $tightAacOk && $tightDurVal >= 3.1 && $tightDurVal <= 3.8,
+        sprintf('2.8s voiceover renders tightly as audio+0.6s (%.2fs) with AAC subtle warm bed', $tightDurVal),
+        $passCount,
+        $failCount
+    );
+    assertCond(
+        $silentOk && $silentDurVal >= 5.0 && $silentDurVal <= 5.8,
+        sprintf('Silent gesture clip preserves sustained duration (%.2fs) with xfade + zoompan', $silentDurVal),
         $passCount,
         $failCount
     );
@@ -1183,7 +1274,7 @@ try {
     $wmPng = LivingMotionVideoService::renderBrandWatermarkPng(512, 56);
     assertCond(
         is_string($wmPng) && strlen($wmPng) > 100 && str_starts_with($wmPng, "\x89PNG"),
-        'renderBrandWatermarkPng produces valid larger 56px RGBA PNG badge for made by myfamilyplatform.com',
+        'renderBrandWatermarkPng produces valid larger 56px RGBA PNG badge for myfamilyplatform.com',
         $passCount,
         $failCount
     );
@@ -1213,6 +1304,399 @@ try {
     assertCond(
         ($batchAvatars[$avatarUserId]['video_url'] ?? '') === $avatarUrl && !isset($batchAvatars['non_existent_user']),
         'Batch member_living_avatars lookup returns persisted Living Profile Picture cleanly (zero N+1)',
+        $passCount,
+        $failCount
+    );
+
+    // 6b. Expanded heirloom presets UI metadata, sanitisation & vintage_heirloom H.264 Main L3.1 compile
+    $uiPresets = LivingMotionVideoService::getPresetsForUi();
+    $uiPresetMap = [];
+    foreach ($uiPresets as $up) {
+        $uiPresetMap[$up['key']] = $up['label'];
+    }
+    $expectedExpanded = [
+        'warm_embrace'     => 'Warm Lean-In',
+        'celebrate_kiss'   => 'Send Love / Celebrate',
+        'loving_gaze'      => 'Loving Gaze',
+        'vintage_heirloom' => 'Vintage Portrait',
+    ];
+    $uiOk = true;
+    $sanOk = true;
+    foreach ($expectedExpanded as $eKey => $eLabel) {
+        if (($uiPresetMap[$eKey] ?? '') !== $eLabel) {
+            $uiOk = false;
+        }
+        if (LivingMotionVideoService::sanitisePreset($eKey) !== $eKey) {
+            $sanOk = false;
+        }
+    }
+    assertCond(
+        $uiOk && $sanOk,
+        'Expanded presets (warm_embrace, celebrate_kiss, loving_gaze, vintage_heirloom) exposed to UI & sanitised verbatim',
+        $passCount,
+        $failCount
+    );
+
+    $vTmpDir = sys_get_temp_dir() . '/lm_vintage_test_' . bin2hex(random_bytes(4));
+    @mkdir($vTmpDir, 0755, true);
+    $vFrames = [];
+    for ($vi = 0; $vi < 4; $vi++) {
+        $vIm = imagecreatetruecolor(512, 576);
+        imagefilledrectangle($vIm, 0, 0, 512, 576, (int)imagecolorallocate($vIm, 120 + $vi * 10, 100 + $vi * 5, 80));
+        $vfPath = $vTmpDir . '/vf_' . $vi . '.jpg';
+        imagejpeg($vIm, $vfPath, 88);
+        imagedestroy($vIm);
+        $vFrames[] = $vfPath;
+    }
+    $vMp4Path = $vTmpDir . '/vintage_heirloom.mp4';
+    $vCompiled = $mockService->compileOpticalFlowMp4($vFrames, null, $vMp4Path, 'vintage_heirloom', [
+        'cinematic_polish' => true,
+        'burn_captions'    => false,
+        'music_bed'        => 'none',
+        'output_format'    => 'portrait',
+    ]);
+    $vStream = [];
+    if ($vCompiled && is_file($vMp4Path)) {
+        $vProbeJson = shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -select_streams v:0 '
+            . '-show_entries stream=codec_name,profile,level,pix_fmt -of json '
+            . escapeshellarg($vMp4Path) . ' 2>/dev/null'
+        );
+        $vStream = is_string($vProbeJson) ? (json_decode($vProbeJson, true)['streams'][0] ?? []) : [];
+    }
+    $vFaststartOk = $vCompiled && is_file($vMp4Path) && filesize($vMp4Path) > 2048;
+    if ($vFaststartOk) {
+        $vHeadBytes = (string)file_get_contents($vMp4Path, false, null, 0, 16384);
+        $moovPos = strpos($vHeadBytes, 'moov');
+        $mdatPos = strpos($vHeadBytes, 'mdat');
+        $vFaststartOk = ($moovPos !== false) && ($mdatPos === false || $moovPos < $mdatPos);
+    }
+    foreach (glob($vTmpDir . '/*') ?: [] as $vfClean) {
+        @unlink($vfClean);
+    }
+    @rmdir($vTmpDir);
+    assertCond(
+        $vCompiled
+            && $vFaststartOk
+            && (($vStream['codec_name'] ?? '') === 'h264')
+            && (($vStream['profile'] ?? '') === 'Main')
+            && ((int)($vStream['level'] ?? 0) === 31)
+            && (($vStream['pix_fmt'] ?? '') === 'yuv420p'),
+        'vintage_heirloom preset compiles cleanly to H.264 Main L3.1 yuv420p +faststart MP4',
+        $passCount,
+        $failCount
+    );
+
+    // 6c. Per-Face Crop-and-Composite (GroupFaceTileCompositor) + staggered wave + Restore Before->After reveal
+    $sanitisedBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes([
+        ['x' => 0.62, 'y' => 0.25, 'w' => 0.16, 'h' => 0.28], // right face (smaller duplicate next)
+        ['x' => 0.15, 'y' => 0.24, 'w' => 0.18, 'h' => 0.30], // left face
+        ['x' => 0.63, 'y' => 0.26, 'w' => 0.14, 'h' => 0.25], // overlapping duplicate (>0.55 IoU)
+        ['x' => 0.01, 'y' => 0.01, 'w' => 0.01, 'h' => 0.01], // too tiny, dropped
+    ]);
+    assertCond(
+        count($sanitisedBoxes) === 2 && $sanitisedBoxes[0]['x'] < $sanitisedBoxes[1]['x'],
+        'GroupFaceTileCompositor deduplicates overlapping boxes, drops noise, and sorts left-to-right',
+        $passCount,
+        $failCount
+    );
+
+    $closeupBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes([
+        ['x' => 0.18757, 'y' => 0.3892, 'w' => 0.26291, 'h' => 0.22148],
+        ['x' => 0.59837, 'y' => 0.32168, 'w' => 0.32763, 'h' => 0.26502],
+    ]);
+    $cohBaseIm = imagecreatetruecolor(240, 240);
+    imagefilledrectangle($cohBaseIm, 0, 0, 120, 240, (int)imagecolorallocate($cohBaseIm, 140, 85, 65));
+    imagefilledrectangle($cohBaseIm, 121, 0, 240, 240, (int)imagecolorallocate($cohBaseIm, 110, 75, 55));
+    ob_start();
+    imagejpeg($cohBaseIm, null, 90);
+    $cohBaseJpeg = (string)ob_get_clean();
+    imagedestroy($cohBaseIm);
+
+    $cohBadIm = imagecreatetruecolor(240, 240);
+    imagefilledrectangle($cohBadIm, 0, 0, 120, 240, (int)imagecolorallocate($cohBadIm, 70, 145, 235)); // erased person replaced by sky
+    imagefilledrectangle($cohBadIm, 121, 0, 240, 240, (int)imagecolorallocate($cohBadIm, 110, 75, 55));
+    ob_start();
+    imagejpeg($cohBadIm, null, 90);
+    $cohBadJpeg = (string)ob_get_clean();
+    imagedestroy($cohBadIm);
+
+    assertCond(
+        GroupFaceTileCompositor::areFaceTilesWellSeparated($sanitisedBoxes, 768, 432) === true
+            && GroupFaceTileCompositor::areFaceTilesWellSeparated($closeupBoxes, 480, 640) === false
+            && GroupFaceTileCompositor::isCoherentKeyframe($cohBaseJpeg, $cohBaseJpeg, $closeupBoxes) === true
+            && GroupFaceTileCompositor::isCoherentKeyframe($cohBaseJpeg, $cohBadJpeg, $closeupBoxes) === false,
+        'GroupFaceTileCompositor separates close-up couples safely and rejects erased-subject keyframes',
+        $passCount,
+        $failCount
+    );
+
+    // Pixel-level proof: staggered wave animates left>right in F1, all faces in F2, and 100% rock-steady backdrop
+    $baseGrpIm = imagecreatetruecolor(768, 432);
+    imagefilledrectangle($baseGrpIm, 0, 0, 768, 432, (int)imagecolorallocate($baseGrpIm, 70, 85, 110));
+    ob_start();
+    imagejpeg($baseGrpIm, null, 95);
+    $baseGrpJpeg = (string)ob_get_clean();
+    imagedestroy($baseGrpIm);
+
+    $makeFaceTile = static function (int $r, int $g, int $b): string {
+        $im = imagecreatetruecolor(448, 448);
+        imagefilledrectangle($im, 0, 0, 448, 448, (int)imagecolorallocate($im, 70, 85, 110)); // matched outer ring
+        imagefilledellipse($im, 224, 224, 180, 180, (int)imagecolorallocate($im, $r, $g, $b)); // inner face change
+        ob_start();
+        imagejpeg($im, null, 95);
+        $bytes = (string)ob_get_clean();
+        imagedestroy($im);
+        return $bytes;
+    };
+    $rectL = GroupFaceTileCompositor::computePaddedCropRect($sanitisedBoxes[0], 768, 432);
+    $rectR = GroupFaceTileCompositor::computePaddedCropRect($sanitisedBoxes[1], 768, 432);
+    $waveJpegs = GroupFaceTileCompositor::buildStaggeredWaveFrames($baseGrpJpeg, [
+        ['rect' => $rectL, 'tile_a' => $makeFaceTile(230, 50, 50)],
+        ['rect' => $rectR, 'tile_a' => $makeFaceTile(230, 50, 50)],
+    ]);
+    $sampleCenterRed = static function (string $jpegBytes, int $px, int $py): int {
+        $im = @imagecreatefromstring($jpegBytes);
+        if (!$im) return -1;
+        $rgb = imagecolorat($im, $px, $py);
+        imagedestroy($im);
+        return $rgb !== false ? (($rgb >> 16) & 0xFF) : -1;
+    };
+    $cLx = (int)($rectL['x'] + $rectL['w'] / 2);
+    $cLy = (int)($rectL['y'] + $rectL['h'] / 2);
+    $cRx = (int)($rectR['x'] + $rectR['w'] / 2);
+    $cRy = (int)($rectR['y'] + $rectR['h'] / 2);
+    $f1LeftR = $sampleCenterRed($waveJpegs[0] ?? '', $cLx, $cLy);
+    $f1RightR = $sampleCenterRed($waveJpegs[0] ?? '', $cRx, $cRy);
+    $f2RightR = $sampleCenterRed($waveJpegs[1] ?? '', $cRx, $cRy);
+    $bgCornerR = $sampleCenterRed($waveJpegs[1] ?? '', 10, 10);
+    assertCond(
+        count($waveJpegs) === 3 && $f1LeftR > 200 && $f1RightR < 170 && $f2RightR > 200 && abs($bgCornerR - 70) <= 3,
+        sprintf('GroupFaceTileCompositor staggers Wave of Smiles (F1 L=%d > R=%d, F2 R=%d) with rock-steady backdrop (bg=%d)', $f1LeftR, $f1RightR, $f2RightR, $bgCornerR),
+        $passCount,
+        $failCount
+    );
+
+    // End-to-end LivingMotionVideoService::startGeneration with face_boxes -> 768x432 H.264 MP4 + face_tiles_used === 2
+    $tileSvc = new LivingMotionVideoService($groupTransport);
+    $tileGroupRes = $tileSvc->startGeneration($pdo, $userId, $famCode, [
+        'image_source'     => 'data:image/jpeg;base64,' . base64_encode($baseGrpJpeg),
+        'motion_preset'    => 'group_celebration',
+        'group_photo'      => true,
+        'face_boxes'       => $sanitisedBoxes,
+        'cinematic_polish' => true,
+        'output_format'    => 'portrait',
+    ]);
+    foreach (($tileGroupRes['keyframes'] ?? []) as $kfUrl) {
+        if (is_string($kfUrl) && str_starts_with($kfUrl, '/public/uploads/')) {
+            $createdFiles[] = $rootDir . $kfUrl;
+        }
+    }
+    $tileMp4Ok = false;
+    if (!empty($tileGroupRes['video_url']) && str_starts_with((string)$tileGroupRes['video_url'], '/public/uploads/')) {
+        $tgPath = $rootDir . (string)$tileGroupRes['video_url'];
+        $createdFiles[] = $tgPath;
+        $tgProbe = json_decode((string)shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -select_streams v:0 '
+            . '-show_entries stream=codec_name,profile,level,pix_fmt,width,height -of json '
+            . escapeshellarg($tgPath) . ' 2>/dev/null'
+        ), true);
+        $tgs = $tgProbe['streams'][0] ?? [];
+        $tileMp4Ok = (($tgs['codec_name'] ?? '') === 'h264')
+            && (($tgs['profile'] ?? '') === 'Main')
+            && ((int)($tgs['level'] ?? 0) === 31)
+            && ((int)($tgs['width'] ?? 0) === 768)
+            && ((int)($tgs['height'] ?? 0) === 432);
+    }
+    assertCond(
+        ($tileGroupRes['status'] ?? '') === 'completed' && ((int)($tileGroupRes['face_tiles_used'] ?? 0) === 2) && $tileMp4Ok,
+        'Per-Face Crop-and-Composite group job builds face_tiles_used=2 & valid 768x432 Main L3.1 MP4',
+        $passCount,
+        $failCount
+    );
+
+    // Before -> After Restore reveal prepends original frame & extends silent clip duration cleanly (~6.5s)
+    $revDir = sys_get_temp_dir() . '/lm_restore_rev_' . bin2hex(random_bytes(4));
+    @mkdir($revDir, 0755, true);
+    $revOrig = $revDir . '/orig.jpg';
+    $makeFaceIm = static function (string $path, int $r, int $g, int $b): void {
+        $im = imagecreatetruecolor(512, 576);
+        imagefilledrectangle($im, 0, 0, 512, 576, (int)imagecolorallocate($im, $r, $g, $b));
+        imagejpeg($im, $path, 88);
+        imagedestroy($im);
+    };
+    $makeFaceIm($revOrig, 110, 95, 80); // sepia original
+    $revFrames = [];
+    for ($ri = 0; $ri < 4; $ri++) {
+        $rf = $revDir . '/rest_' . $ri . '.jpg';
+        $makeFaceIm($rf, 60 + $ri * 10, 120, 175); // colourised portraits
+        $revFrames[] = $rf;
+    }
+    $revMp4 = $revDir . '/restore_reveal.mp4';
+    $revOk = $tileSvc->compileOpticalFlowMp4($revFrames, null, $revMp4, 'loving_gaze', [
+        'cinematic_polish'     => true,
+        'burn_captions'        => false,
+        'music_bed'            => 'none',
+        'restore_before_frame' => $revOrig,
+    ]);
+    $revDur = 0.0;
+    if ($revOk && is_file($revMp4)) {
+        $revDur = (float)trim((string)shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error -show_entries format=duration -of csv=p=0 '
+            . escapeshellarg($revMp4) . ' 2>/dev/null'
+        ));
+    }
+    foreach (glob($revDir . '/*') ?: [] as $rc) {
+        @unlink($rc);
+    }
+    @rmdir($revDir);
+    assertCond(
+        $revOk && $revDur >= 6.0 && $revDur <= 6.8,
+        sprintf('Restore Old Photo Before->After reveal extends clip smoothly (%.2fs) with H.264 compile', $revDur),
+        $passCount,
+        $failCount
+    );
+
+    // Phase 1 alias & zero-dissolve invariants
+    $svcSource = (string)file_get_contents($rootDir . '/app/services/LivingMotionVideoService.php');
+    assertCond(
+        LivingMotionVideoService::sanitisePreset('warm_lean_in') === 'warm_embrace'
+            && LivingMotionVideoService::sanitisePreset('loving_gaze') === 'loving_gaze'
+            && LivingMotionVideoService::sanitisePreset('vintage_portrait') === 'vintage_heirloom',
+        'Phase 1 preset aliases (warm_lean_in, loving_gaze, vintage_portrait) resolve cleanly',
+        $passCount,
+        $failCount
+    );
+    assertCond(
+        !str_contains($svcSource, 'transition=dissolve') && str_contains($svcSource, 'xfade=transition=fade'),
+        'LivingMotionVideoService uses xfade=transition=fade with zero transition=dissolve',
+        $passCount,
+        $failCount
+    );
+
+    // Phase 2: Multi-Photo Memory Reel validation, IDOR protection, FFmpeg compile (12-20s H.264 Main L3.1) & DB caching
+    require_once $rootDir . '/app/controller/members/LivingHeirloomController.php';
+    $tooFewRejected = false;
+    try {
+        $tileSvc->startMemoryReelGeneration($pdo, $userId, $famCode, [
+            'image_sources' => [$sampleDataUri],
+            'sync'          => true,
+        ]);
+    } catch (\InvalidArgumentException) {
+        $tooFewRejected = true;
+    }
+    $tooManyRejected = false;
+    try {
+        $tileSvc->startMemoryReelGeneration($pdo, $userId, $famCode, [
+            'image_sources' => [$sampleDataUri, $sampleDataUri, $sampleDataUri, $sampleDataUri, $sampleDataUri, $sampleDataUri],
+            'sync'          => true,
+        ]);
+    } catch (\InvalidArgumentException) {
+        $tooManyRejected = true;
+    }
+    assertCond(
+        $tooFewRejected && $tooManyRejected,
+        'Memory Reel rejects < 2 photos and > 5 photos cleanly with InvalidArgumentException',
+        $passCount,
+        $failCount
+    );
+
+    assertCond(
+        !\App\controller\members\LivingHeirloomController::userCanAccessPostImage($pdo, $userId, $famCode, '/resources/images/post/other_family_private_999.jpg')
+            && \App\controller\members\LivingHeirloomController::userCanAccessPostImage($pdo, $userId, $famCode, $sampleDataUri),
+        'Negative IDOR: Memory Reel blocks other-family post image paths while allowing valid own data URIs',
+        $passCount,
+        $failCount
+    );
+
+    $makeReelUri = static function (int $r, int $g, int $b): string {
+        $im = imagecreatetruecolor(512, 576);
+        imagefilledrectangle($im, 0, 0, 512, 576, (int)imagecolorallocate($im, $r, $g, $b));
+        imagefilledellipse($im, 256, 260, 180, 180, (int)imagecolorallocate($im, min(255, $r + 45), min(255, $g + 35), min(255, $b + 25)));
+        ob_start();
+        imagejpeg($im, null, 90);
+        $bytes = (string)ob_get_clean();
+        imagedestroy($im);
+        return 'data:image/jpeg;base64,' . base64_encode($bytes);
+    };
+    $reelInputs = [
+        $makeReelUri(170, 95, 70),
+        $makeReelUri(70, 145, 115),
+        $makeReelUri(85, 115, 185),
+    ];
+
+    $reelRes1 = $tileSvc->startMemoryReelGeneration($pdo, $userId, $famCode, [
+        'image_sources' => $reelInputs,
+        'tribute_text'  => 'Our Summer Family Reunion',
+        'music_bed'     => 'warm_piano',
+        'burn_captions' => true,
+        'output_format' => 'portrait',
+        'sync'          => true,
+    ]);
+    foreach (($reelRes1['keyframes'] ?? []) as $rfUrl) {
+        if (is_string($rfUrl) && str_starts_with($rfUrl, '/public/uploads/')) {
+            $createdFiles[] = $rootDir . $rfUrl;
+        }
+    }
+    if (!empty($reelRes1['audio_url']) && str_starts_with((string)$reelRes1['audio_url'], '/public/uploads/')) {
+        $createdFiles[] = $rootDir . (string)$reelRes1['audio_url'];
+    }
+    $reelMp4Ok = false;
+    $reelDurSec = 0.0;
+    $reelHasMoovFaststart = false;
+    if (!empty($reelRes1['video_url']) && str_starts_with((string)$reelRes1['video_url'], '/public/uploads/')) {
+        $rmPath = $rootDir . (string)$reelRes1['video_url'];
+        $createdFiles[] = $rmPath;
+        $rmProbe = json_decode((string)shell_exec(
+            'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ffprobe -v error '
+            . '-show_entries stream=codec_type,codec_name,profile,level,pix_fmt,width,height:format=duration -of json '
+            . escapeshellarg($rmPath) . ' 2>/dev/null'
+        ), true);
+        $rmStreams = $rmProbe['streams'] ?? [];
+        $vStream = null;
+        $aStream = null;
+        foreach ($rmStreams as $st) {
+            if (($st['codec_type'] ?? '') === 'video') $vStream = $st;
+            if (($st['codec_type'] ?? '') === 'audio') $aStream = $st;
+        }
+        $reelDurSec = (float)($rmProbe['format']['duration'] ?? 0.0);
+        $reelMp4Ok = is_array($vStream)
+            && is_array($aStream)
+            && ($vStream['codec_name'] ?? '') === 'h264'
+            && ($vStream['profile'] ?? '') === 'Main'
+            && (int)($vStream['level'] ?? 0) === 31
+            && ($vStream['pix_fmt'] ?? '') === 'yuv420p'
+            && (int)($vStream['width'] ?? 0) === 512
+            && (int)($vStream['height'] ?? 0) === 576
+            && $reelDurSec >= 12.0 && $reelDurSec <= 20.0;
+
+        $headBytes = (string)file_get_contents($rmPath, false, null, 0, 8192);
+        $moovPos = strpos($headBytes, 'moov');
+        $mdatPos = strpos($headBytes, 'mdat');
+        $reelHasMoovFaststart = ($moovPos !== false) && ($mdatPos === false || $moovPos < $mdatPos);
+    }
+    assertCond(
+        ($reelRes1['status'] ?? '') === 'completed'
+            && ($reelRes1['motion_preset'] ?? '') === 'memory_reel'
+            && ((int)($reelRes1['photo_count'] ?? 0) === 3)
+            && $reelMp4Ok
+            && $reelHasMoovFaststart,
+        sprintf('Memory Reel compiles 3 photos into cohesive %.2fs H.264 Main L3.1 + AAC +faststart MP4', $reelDurSec),
+        $passCount,
+        $failCount
+    );
+
+    $reelRes2 = $tileSvc->startMemoryReelGeneration($pdo, $userId, $famCode, [
+        'image_sources' => $reelInputs,
+        'tribute_text'  => 'Our Summer Family Reunion',
+        'music_bed'     => 'warm_piano',
+        'burn_captions' => true,
+        'output_format' => 'portrait',
+        'sync'          => true,
+    ]);
+    assertCond(
+        !empty($reelRes2['cached']) && ($reelRes2['job_id'] ?? '') === ($reelRes1['job_id'] ?? ''),
+        'Identical Memory Reel request returns cached completed job without re-rendering',
         $passCount,
         $failCount
     );

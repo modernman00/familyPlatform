@@ -54,9 +54,28 @@
       }
     }
 
+    getDetectedFaceBoxes() {
+      if (this.engine && typeof this.engine.getDetectedFaceBoxes === 'function') {
+        return this.engine.getDetectedFaceBoxes();
+      }
+      return [];
+    }
+
     attachAudioElement(audioEl) {
       if (this.engine) this.engine.attachAudioElement(audioEl);
       this.isRunning = this.engine ? this.engine.isRunning : false;
+    }
+
+    detachAudioElement() {
+      if (this.engine && typeof this.engine.detachAudioElement === 'function') {
+        this.engine.detachAudioElement();
+      }
+    }
+
+    setVisemeTimeline(timeline) {
+      if (this.engine && typeof this.engine.setVisemeTimeline === 'function') {
+        this.engine.setVisemeTimeline(timeline);
+      }
     }
 
     startTributeSpeech(durationMs) {

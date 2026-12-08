@@ -9,11 +9,12 @@ use PDO;
 use RuntimeException;
 
 /**
- * Scheduled TTL & Redundancy Cleanup Service for Living Motion video assets.
+ * Scheduled TTL & Redundancy Cleanup Service for Living Motion & Memory Reel assets.
  *
- * Prunes expired unreferenced job artefacts, orphaned FFmpeg scratch files,
- * and redundant local copies already offloaded to Cloudflare R2 while strictly
- * preserving files referenced by saved Living Heirlooms or active Feed posts.
+ * Prunes expired unreferenced job artefacts, orphaned FFmpeg scratch files (including
+ * audio normalisation, viseme frames, and Memory Reel temp beds), and redundant local copies
+ * already offloaded to Cloudflare R2 while strictly preserving files referenced by saved
+ * Living Heirlooms, Living Profile Pictures, active Feed posts, or in-flight processing jobs.
  */
 final class HeirloomMediaCleanupService
 {
@@ -39,6 +40,7 @@ final class HeirloomMediaCleanupService
      *     status: string,
      *     dry_run: bool,
      *     ttl_days: int,
+     *     ttl_hours: int,
      *     scanned: int,
      *     deleted: int,
      *     would_delete: int,
@@ -51,15 +53,20 @@ final class HeirloomMediaCleanupService
      *     errors: int
      * }
      */
-    public function prune(int $ttlDays = self::DEFAULT_TTL_DAYS, bool $dryRun = false, ?int $nowTimestamp = null): array
+    public function prune(int $ttlDays = self::DEFAULT_TTL_DAYS, bool $dryRun = false, ?int $nowTimestamp = null, ?int $ttlHours = null): array
     {
         $ttlDays = max(self::MIN_TTL_DAYS, min(self::MAX_TTL_DAYS, $ttlDays));
+        $effectiveTtlHours = $ttlHours !== null
+            ? max(1, min(self::MAX_TTL_DAYS * 24, $ttlHours))
+            : ($ttlDays * 24);
+        $ttlSeconds = $effectiveTtlHours * 3600;
         $now = $nowTimestamp ?? time();
 
         $stats = [
             'status'          => 'ok',
             'dry_run'         => $dryRun,
             'ttl_days'        => $ttlDays,
+            'ttl_hours'       => $effectiveTtlHours,
             'scanned'         => 0,
             'deleted'         => 0,
             'would_delete'    => 0,
@@ -82,8 +89,8 @@ final class HeirloomMediaCleanupService
         $protectedFiles = $protection['files'];
         $protectedJobIds = $protection['job_ids'];
         $r2OffloadedJobIds = $protection['r2_job_ids'];
+        $activeProcessingJobIds = $protection['active_job_ids'];
 
-        $ttlSeconds = $ttlDays * 86400;
         $dirPrefix = $realDir . DIRECTORY_SEPARATOR;
 
         $iterator = new DirectoryIterator($realDir);
@@ -105,7 +112,7 @@ final class HeirloomMediaCleanupService
                 continue;
             }
 
-            if (preg_match('/^(lm_[a-f0-9]+)(?:_[a-z0-9_]+)?\.(?:mp4|webm|jpg|jpeg|png|webp|wav|mp3|ogg|m4a|aac)$/i', $filename, $m) !== 1) {
+            if (preg_match('/^(lm_[a-f0-9]+)(?:_[a-z0-9_-]+)?\.(?:mp4|webm|jpg|jpeg|png|webp|wav|mp3|ogg|m4a|aac|ffconcat)$/i', $filename, $m) !== 1) {
                 $stats['ignored']++;
                 continue;
             }
@@ -113,10 +120,19 @@ final class HeirloomMediaCleanupService
             $jobId = strtolower($m[1]);
             $lowerFile = strtolower($filename);
 
-            $isScratch = preg_match('/^lm_[a-f0-9]+(?:_seq_\d+\.jpg|_bgm\.wav|_cap\.png)$/i', $filename) === 1;
+            // Never delete scratch or primary assets belonging to an active/queued job mid-render
+            if (isset($activeProcessingJobIds[$jobId])) {
+                $stats['protected']++;
+                continue;
+            }
+
+            $isScratch = preg_match(
+                '/^lm_[a-f0-9]+(?:_seq_\d+\.jpg|_vis_[a-z0-9_-]+\.jpg|_visemes\.ffconcat|_bgm\.wav|_reel_bgm\.wav|_cap\.png|_reel_cap\.png|_voice_raw\.[a-z0-9]+|_voice_norm\.wav|_reel_voice_norm\.wav|_orig\.jpg)$/i',
+                $filename
+            ) === 1;
             $isPrimaryVideo = preg_match('/^(lm_[a-f0-9]+)\.(?:mp4|webm)$/i', $filename) === 1;
 
-            // Saved heirlooms or feed-referenced files must never be removed (unless orphaned scratch)
+            // Saved heirlooms, profile avatars, or feed-referenced files must never be removed (unless orphaned scratch)
             if (!$isScratch && (isset($protectedFiles[$lowerFile]) || isset($protectedJobIds[$jobId]))) {
                 $stats['protected']++;
                 continue;
@@ -160,12 +176,13 @@ final class HeirloomMediaCleanupService
     }
 
     /**
-     * Collect referenced filenames, job IDs, and R2-offloaded job IDs strictly fail-closed.
+     * Collect referenced filenames, job IDs, R2-offloaded job IDs, and active job IDs strictly fail-closed.
      *
      * @return array{
      *     files: array<string, bool>,
      *     job_ids: array<string, bool>,
-     *     r2_job_ids: array<string, bool>
+     *     r2_job_ids: array<string, bool>,
+     *     active_job_ids: array<string, bool>
      * }
      */
     private function collectProtectionState(): array
@@ -173,6 +190,7 @@ final class HeirloomMediaCleanupService
         $protectedFiles = [];
         $protectedJobIds = [];
         $r2OffloadedJobIds = [];
+        $activeProcessingJobIds = [];
 
         if ($this->tableExists('family_living_heirlooms')) {
             $stmt = $this->pdo->prepare('SELECT image_url, video_url FROM family_living_heirlooms');
@@ -193,10 +211,38 @@ final class HeirloomMediaCleanupService
             }
         }
 
+        if ($this->tableExists('member_living_avatars')) {
+            $stmt = $this->pdo->prepare('SELECT video_url, poster_url FROM member_living_avatars');
+            if (!$stmt->execute()) {
+                throw new RuntimeException('Unable to read member_living_avatars references.');
+            }
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                foreach (['video_url', 'poster_url'] as $col) {
+                    $val = trim((string)($row[$col] ?? ''));
+                    if ($val !== '') {
+                        $this->recordProtectedReference($val, $protectedFiles, $protectedJobIds);
+                    }
+                }
+            }
+        }
+
         if ($this->tableExists('post')) {
-            $stmt = $this->pdo->prepare('SELECT postMessage FROM post WHERE date_deleted IS NULL AND postMessage LIKE ?');
-            if (!$stmt->execute(['%/public/uploads/heirloom-videos/%'])) {
-                throw new RuntimeException('Unable to read active post references.');
+            if ($this->columnExists('post', 'post_img0')) {
+                $stmt = $this->pdo->prepare(
+                    'SELECT postMessage, post_img0 FROM post WHERE date_deleted IS NULL AND (postMessage LIKE ? OR post_img0 LIKE ?)'
+                );
+                if (!$stmt->execute(['%/public/uploads/heirloom-videos/%', '%/public/uploads/heirloom-videos/%'])) {
+                    throw new RuntimeException('Unable to read active post references.');
+                }
+            } else {
+                $stmt = $this->pdo->prepare('SELECT postMessage FROM post WHERE date_deleted IS NULL AND postMessage LIKE ?');
+                if (!$stmt->execute(['%/public/uploads/heirloom-videos/%'])) {
+                    throw new RuntimeException('Unable to read active post references.');
+                }
             }
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
@@ -206,6 +252,10 @@ final class HeirloomMediaCleanupService
                 $msg = (string)($row['postMessage'] ?? '');
                 if ($msg !== '') {
                     $this->recordProtectedReference($msg, $protectedFiles, $protectedJobIds);
+                }
+                $postImg = trim((string)($row['post_img0'] ?? ''));
+                if ($postImg !== '') {
+                    $this->recordProtectedReference($postImg, $protectedFiles, $protectedJobIds);
                 }
             }
         }
@@ -226,12 +276,52 @@ final class HeirloomMediaCleanupService
                     $r2OffloadedJobIds[$jobId] = true;
                 }
             }
+
+            $hasExtendedJobCols = $this->columnExists('family_living_motion_jobs', 'poster_url')
+                && $this->columnExists('family_living_motion_jobs', 'audio_url')
+                && $this->columnExists('family_living_motion_jobs', 'keyframes_json');
+
+            $activeSql = $hasExtendedJobCols
+                ? 'SELECT job_id, video_url, poster_url, audio_url, keyframes_json FROM family_living_motion_jobs WHERE status = ?'
+                : 'SELECT job_id, video_url FROM family_living_motion_jobs WHERE status = ?';
+            $activeStmt = $this->pdo->prepare($activeSql);
+            if (!$activeStmt->execute(['processing'])) {
+                throw new RuntimeException('Unable to read active processing jobs.');
+            }
+            $activeRows = $activeStmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($activeRows as $aRow) {
+                if (!is_array($aRow)) {
+                    continue;
+                }
+                $aJobId = strtolower(trim((string)($aRow['job_id'] ?? '')));
+                if ($aJobId !== '' && preg_match('/^lm_[a-f0-9]+$/', $aJobId) === 1) {
+                    $activeProcessingJobIds[$aJobId] = true;
+                }
+                foreach (['video_url', 'poster_url', 'audio_url'] as $uCol) {
+                    $uVal = trim((string)($aRow[$uCol] ?? ''));
+                    if ($uVal !== '') {
+                        $this->recordProtectedReference($uVal, $protectedFiles, $protectedJobIds);
+                    }
+                }
+                $rawKf = $aRow['keyframes_json'] ?? null;
+                if (is_string($rawKf) && trim($rawKf) !== '') {
+                    $decodedKf = json_decode($rawKf, true);
+                    if (is_array($decodedKf)) {
+                        foreach ($decodedKf as $kfRef) {
+                            if (is_string($kfRef) && trim($kfRef) !== '') {
+                                $this->recordProtectedReference($kfRef, $protectedFiles, $protectedJobIds);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         return [
-            'files'      => $protectedFiles,
-            'job_ids'    => $protectedJobIds,
-            'r2_job_ids' => $r2OffloadedJobIds,
+            'files'          => $protectedFiles,
+            'job_ids'        => $protectedJobIds,
+            'r2_job_ids'     => $r2OffloadedJobIds,
+            'active_job_ids' => $activeProcessingJobIds,
         ];
     }
 
@@ -243,13 +333,48 @@ final class HeirloomMediaCleanupService
      */
     private function recordProtectedReference(string $text, array &$protectedFiles, array &$protectedJobIds): void
     {
-        if (preg_match_all('#/public/uploads/heirloom-videos/((lm_[a-f0-9]+)(?:_[a-z0-9_]+)?\.(?:mp4|webm|jpg|jpeg|png|webp|wav|mp3|ogg|m4a|aac))#i', $text, $matches, PREG_SET_ORDER) < 1) {
+        if (preg_match_all('#/public/uploads/heirloom-videos/((lm_[a-f0-9]+)(?:_[a-z0-9_-]+)?\.(?:mp4|webm|jpg|jpeg|png|webp|wav|mp3|ogg|m4a|aac|ffconcat))#i', $text, $matches, PREG_SET_ORDER) < 1) {
             return;
         }
         foreach ($matches as $match) {
             $protectedFiles[strtolower($match[1])] = true;
             $protectedJobIds[strtolower($match[2])] = true;
         }
+    }
+
+    private function columnExists(string $tableName, string $columnName): bool
+    {
+        $driver = strtolower((string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        if ($driver === 'sqlite') {
+            $pragmaSql = match ($tableName) {
+                'post'                      => 'PRAGMA table_info(post)',
+                'family_living_motion_jobs' => 'PRAGMA table_info(family_living_motion_jobs)',
+                'member_living_avatars'     => 'PRAGMA table_info(member_living_avatars)',
+                'family_living_heirlooms'   => 'PRAGMA table_info(family_living_heirlooms)',
+                default                     => '',
+            };
+            if ($pragmaSql === '') {
+                return false;
+            }
+            $stmt = $this->pdo->query($pragmaSql);
+            if ($stmt === false) {
+                return false;
+            }
+            $cols = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $needle = strtolower($columnName);
+            foreach ($cols as $col) {
+                if (is_array($col) && strtolower((string)($col['name'] ?? '')) === $needle) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1'
+        );
+        $stmt->execute([$tableName, $columnName]);
+        return $stmt->fetchColumn() !== false;
     }
 
     private function tableExists(string $tableName): bool

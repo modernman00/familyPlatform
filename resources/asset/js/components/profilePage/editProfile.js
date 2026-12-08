@@ -2,22 +2,44 @@
 import axios from 'axios';
 import Swal from 'sweetalert2';
 
+const MODAL_ID = 'editProfileModal';
 const FORM_ID = 'editProfileFormModal';
 const BTN_ID = 'editProfileBtnModal';
 const NOTIFICATION_ID = `${FORM_ID}_notification`;
+const DEFAULT_BTN_HTML = 'Save Changes';
 
 const el = (elId) => document.getElementById(elId);
+const getLoaderEl = () => el(MODAL_ID)?.querySelector('#setLoader') || el('setLoader');
+const hasSpinnerMarkup = (html) => /spinner-border|st-spinner-border|mmlib-btn-spinner/i.test(String(html || ''));
+
+let defaultBtnHtml = DEFAULT_BTN_HTML;
 
 /**
  * Paint the inline notification bar inside the modal.
  * @param {'success'|'danger'} type
- * @param {string} message
+ * @param {string|string[]} message
  */
 const setNotification = (type, message) => {
     const box = el(NOTIFICATION_ID);
     if (!box) return;
+
+    const lines = (Array.isArray(message) ? message : [message])
+        .map((line) => String(line ?? '').trim())
+        .filter(Boolean);
+
+    if (lines.length === 0) {
+        clearNotification();
+        return;
+    }
+
     box.className = `notification alert ${type === 'success' ? 'alert-success bg-success' : 'alert-danger bg-danger'} text-white`;
-    box.innerHTML = message;
+    box.textContent = '';
+    lines.forEach((line, idx) => {
+        if (idx > 0) {
+            box.appendChild(document.createElement('br'));
+        }
+        box.appendChild(document.createTextNode(line));
+    });
     box.style.display = 'block';
     box.style.setProperty('display', 'block', 'important');
     const body = box.closest('.modal-body');
@@ -27,30 +49,83 @@ const setNotification = (type, message) => {
 const clearNotification = () => {
     const box = el(NOTIFICATION_ID);
     if (!box) return;
+    box.style.removeProperty('display');
     box.style.display = 'none';
-    box.innerHTML = '';
+    box.textContent = '';
     box.className = '';
 };
 
 const setLoader = (show) => {
-    const loader = el('setLoader');
+    const loader = getLoaderEl();
     if (!loader) return;
     loader.innerHTML = show
-        ? `<div class="spinner-border spinner-border-sm text-success" role="status"><span class="visually-hidden">Saving…</span></div> <span class="text-white-50 small">Saving your changes…</span>`
+        ? `<div class="spinner-border spinner-border-sm text-success" role="status"><span class="visually-hidden">Saving…</span></div> <span class="edit-profile-loader-text small">Saving your changes…</span>`
         : '';
     loader.style.display = show ? 'block' : 'none';
 };
 
+const restoreButton = (btn, fallbackHtml = defaultBtnHtml) => {
+    const target = btn || el(BTN_ID);
+    if (!target) return;
+
+    const safeHtml = fallbackHtml && !hasSpinnerMarkup(fallbackHtml) ? fallbackHtml : DEFAULT_BTN_HTML;
+    if (target.getAttribute('aria-busy') === 'true' && window.FamilyPlatformSpinner?.stop) {
+        window.FamilyPlatformSpinner.stop(target);
+    }
+
+    target.disabled = false;
+    target.removeAttribute('aria-busy');
+    target.style.pointerEvents = '';
+    target.innerHTML = safeHtml;
+};
+
+export function resetEditProfileModalState(clearBanner = true) {
+    submitting = false;
+    setLoader(false);
+    restoreButton(el(BTN_ID), defaultBtnHtml);
+    if (clearBanner) {
+        clearNotification();
+    }
+}
+
+const hideEditProfileModal = () => {
+    const modalEl = el(MODAL_ID);
+    if (!modalEl) return;
+
+    if (window.bootstrap?.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    }
+
+    setTimeout(() => {
+        if (!modalEl.classList.contains('show')) return;
+        const dismissBtn = modalEl.querySelector('[data-bs-dismiss="modal"]');
+        if (dismissBtn instanceof HTMLElement) {
+            dismissBtn.click();
+        }
+        if (modalEl.classList.contains('show')) {
+            modalEl.classList.remove('show');
+            modalEl.setAttribute('aria-hidden', 'true');
+            modalEl.style.display = 'none';
+            document.querySelectorAll('.modal-backdrop').forEach((bd) => bd.remove());
+            document.body.classList.remove('modal-open');
+            document.body.style.removeProperty('overflow');
+            document.body.style.removeProperty('padding-right');
+        }
+    }, 150);
+};
+
 let submitting = false;
 
-async function handleSave(btn) {
+export async function handleSave(btn) {
     if (submitting) return;
 
     const form = el(FORM_ID);
     if (!form) return;
 
     submitting = true;
-    const originalBtnText = btn ? btn.innerHTML : '';
+    const rawBtnHtml = btn ? btn.innerHTML.trim() : '';
+    const originalBtnText = rawBtnHtml && !hasSpinnerMarkup(rawBtnHtml) ? rawBtnHtml : defaultBtnHtml;
+    defaultBtnHtml = originalBtnText;
 
     clearNotification();
     setLoader(true);
@@ -67,9 +142,25 @@ async function handleSave(btn) {
             withCredentials: true,
             xsrfCookieName: 'XSRF-TOKEN',
             xsrfHeaderName: 'X-XSRF-TOKEN',
+            timeout: 30000,
         });
 
-        const message = response?.data?.message || 'Your profile has been updated.';
+        if (typeof response?.data === 'string' && /<!doctype|<html\b/i.test(response.data)) {
+            throw new Error('Your session may have expired. Please refresh and sign in again.');
+        }
+
+        if (
+            response?.data
+            && typeof response.data === 'object'
+            && (response.data.status === 'error' || response.data.success === false)
+        ) {
+            throw new Error(
+                response.data.message || response.data.error || 'Failed to update profile. Please try again.'
+            );
+        }
+
+        const rawMsg = typeof response?.data?.message === 'string' ? response.data.message.trim() : '';
+        const message = rawMsg || 'Your profile has been updated.';
         setNotification('success', message);
 
         Swal.fire({
@@ -95,10 +186,7 @@ async function handleSave(btn) {
                 avatar: previewImg && previewImg.getAttribute('src') ? previewImg.getAttribute('src') : undefined,
             };
             window.dispatchEvent(new CustomEvent('fp:profile-updated', { detail }));
-            const modalEl = document.getElementById('editProfileModal');
-            if (modalEl && window.bootstrap?.Modal) {
-                window.bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-            }
+            hideEditProfileModal();
         } else {
             // Reload so the rest of the page picks up the new values.
             setTimeout(() => window.location.assign('/profilePage'), 800);
@@ -112,7 +200,7 @@ async function handleSave(btn) {
             || 'Failed to update profile. Please try again.';
         const message = Array.isArray(raw) ? raw : [raw];
 
-        setNotification('danger', message.join('<br>'));
+        setNotification('danger', message);
 
         // Toast (not a blocking modal) so the inline notification stays uncovered.
         Swal.fire({
@@ -125,21 +213,38 @@ async function handleSave(btn) {
             timer: 4000,
             timerProgressBar: true,
         });
-
+    } finally {
         submitting = false;
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = originalBtnText;
-        }
         setLoader(false);
+        restoreButton(btn, originalBtnText);
     }
 }
 
 // Delegated: the "Create Post"/profile chunk can execute before the modal markup
 // is parsed, so binding straight to #editProfileBtnModal at load time is racy.
-document.addEventListener('click', (e) => {
-    const target = e.target instanceof Element ? e.target.closest(`#${BTN_ID}`) : null;
-    if (!target) return;
-    e.preventDefault();
-    handleSave(target);
-});
+if (typeof window !== 'undefined' && !window.__fpEditProfileBound) {
+    window.__fpEditProfileBound = true;
+
+    document.addEventListener('click', (e) => {
+        const target = e.target instanceof Element ? e.target.closest(`#${BTN_ID}`) : null;
+        if (!target) return;
+        e.preventDefault();
+        handleSave(target);
+    });
+
+    document.addEventListener('show.bs.modal', (e) => {
+        if (e.target && e.target.id === MODAL_ID) {
+            resetEditProfileModalState(true);
+        }
+    });
+
+    document.addEventListener('hidden.bs.modal', (e) => {
+        if (e.target && e.target.id === MODAL_ID) {
+            resetEditProfileModalState(true);
+        }
+    });
+
+    window.addEventListener('pageshow', () => {
+        resetEditProfileModalState(true);
+    });
+}

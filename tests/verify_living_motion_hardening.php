@@ -5,7 +5,7 @@ declare(strict_types=1);
 putenv('APP_ENV=testing');
 $_ENV['APP_ENV'] = 'testing';
 
-require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/../app/config/_env.php';
 
 use App\controller\members\LivingHeirloomController;
 use App\services\FamilyPortraitSynthesisService;
@@ -175,6 +175,8 @@ try {
             motion_preset TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT "processing",
             external_job_id TEXT NULL,
+            progress_percent INTEGER NOT NULL DEFAULT 0,
+            progress_label TEXT NULL,
             video_url TEXT NULL,
             poster_url TEXT NULL,
             audio_url TEXT NULL,
@@ -375,6 +377,168 @@ try {
         $mdatPos = strpos($mp4Head, 'mdat');
         $assert($moovPos !== false && ($mdatPos === false || $moovPos < $mdatPos), 'Lightweight 9:16 Story MP4 places moov before mdat (+faststart)');
     }
+
+    // ------------------------------------------------------------------
+    // 5. Daily Per-User Quota (Standard vs Admin, Failed Jobs Excluded)
+    // ------------------------------------------------------------------
+    $assert(
+        LivingMotionVideoService::resolveDailyQuotaLimit(false, false) === 10
+            && LivingMotionVideoService::resolveDailyQuotaLimit(false, true) === 50
+            && LivingMotionVideoService::resolveDailyQuotaLimit(true, false) === null,
+        'Daily quota limits resolve cleanly (10 standard, 50 premium, unlimited admin)'
+    );
+
+    $quotaUser = 'u_quota_' . bin2hex(random_bytes(4));
+    $quotaFam = 'FAM_QT_' . bin2hex(random_bytes(3));
+    $qStmt = $pdoQueue->prepare(
+        'INSERT INTO family_living_motion_jobs (job_id, user_id, fam_code, cache_key, provider, motion_preset, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    for ($qi = 0; $qi < 10; $qi++) {
+        $qStmt->execute(['lm_qt_' . $qi . '_' . bin2hex(random_bytes(4)), $quotaUser, $quotaFam, 'ck_q_' . $qi, 'gemini_neural_motion', 'warm_smile', 'completed']);
+    }
+    // Failed jobs should never eat daily quota
+    $qStmt->execute(['lm_qt_fail_' . bin2hex(random_bytes(4)), $quotaUser, $quotaFam, 'ck_q_fail', 'gemini_neural_motion', 'warm_smile', 'failed']);
+
+    $stdCheck = $queuedService->checkDailyQuota($pdoQueue, $quotaUser, false, false);
+    $admCheck = $queuedService->checkDailyQuota($pdoQueue, $quotaUser, true, false);
+    $assert($stdCheck['allowed'] === false && $stdCheck['used'] === 10 && $stdCheck['limit'] === 10, 'Standard user at 10 completed renders (+1 failed) is blocked cleanly by daily quota');
+    $assert($admCheck['allowed'] === true && $admCheck['limit'] === null, 'Admin user remains unlimited even with >= 10 daily renders');
+    $pdoQueue->prepare('DELETE FROM family_living_motion_jobs WHERE user_id = ?')->execute([$quotaUser]);
+
+    // ------------------------------------------------------------------
+    // 6. Async Memory Reel Queue + Step-by-Step Progress Polling
+    // ------------------------------------------------------------------
+    $reelUser = 'u_reelq_' . bin2hex(random_bytes(4));
+    $reelFam = 'FAM_RQ_' . bin2hex(random_bytes(3));
+    $reelAsync = $queuedService->startMemoryReelGeneration($pdoQueue, $reelUser, $reelFam, [
+        'image_sources'     => [$sampleUri, $sampleUri, $sampleUri],
+        'music_bed'         => 'joyful_celebration',
+        'tribute_text'      => '',
+        'async_queue'       => true,
+        'skip_worker_spawn' => true,
+    ]);
+    $reelJobId = (string)($reelAsync['job_id'] ?? '');
+    if ($reelJobId !== '') {
+        $createdJobPrefixes[] = $reelJobId;
+    }
+    $assert(
+        ($reelAsync['status'] ?? '') === 'processing'
+            && (int)($reelAsync['progress_percent'] ?? 0) === 10
+            && str_contains((string)($reelAsync['progress_label'] ?? ''), 'Memory Reel'),
+        'Async Memory Reel enqueue returns immediately at 10% queued state'
+    );
+
+    $claimedReel = $queuedService->claimAndProcessNextJob($pdoQueue, 'reel_worker');
+    $assert($claimedReel === $reelJobId, 'Worker claims and compiles queued Memory Reel job asynchronously');
+    $pollReelDone = $queuedService->getJobStatus($pdoQueue, $reelUser, $reelFam, $reelJobId);
+    $assert(
+        is_array($pollReelDone)
+            && ($pollReelDone['status'] ?? '') === 'completed'
+            && (int)($pollReelDone['progress_percent'] ?? 0) === 100
+            && ($pollReelDone['progress_label'] ?? '') === 'Memory Reel ready!'
+            && !empty($pollReelDone['video_url']),
+        'Completed async Memory Reel reports 100% progress_percent + ready label + MP4 video_url'
+    );
+    $pdoQueue->prepare('DELETE FROM family_living_motion_jobs WHERE user_id = ?')->execute([$reelUser]);
+
+    // ------------------------------------------------------------------
+    // 7. Preset Music Moods (Zero-Voiceover WAV Synthesis & H.264/AAC Mix)
+    // ------------------------------------------------------------------
+    $moodsOk = LivingMotionVideoService::sanitiseMusicBed('gentle_strings') === 'nostalgic_acoustic';
+    foreach (['warm_piano', 'joyful_celebration', 'nostalgic_acoustic', 'gentle_strings'] as $moodKey) {
+        $wav = LivingMotionVideoService::generateAmbientMusicWav($moodKey, 2.5);
+        if (!is_string($wav) || strlen($wav) <= 44 || !str_starts_with($wav, 'RIFF')) {
+            $moodsOk = false;
+        }
+    }
+    $assert($moodsOk, 'All 3 Music Moods (warm_piano, joyful_celebration, nostalgic_acoustic + legacy alias) produce valid RIFF/WAVE beds');
+
+    if ($ffprobeBin !== null && !empty($pollReelDone['video_url']) && str_starts_with((string)$pollReelDone['video_url'], '/public/uploads/')) {
+        $reelMp4Disk = dirname(__DIR__) . (string)$pollReelDone['video_url'];
+        $probeReelProc = proc_open(
+            [$ffprobeBin, '-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', $reelMp4Disk],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $rPipes
+        );
+        $probeReelJson = '';
+        if (is_resource($probeReelProc)) {
+            fclose($rPipes[0]);
+            $probeReelJson = (string)stream_get_contents($rPipes[1]);
+            fclose($rPipes[1]);
+            fclose($rPipes[2]);
+            proc_close($probeReelProc);
+        }
+        $rStreams = json_decode($probeReelJson, true)['streams'] ?? [];
+        $hasH264 = false;
+        $hasAac = false;
+        foreach ($rStreams as $rs) {
+            if (($rs['codec_type'] ?? '') === 'video' && ($rs['codec_name'] ?? '') === 'h264') $hasH264 = true;
+            if (($rs['codec_type'] ?? '') === 'audio' && ($rs['codec_name'] ?? '') === 'aac') $hasAac = true;
+        }
+        $assert($hasH264 && $hasAac, 'Zero-voiceover joyful_celebration Memory Reel compiles both H.264 video and AAC audio streams');
+    }
+
+    // ------------------------------------------------------------------
+    // 8. Consolidated Cron Storage Pruner (HeirloomMediaCleanupService + prune_heirloom_videos_cron.php)
+    // ------------------------------------------------------------------
+    $pruneTmpDir = sys_get_temp_dir() . '/lm_prune_test_' . bin2hex(random_bytes(4));
+    @mkdir($pruneTmpDir, 0755, true);
+    $pinnedSavedName = 'lm_' . bin2hex(random_bytes(12)) . '.mp4';
+    $activeJobId = 'lm_' . bin2hex(random_bytes(12));
+    $activeScratchName = $activeJobId . '_seq_001.jpg';
+    $oldUnpinnedName = 'lm_' . bin2hex(random_bytes(12)) . '.mp4';
+    $oldScratchName = 'lm_' . bin2hex(random_bytes(12)) . '_reel_bgm.wav';
+    $freshName = 'lm_' . bin2hex(random_bytes(12)) . '.mp4';
+
+    file_put_contents($pruneTmpDir . '/' . $pinnedSavedName, 'pinned');
+    file_put_contents($pruneTmpDir . '/' . $activeScratchName, 'active-scratch');
+    file_put_contents($pruneTmpDir . '/' . $oldUnpinnedName, 'unpinned');
+    file_put_contents($pruneTmpDir . '/' . $oldScratchName, 'scratch');
+    file_put_contents($pruneTmpDir . '/' . $freshName, 'fresh');
+
+    $oldTs = time() - (26 * 3600);
+    @touch($pruneTmpDir . '/' . $pinnedSavedName, $oldTs);
+    @touch($pruneTmpDir . '/' . $activeScratchName, $oldTs);
+    @touch($pruneTmpDir . '/' . $oldUnpinnedName, $oldTs);
+    @touch($pruneTmpDir . '/' . $oldScratchName, $oldTs);
+
+    $pruneFam = 'FAM_PRN_' . bin2hex(random_bytes(3));
+    $pdoQueue->prepare(
+        'INSERT INTO family_living_heirlooms (user_id, fam_code, ancestor_name, image_url, video_url) VALUES (?, ?, ?, ?, ?)'
+    )->execute(['u_prune', $pruneFam, 'Test Ancestor', '/resources/images/profile/default.png', '/public/uploads/heirloom-videos/' . $pinnedSavedName]);
+    $pdoQueue->prepare(
+        'INSERT INTO family_living_motion_jobs (job_id, user_id, fam_code, cache_key, provider, motion_preset, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )->execute([$activeJobId, 'u_prune', $pruneFam, 'ck_active_prune', 'gemini_neural_motion', 'warm_smile', 'processing']);
+
+    $cleanupSvc = new \App\services\HeirloomMediaCleanupService($pdoQueue, $pruneTmpDir);
+    $pruneStats = $cleanupSvc->prune(\App\services\HeirloomMediaCleanupService::DEFAULT_TTL_DAYS, false, time(), 24);
+    $pruneOk = ($pruneStats['status'] ?? '') === 'ok'
+        && ((int)($pruneStats['deleted'] ?? 0) === 2)
+        && ((int)($pruneStats['protected'] ?? 0) === 3)
+        && !is_file($pruneTmpDir . '/' . $oldUnpinnedName)
+        && !is_file($pruneTmpDir . '/' . $oldScratchName)
+        && is_file($pruneTmpDir . '/' . $pinnedSavedName)
+        && is_file($pruneTmpDir . '/' . $activeScratchName)
+        && is_file($pruneTmpDir . '/' . $freshName);
+
+    $cronSmokeOut = shell_exec(sprintf(
+        'php %s --dry-run --hours=24',
+        escapeshellarg(dirname(__DIR__) . '/cron/prune_heirloom_videos_cron.php')
+    ));
+    $cronSmokeJson = json_decode(trim((string)$cronSmokeOut), true);
+    $cronSmokeOk = is_array($cronSmokeJson)
+        && isset($cronSmokeJson['heirloom_prune'])
+        && ((int)($cronSmokeJson['heirloom_prune']['ttl_hours'] ?? 0) === 24)
+        && !empty($cronSmokeJson['heirloom_prune']['dry_run']);
+
+    foreach (glob($pruneTmpDir . '/*') ?: [] as $pf) {
+        @unlink($pf);
+    }
+    @rmdir($pruneTmpDir);
+    $pdoQueue->prepare('DELETE FROM family_living_heirlooms WHERE fam_code = ?')->execute([$pruneFam]);
+    $pdoQueue->prepare('DELETE FROM family_living_motion_jobs WHERE job_id = ?')->execute([$activeJobId]);
+
+    $assert($pruneOk && $cronSmokeOk, 'Consolidated cron pruner removes >24h unpinned/scratch files while strictly preserving saved heirloom, active job & <24h files');
 } finally {
     if ($prevGeminiKey === null) {
         unset($_ENV['GEMINI_API_KEY']);

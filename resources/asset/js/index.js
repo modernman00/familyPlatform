@@ -318,5 +318,10 @@ document.addEventListener('show.bs.modal', (e) => {
       /* webpackChunkName: 'reels' */
       './components/reels/reelsPlayer'
     ).catch(() => {});
+  } else if (e.target && e.target.id === 'editProfileModal') {
+    import(
+      /* webpackChunkName: 'edit-profile' */
+      './components/profilePage/editProfile'
+    ).catch(() => {});
   }
 });

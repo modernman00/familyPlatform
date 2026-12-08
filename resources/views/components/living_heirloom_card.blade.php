@@ -7,6 +7,7 @@
     $presetsList = $motionPresets ?? \App\services\LivingMotionVideoService::getPresetsForUi();
     $voicesMap = $ttsVoices ?? \App\services\LivingMotionVideoService::TTS_VOICES;
     $capsInfo = $livingMotionCaps ?? ['label' => 'ATG Neural Photo-to-Video', 'ffmpeg_available' => false];
+    $reelGalleryPhotos = $galleryPhotos ?? [];
 @endphp
 <style nonce="{{ csp_nonce($nonce ?? null) }}">
 .lh-card {
@@ -305,6 +306,144 @@ html.dark .lh-action-bar,
 html.dark-mode .lh-action-bar {
     border-top-color: rgba(255, 255, 255, 0.1) !important;
 }
+.lh-reel-filmstrip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px;
+    min-height: 92px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    align-items: center;
+}
+.lh-reel-selected-card {
+    position: relative;
+    width: 162px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #d97706;
+    background: #0f172a;
+    color: #ffffff;
+    cursor: grab;
+    flex-shrink: 0;
+}
+.lh-reel-selected-card.is-dragging {
+    opacity: 0.55;
+}
+.lh-reel-selected-card img {
+    width: 100%;
+    height: 92px;
+    object-fit: cover;
+    display: block;
+}
+.lh-reel-order-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #d97706;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.lh-reel-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px;
+    background: #0f172a;
+}
+.lh-reel-mini-btn {
+    min-width: 44px;
+    min-height: 44px;
+    flex: 1 1 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 8px;
+    background: #1e293b;
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0 4px;
+}
+.lh-reel-mini-btn:hover {
+    background: #334155;
+}
+.lh-reel-mini-btn.is-remove {
+    background: #9f1239;
+    border-color: rgba(251, 113, 133, 0.4);
+}
+.lh-reel-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 4px 2px;
+}
+.lh-reel-gallery-tile {
+    position: relative;
+    padding: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #cbd5e1;
+    background: #0f172a;
+    min-height: 84px;
+    min-width: 44px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.lh-reel-gallery-tile:hover {
+    border-color: #d97706;
+}
+.lh-reel-gallery-tile.is-selected {
+    border-color: #d97706;
+    box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.35);
+}
+.lh-reel-gallery-tile img {
+    width: 100%;
+    height: 76px;
+    object-fit: cover;
+    display: block;
+}
+.lh-reel-gallery-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #f8fafc;
+    background: rgba(15, 23, 42, 0.88);
+    padding: 3px 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.dark-mode .lh-reel-filmstrip,
+body.dark-theme .lh-reel-filmstrip,
+[data-bs-theme="dark"] .lh-reel-filmstrip,
+html.dark .lh-reel-filmstrip,
+html.dark-mode .lh-reel-filmstrip {
+    background: #111827 !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}
+body.dark-mode .lh-reel-gallery-tile,
+body.dark-theme .lh-reel-gallery-tile,
+[data-bs-theme="dark"] .lh-reel-gallery-tile,
+html.dark .lh-reel-gallery-tile,
+html.dark-mode .lh-reel-gallery-tile {
+    border-color: rgba(255, 255, 255, 0.18);
+}
+@media (max-width: 767.98px) {
+    #lhMemoryReelControlsWrap {
+        padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    }
+}
 </style>
 
 <div class="card p-4 p-md-5 mb-4 shadow-sm lh-card" x-data="livingHeirloomPip()" x-init="initHeirloomPip()">
@@ -327,8 +466,17 @@ html.dark-mode .lh-action-bar {
         Turn Any Family Portrait into a Real Living Video
     </h2>
     <p class="lh-subtitle">
-        Make loved ones and cherished ancestors genuinely <strong>smile, speak a tribute, wave, laugh, or nod</strong> with identity-locked neural video frames, MediaPipe 478-point Delaunay face morphing, and real voice lip-sync.
+        Make loved ones and cherished ancestors genuinely <strong>smile, speak a tribute, wave, laugh, or nod</strong> with identity-locked neural video frames, MediaPipe 478-point Delaunay face morphing, and real voice lip-sync — or stitch <strong>2–5 photos</strong> into a warm <strong>Memory Reel</strong>.
     </p>
+
+    <div class="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Living Motion studio mode">
+        <button type="button" id="lhModeSingleBtn" class="lh-preset-pill is-active" data-studio-mode="single" aria-pressed="true">
+            <span>📸 Single Photo</span>
+        </button>
+        <button type="button" id="lhModeReelBtn" class="lh-preset-pill" data-studio-mode="memory_reel" aria-pressed="false">
+            <span>🎞️ Memory Reel (2–5 Photos)</span>
+        </button>
+    </div>
 
     <div class="row g-4 align-items-start">
         <!-- Left: Photo-to-Video Stage -->
@@ -341,9 +489,15 @@ html.dark-mode .lh-action-bar {
                     <div class="spinner-border text-warning" role="status" aria-hidden="true"></div>
                     <div id="heirloomProgressLabel" style="font-weight:800; font-size:14px;">Analysing portrait…</div>
                     <div id="heirloomProgressSub" style="font-size:12px; color:#cbd5e1;">Generating expression &amp; gesture keyframes</div>
+                    <div id="heirloomProgressBarWrap" style="width:82%; max-width:240px;">
+                        <div style="height:8px; width:100%; background:rgba(255,255,255,0.18); border-radius:999px; overflow:hidden;">
+                            <div id="heirloomProgressBarFill" style="height:100%; width:10%; background:linear-gradient(90deg,#f59e0b,#fbbf24); border-radius:999px; transition:width 0.35s ease;"></div>
+                        </div>
+                        <div id="heirloomProgressPct" style="font-size:11px; font-weight:700; color:#fde68a; margin-top:4px;">10%</div>
+                    </div>
                 </div>
 
-                <div id="heirloomCaptionOverlay" class="d-none" style="position:absolute; left:12px; right:12px; bottom:14px; z-index:4; background:rgba(15,23,42,0.86); color:#ffffff; padding:8px 12px; border-radius:10px; font-size:12.5px; font-weight:600; line-height:1.35;"></div>
+                <div id="heirloomCaptionOverlay" class="d-none" style="position:absolute; left:12px; right:12px; bottom:14px; z-index:4; pointer-events:none; background:rgba(15,23,42,0.86); color:#ffffff; padding:8px 12px; border-radius:10px; font-size:12.5px; font-weight:600; line-height:1.35;"></div>
             </div>
 
             <div id="heirloomStageSwitch" class="d-none justify-content-center gap-2 mt-2" role="group" aria-label="Stage view mode">
@@ -355,11 +509,12 @@ html.dark-mode .lh-action-bar {
                 Engine: {{ e($capsInfo['label'] ?? 'ATG Neural Photo-to-Video') }}
             </div>
 
-            <audio id="heirloomVoiceAudio" class="w-100 mt-2 d-none" controls></audio>
+            <audio id="heirloomVoiceAudio" class="w-100 mt-2 d-none" crossorigin="anonymous" controls></audio>
         </div>
 
         <!-- Right: Controls -->
         <div class="col-md-7">
+            <div id="lhSingleControlsWrap">
             <!-- 1. Portrait Source -->
             <div class="p-3 rounded-4 mb-3 lh-panel">
                 <label for="heirloomUploadInput" class="form-label fw-bold lh-panel-label">1. Choose Portrait Photo</label>
@@ -399,6 +554,35 @@ html.dark-mode .lh-action-bar {
                     placeholder="e.g. Smile warmly, wave gently with right hand, and nod"
                     style="min-height:44px;">
             </div>
+            </div>
+
+            <!-- Memory Reel (2-5 Photos) Controls -->
+            <div id="lhMemoryReelControlsWrap" class="d-none">
+                <div class="p-3 rounded-4 mb-3 lh-panel">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <span class="form-label fw-bold lh-panel-label mb-0">1. Select &amp; Reorder 2–5 Family Photos</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="lhReelCountBadge" class="lh-state-badge">0 / 5 selected</span>
+                            <button type="button" id="lhReelClearBtn" class="btn btn-sm fw-bold lh-btn-secondary" style="min-height:44px;">
+                                Clear All
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="lhReelSelectedList" class="lh-reel-filmstrip mb-2" aria-label="Selected Memory Reel photos in playback order">
+                        <span class="small lh-hint m-0">Pick 2 to 5 family photos below or upload from your device. Drag or tap ◀ / ▶ to reorder.</span>
+                    </div>
+
+                    <label for="lhReelUploadInput" class="form-label small fw-semibold lh-panel-label mb-1">Upload photos from device (JPEG, PNG or WebP)</label>
+                    <input type="file" id="lhReelUploadInput" accept="image/jpeg,image/png,image/webp" multiple class="form-control mb-3" style="min-height:44px;">
+
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                        <span class="small fw-semibold lh-panel-label">Or tap photos from your Family Gallery &amp; Tree</span>
+                        <span class="small lh-hint m-0">Smooth crossfades &bull; 12–20s H.264 MP4</span>
+                    </div>
+                    <div id="lhReelGalleryGrid" class="lh-reel-gallery-grid" aria-label="Family gallery photo picker"></div>
+                </div>
+            </div>
 
             <!-- 3. Voice & Speech (Own Voice or AI Voice) -->
             <div class="p-3 rounded-4 mb-3 lh-panel">
@@ -410,9 +594,13 @@ html.dark-mode .lh-action-bar {
                         🎙️ Record My Voice
                     </button>
                 </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                    <span id="heirloomRecCountdown" class="badge rounded-pill d-none" style="background:#be123c; color:#ffffff; font-size:12px; padding:6px 12px;"></span>
+                    <canvas id="heirloomMicMeter" width="220" height="30" class="d-none rounded-pill" style="background:#0f172a; border:1px solid rgba(190,18,60,0.45); max-width:100%;"></canvas>
+                </div>
                 <div id="ownVoiceStatusRow" class="d-none align-items-center justify-content-between flex-wrap gap-2 p-2 mb-2 rounded-3" style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
-                    <span id="ownVoiceStatusLabel" class="small fw-bold" style="color:#047857;">🎙️ Using your own voice</span>
-                    <button type="button" id="clearVoiceBtn" class="btn btn-sm lh-btn-secondary fw-bold" style="min-height:44px; min-width:44px;">
+                    <span id="ownVoiceStatusLabel" class="small fw-bold" style="color:#047857;">🎙️ Using your own voice • ✨ Studio Polished</span>
+                    <button type="button" id="clearVoiceBtn" class="btn btn-sm lh-btn-secondary fw-bold" style="min-height:44px; min-width:44px; white-space:nowrap; flex-shrink:0;">
                         ✕ Remove Voice
                     </button>
                 </div>
@@ -434,14 +622,15 @@ html.dark-mode .lh-action-bar {
                     </select>
                     <select id="heirloomMusicBedSelect" class="form-select form-select-sm" aria-label="Optional background ambient music" style="min-height:44px; flex:1 1 170px;">
                         <option value="none" selected>🎵 No Music</option>
-                        <option value="warm_piano">🎹 Warm Piano (Ducked)</option>
-                        <option value="gentle_strings">🎻 Gentle Strings (Ducked)</option>
+                        <option value="warm_piano">🎹 Warm Piano</option>
+                        <option value="joyful_celebration">🎉 Joyful Celebration</option>
+                        <option value="nostalgic_acoustic">🎸 Nostalgic Acoustic</option>
                     </select>
-                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;" title="Preserves wide framing and applies subtle micro-expressions &amp; slow push-in for every person in the photo">
+                    <label id="lhGroupToggleLabel" class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;" title="Preserves wide framing and applies subtle micro-expressions &amp; slow push-in for every person in the photo">
                         <input type="checkbox" id="heirloomGroupPhotoCheck" style="width:18px; height:18px; accent-color:#b45309;">
                         <span>👨‍👩‍👧‍👦 Group Photo</span>
                     </label>
-                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
+                    <label id="lhRestoreToggleLabel" class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
                         <input type="checkbox" id="heirloomRestoreCheck" style="width:18px; height:18px; accent-color:#b45309;">
                         <span>🕰️ Restore Old Photo</span>
                     </label>
@@ -449,7 +638,7 @@ html.dark-mode .lh-action-bar {
                         <input type="checkbox" id="heirloomBurnCaptionsCheck" checked style="width:18px; height:18px; accent-color:#b45309;">
                         <span>💬 Burn Captions</span>
                     </label>
-                    <label class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
+                    <label id="lhCinemaToggleLabel" class="btn btn-sm lh-btn-secondary d-inline-flex align-items-center gap-2 px-3 mb-0" style="min-height:44px; cursor:pointer;">
                         <input type="checkbox" id="heirloomCinemaZoomCheck" checked style="width:18px; height:18px; accent-color:#b45309;">
                         <span>🎥 Cinema Zoom</span>
                     </label>
@@ -530,6 +719,19 @@ function livingHeirloomPip() {
 
     return Object.assign({}, base, {
         heirloomMotionTabActive: true,
+        isMemoryReelMode: false,
+        _isMobileViewport: function () {
+            if (window.matchMedia) {
+                return window.matchMedia('(max-width: 767.98px)').matches;
+            }
+            return window.innerWidth < 768;
+        },
+        collapseMobilePip: function () {
+            if (!this._isMobileViewport()) return;
+            this.pipMinimised = true;
+            this.pipForced = false;
+            this.pipExpanded = false;
+        },
         initHeirloomPip: function () {
             var self = this;
             if (typeof this.initPip === 'function') {
@@ -544,6 +746,35 @@ function livingHeirloomPip() {
                     self.pipExpanded = false;
                 }
             });
+
+            var reelWrap = document.getElementById('lhMemoryReelControlsWrap');
+            self.isMemoryReelMode = Boolean(reelWrap && !reelWrap.classList.contains('d-none'));
+            if (self.isMemoryReelMode) {
+                self.collapseMobilePip();
+            }
+
+            window.addEventListener('heirloom:studio-mode-changed', function (e) {
+                var mode = e && e.detail ? e.detail.mode : 'single';
+                self.isMemoryReelMode = (mode === 'memory_reel');
+                if (self.isMemoryReelMode) {
+                    self.collapseMobilePip();
+                }
+            });
+
+            if (reelWrap && 'IntersectionObserver' in window) {
+                var reelObs = new IntersectionObserver(function (entries) {
+                    if (entries[0] && entries[0].isIntersecting && !reelWrap.classList.contains('d-none')) {
+                        self.collapseMobilePip();
+                    }
+                }, { threshold: 0.08 });
+                reelObs.observe(reelWrap);
+            }
+
+            window.addEventListener('resize', function () {
+                if (self.isMemoryReelMode) {
+                    self.collapseMobilePip();
+                }
+            });
         },
     });
 }
@@ -551,6 +782,7 @@ function livingHeirloomPip() {
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
 document.addEventListener('DOMContentLoaded', function() {
     var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    var stageWrap = document.getElementById('heirloomStageWrap');
     var canvas = document.getElementById('heirloomCanvas');
     var videoPlayer = document.getElementById('heirloomVideoPlayer');
     var stageSwitch = document.getElementById('heirloomStageSwitch');
@@ -559,6 +791,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var overlayEl = document.getElementById('heirloomGeneratingOverlay');
     var progressLabel = document.getElementById('heirloomProgressLabel');
     var progressSub = document.getElementById('heirloomProgressSub');
+    var progressBarFill = document.getElementById('heirloomProgressBarFill');
+    var progressPctEl = document.getElementById('heirloomProgressPct');
     var providerInfo = document.getElementById('heirloomProviderInfo');
 
     var generateBtn = document.getElementById('generateLivingVideoBtn');
@@ -590,13 +824,32 @@ document.addEventListener('DOMContentLoaded', function() {
     var activePortraitLabel = 'Family Portrait';
     var activePortraitSource = '';
     var activeMotionPreset = 'warm_smile';
+    var activeStudioMode = 'single';
     var activeVideoUrl = '';
     var activeVideoFormat = 'portrait';
     var activeVideoFingerprint = '';
     var activeAudioBase64 = '';
     var activeKeyframes = [];
+    var activeTributeCaption = '';
     var animator = null;
     var progressTimer = null;
+    var isGeneratingVideo = false;
+
+    var modeSingleBtn = document.getElementById('lhModeSingleBtn');
+    var modeReelBtn = document.getElementById('lhModeReelBtn');
+    var singleControlsWrap = document.getElementById('lhSingleControlsWrap');
+    var reelControlsWrap = document.getElementById('lhMemoryReelControlsWrap');
+    var groupToggleLabel = document.getElementById('lhGroupToggleLabel');
+    var restoreToggleLabel = document.getElementById('lhRestoreToggleLabel');
+    var cinemaToggleLabel = document.getElementById('lhCinemaToggleLabel');
+    var reelSelectedList = document.getElementById('lhReelSelectedList');
+    var reelCountBadge = document.getElementById('lhReelCountBadge');
+    var reelClearBtn = document.getElementById('lhReelClearBtn');
+    var reelUploadInput = document.getElementById('lhReelUploadInput');
+    var reelGalleryGrid = document.getElementById('lhReelGalleryGrid');
+    var REEL_GALLERY_PHOTOS = @json($reelGalleryPhotos);
+    var selectedReelPhotos = [];
+    var draggedReelIdx = -1;
 
     if (!canvas || (typeof AtgLivingHeirloomMotionStage === 'undefined' && typeof AtgLivingMotionEngine === 'undefined')) return;
 
@@ -615,17 +868,46 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function scrollToHeirloomStage() {
+        if (!stageWrap || typeof stageWrap.scrollIntoView !== 'function') return;
+        try {
+            stageWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (_) {
+            stageWrap.scrollIntoView(true);
+        }
+    }
+
     function setStageView(mode) {
         var useMp4 = mode === 'mp4' && Boolean(activeVideoUrl);
         if (videoPlayer) {
             videoPlayer.classList.toggle('d-none', !useMp4);
+            if (!useMp4 && !videoPlayer.paused) {
+                videoPlayer.pause();
+            }
         }
         canvas.classList.toggle('d-none', useMp4);
         if (showMp4Btn) showMp4Btn.classList.toggle('is-active', useMp4);
         if (showMorphBtn) showMorphBtn.classList.toggle('is-active', !useMp4);
-        if (useMp4 && videoPlayer && typeof videoPlayer.play === 'function') {
-            videoPlayer.play().catch(function() {});
+        if (captionOverlay) {
+            var showDomCaption = !useMp4 && Boolean(activeTributeCaption);
+            captionOverlay.classList.toggle('d-none', !showDomCaption);
         }
+        if (useMp4) {
+            if (audioEl && !audioEl.paused) {
+                audioEl.pause();
+            }
+            if (videoPlayer && typeof videoPlayer.play === 'function') {
+                videoPlayer.play().catch(function() {});
+            }
+        }
+    }
+
+    function updateCardProgressUi(percent, label, sub) {
+        var pct = Math.max(0, Math.min(100, parseInt(percent || 0, 10) || 0));
+        if (progressBarFill) progressBarFill.style.width = pct + '%';
+        if (progressPctEl) progressPctEl.textContent = pct + '%';
+        if (label && progressLabel) progressLabel.textContent = label;
+        if (sub && progressSub) progressSub.textContent = sub;
     }
 
     function setGeneratingState(busy, label, sub) {
@@ -633,29 +915,34 @@ document.addEventListener('DOMContentLoaded', function() {
             clearInterval(progressTimer);
             progressTimer = null;
         }
+        isGeneratingVideo = Boolean(busy);
         if (overlayEl) {
             overlayEl.classList.toggle('d-none', !busy);
         }
         if (generateBtn) {
             generateBtn.disabled = busy;
+            if (busy) generateBtn.setAttribute('aria-busy', 'true');
+            else generateBtn.removeAttribute('aria-busy');
             if (window.ScoreTenantSpinner) {
                 if (busy) window.ScoreTenantSpinner.start(generateBtn);
                 else window.ScoreTenantSpinner.stop(generateBtn);
             }
         }
+        if (waStoryBtn) {
+            waStoryBtn.disabled = Boolean(busy);
+        }
         if (busy) {
-            if (progressLabel) progressLabel.textContent = label || 'Analysing portrait…';
-            if (progressSub) progressSub.textContent = sub || 'Generating sequential facial expressions';
+            updateCardProgressUi(10, label || 'Analysing portrait…', sub || 'Generating sequential facial expressions');
             var stages = [
-                ['Analysing facial landmarks…', 'Mapping 478 expression anchors'],
-                ['Generating neural motion frames…', 'Creating natural smile, speech & gesture keyframes'],
-                ['Interpolating smooth video…', 'Compiling H.264 MP4 & audio lip-sync']
+                [22, 'Preparing frames…', 'Validating high-resolution portrait assets'],
+                [48, 'Generating motion & audio…', 'Building neural keyframes & studio audio'],
+                [76, 'Compiling H.264 MP4…', 'Applying smooth crossfades & final mux']
             ];
             var step = 0;
             progressTimer = setInterval(function() {
-                step = (step + 1) % stages.length;
-                if (progressLabel) progressLabel.textContent = stages[step][0];
-                if (progressSub) progressSub.textContent = stages[step][1];
+                var item = stages[Math.min(step, stages.length - 1)];
+                updateCardProgressUi(item[0], item[1], item[2]);
+                if (step < stages.length - 1) step++;
             }, 3400);
         }
     }
@@ -664,6 +951,21 @@ document.addEventListener('DOMContentLoaded', function() {
         activeVideoUrl = '';
         activeVideoFingerprint = '';
         activeKeyframes = [];
+        activeTributeCaption = '';
+        if (captionOverlay) captionOverlay.classList.add('d-none');
+        if (animator && typeof animator.setVisemeTimeline === 'function') {
+            animator.setVisemeTimeline(null);
+        }
+        if (!activeAudioBase64) {
+            if (audioEl) {
+                audioEl.pause();
+                audioEl.removeAttribute('src');
+                audioEl.classList.add('d-none');
+            }
+            if (animator && typeof animator.detachAudioElement === 'function') {
+                animator.detachAudioElement();
+            }
+        }
         if (videoPlayer) {
             videoPlayer.pause();
             videoPlayer.removeAttribute('src');
@@ -772,7 +1074,18 @@ document.addEventListener('DOMContentLoaded', function() {
         setStageView('morph');
         if (!animator.isRunning) {
             animator.start();
-            startBtn.querySelector('span').textContent = 'Pause Morph';
+            if (startBtn) startBtn.querySelector('span').textContent = 'Pause Morph';
+        }
+        if (audioEl && audioEl.getAttribute('src') && !audioEl.classList.contains('d-none')) {
+            if (animator.engine && animator.engine.audioCtx && animator.engine.audioCtx.state === 'suspended') {
+                animator.engine.audioCtx.resume().catch(function() {});
+            }
+            if (audioEl.ended) {
+                audioEl.currentTime = 0;
+            }
+            if (audioEl.paused) {
+                audioEl.play().catch(function() {});
+            }
         }
     });
 
@@ -805,6 +1118,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var ownVoiceRow = document.getElementById('ownVoiceStatusRow');
     var ownVoiceLabel = document.getElementById('ownVoiceStatusLabel');
     var clearVoiceBtn = document.getElementById('clearVoiceBtn');
+    var recCountdownBadge = document.getElementById('heirloomRecCountdown');
+    var micMeterCanvas = document.getElementById('heirloomMicMeter');
 
     function setOwnVoiceState(labelText, objectUrl) {
         if (ownVoiceRow) {
@@ -812,20 +1127,42 @@ document.addEventListener('DOMContentLoaded', function() {
             ownVoiceRow.classList.add('d-flex');
         }
         if (ownVoiceLabel) {
-            ownVoiceLabel.textContent = '🎙️ Using your own voice: ' + labelText;
+            ownVoiceLabel.textContent = '🎙️ Using your own voice: ' + labelText + ' • ✨ Studio Polished';
+        }
+        if (recordBtn && (!mediaRecorder || mediaRecorder.state !== 'recording')) {
+            recordBtn.textContent = '🎙️ Re-Record Voice';
         }
         if (audioEl && objectUrl) {
+            if (typeof animator.setVisemeTimeline === 'function') {
+                animator.setVisemeTimeline(null);
+            }
             audioEl.src = objectUrl;
             audioEl.classList.remove('d-none');
             animator.attachAudioElement(audioEl);
         }
         selectMotionPreset('talk_tribute');
-        if (badge) badge.textContent = 'Own voice attached — ready to generate';
+        if (badge) badge.textContent = 'Own voice attached (Studio Polished) — ready to generate';
+    }
+
+    function stopCardMicMeter() {
+        if (recCountdownTimerId) { clearInterval(recCountdownTimerId); recCountdownTimerId = null; }
+        if (cardMeterRaf) { cancelAnimationFrame(cardMeterRaf); cardMeterRaf = null; }
+        if (cardMeterSrc) { try { cardMeterSrc.disconnect(); } catch (_) {} cardMeterSrc = null; }
+        if (cardMeterCtx && typeof cardMeterCtx.close === 'function') {
+            try { cardMeterCtx.close(); } catch (_) {}
+            cardMeterCtx = null;
+        }
+        if (recCountdownBadge) recCountdownBadge.classList.add('d-none');
+        if (micMeterCanvas) micMeterCanvas.classList.add('d-none');
     }
 
     function clearOwnVoiceState() {
+        stopCardMicMeter();
         activeAudioBase64 = '';
         if (audioUpload) audioUpload.value = '';
+        if (recordBtn && (!mediaRecorder || mediaRecorder.state !== 'recording')) {
+            recordBtn.textContent = '🎙️ Record My Voice';
+        }
         if (ownVoiceRow) {
             ownVoiceRow.classList.add('d-none');
             ownVoiceRow.classList.remove('d-flex');
@@ -834,6 +1171,11 @@ document.addEventListener('DOMContentLoaded', function() {
             audioEl.pause();
             audioEl.removeAttribute('src');
             audioEl.classList.add('d-none');
+        }
+        if (typeof animator.detachAudioElement === 'function') {
+            animator.detachAudioElement();
+        } else if (typeof animator.setVisemeTimeline === 'function') {
+            animator.setVisemeTimeline(null);
         }
         if (badge) badge.textContent = 'Voice removed';
     }
@@ -852,11 +1194,52 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Live Microphone Voice Recording (cross-browser MIME + 30s timer)
+    // Live Microphone Voice Recording (cross-browser MIME + 3-2-1 countdown + VU meter + 30s timer)
     var mediaRecorder = null;
     var recChunks = [];
     var recTimerId = null;
+    var recCountdownTimerId = null;
     var recSeconds = 0;
+    var cardMeterRaf = null;
+    var cardMeterCtx = null;
+    var cardMeterSrc = null;
+
+    function startCardMicMeter(stream) {
+        stopCardMicMeter();
+        if (!micMeterCanvas || !stream) return;
+        micMeterCanvas.classList.remove('d-none');
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        try {
+            cardMeterCtx = new AC();
+            var analyser = cardMeterCtx.createAnalyser();
+            analyser.fftSize = 64;
+            analyser.smoothingTimeConstant = 0.65;
+            cardMeterSrc = cardMeterCtx.createMediaStreamSource(stream);
+            cardMeterSrc.connect(analyser);
+            var bins = new Uint8Array(analyser.frequencyBinCount);
+            var ctx2d = micMeterCanvas.getContext('2d');
+            var bars = 24;
+            var w = micMeterCanvas.width;
+            var h = micMeterCanvas.height;
+            var step = w / bars;
+
+            var draw = function() {
+                if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
+                analyser.getByteFrequencyData(bins);
+                ctx2d.fillStyle = '#0f172a';
+                ctx2d.fillRect(0, 0, w, h);
+                for (var b = 0; b < bars; b++) {
+                    var v = (bins[Math.min(bins.length - 1, b)] || 0) / 255;
+                    var bh = Math.max(4, Math.round(v * (h - 6)));
+                    ctx2d.fillStyle = v > 0.7 ? '#f59e0b' : '#fb7185';
+                    ctx2d.fillRect(Math.round(b * step + 2), Math.round((h - bh) / 2), Math.max(3, Math.floor(step - 4)), bh);
+                }
+                cardMeterRaf = requestAnimationFrame(draw);
+            };
+            cardMeterRaf = requestAnimationFrame(draw);
+        } catch (_) {}
+    }
 
     function pickAudioRecMime() {
         if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
@@ -869,36 +1252,67 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (recordBtn && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         recordBtn.addEventListener('click', function() {
+            if (recCountdownTimerId) {
+                stopCardMicMeter();
+                recordBtn.textContent = activeAudioBase64 ? '🎙️ Re-Record Voice' : '🎙️ Record My Voice';
+                return;
+            }
             if (mediaRecorder && mediaRecorder.state === 'recording') {
                 mediaRecorder.stop();
                 return;
             }
-            navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
-                recChunks = [];
-                recSeconds = 0;
-                var recMime = pickAudioRecMime();
-                mediaRecorder = recMime ? new MediaRecorder(stream, { mimeType: recMime }) : new MediaRecorder(stream);
-                mediaRecorder.ondataavailable = function(e) { if (e.data && e.data.size > 0) recChunks.push(e.data); };
-                mediaRecorder.onstop = function() {
-                    if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
-                    recordBtn.textContent = '🎙️ Record My Voice';
-                    stream.getTracks().forEach(function(t) { t.stop(); });
-                    var finalMime = (mediaRecorder && mediaRecorder.mimeType) || recMime || 'audio/webm';
-                    var blob = new Blob(recChunks, { type: finalMime });
-                    readBlobAsDataUrl(blob, function(dataUrl) { activeAudioBase64 = dataUrl; });
-                    setOwnVoiceState('Recorded voice (' + Math.max(1, recSeconds) + 's)', URL.createObjectURL(blob));
+            navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+            }).then(function(stream) {
+                var startRec = function() {
+                    if (recCountdownBadge) recCountdownBadge.classList.add('d-none');
+                    recChunks = [];
+                    recSeconds = 0;
+                    var recMime = pickAudioRecMime();
+                    mediaRecorder = recMime ? new MediaRecorder(stream, { mimeType: recMime }) : new MediaRecorder(stream);
+                    mediaRecorder.ondataavailable = function(e) { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+                    mediaRecorder.onstop = function() {
+                        stopCardMicMeter();
+                        if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
+                        recordBtn.textContent = '🎙️ Re-Record Voice';
+                        stream.getTracks().forEach(function(t) { t.stop(); });
+                        var finalMime = (mediaRecorder && mediaRecorder.mimeType) || recMime || 'audio/webm';
+                        var blob = new Blob(recChunks, { type: finalMime });
+                        readBlobAsDataUrl(blob, function(dataUrl) { activeAudioBase64 = dataUrl; });
+                        setOwnVoiceState('Recorded voice • ' + Math.max(1, recSeconds) + 's', URL.createObjectURL(blob));
+                    };
+                    mediaRecorder.start(250);
+                    startCardMicMeter(stream);
+                    recordBtn.textContent = '⏹️ Stop (0:00 / 0:30)';
+                    recTimerId = setInterval(function() {
+                        recSeconds++;
+                        var secStr = recSeconds < 10 ? ('0' + recSeconds) : String(recSeconds);
+                        recordBtn.textContent = '⏹️ Stop (0:' + secStr + ' / 0:30)';
+                        if (recSeconds >= 30 && mediaRecorder && mediaRecorder.state === 'recording') {
+                            mediaRecorder.stop();
+                        }
+                    }, 1000);
                 };
-                mediaRecorder.start(250);
-                recordBtn.textContent = '⏹️ Stop (0:00 / 0:30)';
-                recTimerId = setInterval(function() {
-                    recSeconds++;
-                    var secStr = recSeconds < 10 ? ('0' + recSeconds) : String(recSeconds);
-                    recordBtn.textContent = '⏹️ Stop (0:' + secStr + ' / 0:30)';
-                    if (recSeconds >= 30 && mediaRecorder && mediaRecorder.state === 'recording') {
-                        mediaRecorder.stop();
+
+                var left = 3;
+                if (recCountdownBadge) {
+                    recCountdownBadge.textContent = 'Get ready: ' + left + '…';
+                    recCountdownBadge.classList.remove('d-none');
+                }
+                recordBtn.textContent = '⏳ Starting (' + left + ')…';
+                recCountdownTimerId = setInterval(function() {
+                    left -= 1;
+                    if (left <= 0) {
+                        clearInterval(recCountdownTimerId);
+                        recCountdownTimerId = null;
+                        startRec();
+                    } else {
+                        if (recCountdownBadge) recCountdownBadge.textContent = 'Get ready: ' + left + '…';
+                        recordBtn.textContent = '⏳ Starting (' + left + ')…';
                     }
-                }, 1000);
+                }, 380);
             }).catch(function() {
+                stopCardMicMeter();
                 showAlert('Microphone permission is required to record your own voice.', 'error');
             });
         });
@@ -916,11 +1330,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         var tributeText = tributeInput ? tributeInput.value.trim() : '';
+        activeTributeCaption = tributeText;
         if (captionOverlay) {
-            if (tributeText) {
-                captionOverlay.textContent = '"' + tributeText + '"';
-                captionOverlay.classList.remove('d-none');
-            } else {
+            captionOverlay.textContent = tributeText ? ('"' + tributeText + '"') : '';
+            if (!tributeText) {
                 captionOverlay.classList.add('d-none');
             }
         }
@@ -939,10 +1352,22 @@ document.addEventListener('DOMContentLoaded', function() {
             videoPlayer.style.objectFit = activeVideoFormat === 'story_9_16' || res.group_photo ? 'contain' : 'cover';
         }
 
+        if (typeof animator.setVisemeTimeline === 'function') {
+            animator.setVisemeTimeline(res.viseme_timeline || null);
+        }
         if (res.audio_url && audioEl) {
             audioEl.src = res.audio_url;
             audioEl.classList.remove('d-none');
             animator.attachAudioElement(audioEl);
+        } else {
+            if (audioEl) {
+                audioEl.pause();
+                audioEl.removeAttribute('src');
+                audioEl.classList.add('d-none');
+            }
+            if (typeof animator.detachAudioElement === 'function') {
+                animator.detachAudioElement();
+            }
         }
 
         var loadMorphPromise = activeKeyframes.length > 0
@@ -985,12 +1410,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 setStageView('morph');
             }
+            scrollToHeirloomStage();
         });
     }
 
     function pollVideoStatus(jobId) {
         var attempts = 0;
-        var maxAttempts = 48;
+        var maxAttempts = 60;
         return new Promise(function(resolve, reject) {
             function check() {
                 attempts++;
@@ -1001,19 +1427,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
+                    if (data && typeof data.progress_percent === 'number') {
+                        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+                        updateCardProgressUi(data.progress_percent, data.progress_label || 'Rendering video…', null);
+                    }
                     if (data && data.status === 'completed') {
+                        updateCardProgressUi(100, data.progress_label || 'Ready!', null);
                         resolve(data);
                     } else if (data && data.status === 'failed') {
                         reject(new Error(data.error || 'Video generation failed.'));
                     } else if (attempts >= maxAttempts) {
                         reject(new Error('Video generation is taking longer than expected. Please try again.'));
                     } else {
-                        setTimeout(check, 2500);
+                        setTimeout(check, 1500);
                     }
                 })
                 .catch(reject);
             }
-            setTimeout(check, 2500);
+            setTimeout(check, 1500);
         });
     }
 
@@ -1033,6 +1464,21 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function computeHeirloomFingerprint(chosenFormat) {
+        if (activeStudioMode === 'memory_reel') {
+            var reelSig = selectedReelPhotos.map(function(p) {
+                return (p.src || '').slice(0, 60) + ':' + (p.src || '').length;
+            }).join(',');
+            return [
+                'memory_reel',
+                reelSig,
+                chosenFormat,
+                tributeInput ? tributeInput.value.trim() : '',
+                voiceSelect ? voiceSelect.value : 'Kore',
+                String(activeAudioBase64.length),
+                musicBedSelect ? musicBedSelect.value : 'none',
+                !burnCaptionsCheck || burnCaptionsCheck.checked ? 'b1' : 'b0'
+            ].join('|');
+        }
         var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || activeMotionPreset === 'group_celebration');
         return [
             activePortraitSource.slice(0, 80) + ':' + activePortraitSource.length,
@@ -1050,10 +1496,364 @@ document.addEventListener('DOMContentLoaded', function() {
         ].join('|');
     }
 
+    function renderReelSelectedList() {
+        if (reelCountBadge) {
+            reelCountBadge.textContent = selectedReelPhotos.length + ' / 5 selected';
+        }
+        if (!reelSelectedList) return;
+        reelSelectedList.innerHTML = '';
+        if (selectedReelPhotos.length === 0) {
+            var emptyHint = document.createElement('span');
+            emptyHint.className = 'small lh-hint m-0';
+            emptyHint.textContent = 'Pick 2 to 5 family photos below or upload from your device. Drag or tap ◀ / ▶ to reorder.';
+            reelSelectedList.appendChild(emptyHint);
+            return;
+        }
+        selectedReelPhotos.forEach(function(item, idx) {
+            var card = document.createElement('div');
+            card.className = 'lh-reel-selected-card';
+            card.setAttribute('draggable', 'true');
+
+            card.addEventListener('dragstart', function(ev) {
+                draggedReelIdx = idx;
+                card.classList.add('is-dragging');
+                if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+            });
+            card.addEventListener('dragend', function() {
+                draggedReelIdx = -1;
+                card.classList.remove('is-dragging');
+            });
+            card.addEventListener('dragover', function(ev) {
+                ev.preventDefault();
+                if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+            });
+            card.addEventListener('drop', function(ev) {
+                ev.preventDefault();
+                if (draggedReelIdx >= 0 && draggedReelIdx !== idx && draggedReelPhotos[draggedReelIdx]) {
+                    var moved = selectedReelPhotos.splice(draggedReelIdx, 1)[0];
+                    selectedReelPhotos.splice(idx, 0, moved);
+                    draggedReelIdx = -1;
+                    syncReelPreviewAndControls();
+                }
+            });
+
+            var img = document.createElement('img');
+            img.src = item.src;
+            img.alt = item.label || ('Reel photo ' + (idx + 1));
+            card.appendChild(img);
+
+            var badgeNum = document.createElement('span');
+            badgeNum.className = 'lh-reel-order-badge';
+            badgeNum.textContent = String(idx + 1);
+            card.appendChild(badgeNum);
+
+            var actions = document.createElement('div');
+            actions.className = 'lh-reel-card-actions';
+
+            var leftBtn = document.createElement('button');
+            leftBtn.type = 'button';
+            leftBtn.className = 'lh-reel-mini-btn';
+            leftBtn.textContent = '◀';
+            leftBtn.title = 'Move photo earlier';
+            leftBtn.setAttribute('aria-label', 'Move photo ' + (idx + 1) + ' left');
+            leftBtn.disabled = idx === 0;
+            leftBtn.addEventListener('click', function() {
+                if (idx > 0) {
+                    var tmp = selectedReelPhotos[idx - 1];
+                    selectedReelPhotos[idx - 1] = selectedReelPhotos[idx];
+                    selectedReelPhotos[idx] = tmp;
+                    syncReelPreviewAndControls();
+                }
+            });
+
+            var rightBtn = document.createElement('button');
+            rightBtn.type = 'button';
+            rightBtn.className = 'lh-reel-mini-btn';
+            rightBtn.textContent = '▶';
+            rightBtn.title = 'Move photo later';
+            rightBtn.setAttribute('aria-label', 'Move photo ' + (idx + 1) + ' right');
+            rightBtn.disabled = idx === selectedReelPhotos.length - 1;
+            rightBtn.addEventListener('click', function() {
+                if (idx < selectedReelPhotos.length - 1) {
+                    var tmp = selectedReelPhotos[idx + 1];
+                    selectedReelPhotos[idx + 1] = selectedReelPhotos[idx];
+                    selectedReelPhotos[idx] = tmp;
+                    syncReelPreviewAndControls();
+                }
+            });
+
+            var remBtn = document.createElement('button');
+            remBtn.type = 'button';
+            remBtn.className = 'lh-reel-mini-btn is-remove';
+            remBtn.textContent = '✕';
+            remBtn.title = 'Remove photo';
+            remBtn.setAttribute('aria-label', 'Remove photo ' + (idx + 1));
+            remBtn.addEventListener('click', function() {
+                selectedReelPhotos.splice(idx, 1);
+                syncReelPreviewAndControls();
+            });
+
+            actions.appendChild(leftBtn);
+            actions.appendChild(rightBtn);
+            actions.appendChild(remBtn);
+            card.appendChild(actions);
+            reelSelectedList.appendChild(card);
+        });
+    }
+
+    function renderReelGalleryGrid() {
+        if (!reelGalleryGrid) return;
+        reelGalleryGrid.innerHTML = '';
+        if (!Array.isArray(REEL_GALLERY_PHOTOS) || REEL_GALLERY_PHOTOS.length === 0) {
+            var emptyMsg = document.createElement('div');
+            emptyMsg.className = 'small lh-hint p-2';
+            emptyMsg.style.gridColumn = '1 / -1';
+            emptyMsg.textContent = 'No saved family gallery photos yet — upload 2 to 5 photos above to build a Memory Reel.';
+            reelGalleryGrid.appendChild(emptyMsg);
+            return;
+        }
+        REEL_GALLERY_PHOTOS.forEach(function(gp) {
+            if (!gp || !gp.url) return;
+            var selIdx = selectedReelPhotos.findIndex(function(s) { return s.src === gp.url; });
+            var isSelected = selIdx !== -1;
+
+            var tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'lh-reel-gallery-tile' + (isSelected ? ' is-selected' : '');
+            tile.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            tile.title = gp.label || 'Family Photo';
+
+            var thumb = document.createElement('img');
+            thumb.src = gp.url;
+            thumb.alt = gp.label || 'Family gallery photo';
+            thumb.loading = 'lazy';
+            tile.appendChild(thumb);
+
+            if (isSelected) {
+                var numBadge = document.createElement('span');
+                numBadge.className = 'lh-reel-order-badge';
+                numBadge.textContent = String(selIdx + 1);
+                tile.appendChild(numBadge);
+            }
+
+            var lbl = document.createElement('div');
+            lbl.className = 'lh-reel-gallery-label';
+            lbl.textContent = gp.label || 'Family Photo';
+            tile.appendChild(lbl);
+
+            tile.addEventListener('click', function() {
+                var foundAt = selectedReelPhotos.findIndex(function(s) { return s.src === gp.url; });
+                if (foundAt !== -1) {
+                    selectedReelPhotos.splice(foundAt, 1);
+                    syncReelPreviewAndControls();
+                    return;
+                }
+                if (selectedReelPhotos.length >= 5) {
+                    showAlert('You can include up to 5 photos per Memory Reel.', 'info');
+                    return;
+                }
+                selectedReelPhotos.push({ src: gp.url, label: gp.label || 'Family Photo' });
+                syncReelPreviewAndControls();
+            });
+            reelGalleryGrid.appendChild(tile);
+        });
+    }
+
+    function syncReelPreviewAndControls() {
+        renderReelSelectedList();
+        renderReelGalleryGrid();
+        activeVideoFingerprint = '';
+        if (selectedReelPhotos.length > 0 && activeStudioMode === 'memory_reel') {
+            loadSourceIntoAnimator(selectedReelPhotos[0].src, 'Memory Reel (' + selectedReelPhotos.length + ' Photos)');
+        } else if (activeStudioMode === 'memory_reel' && badge) {
+            badge.textContent = 'Select 2–5 photos for Memory Reel';
+        }
+    }
+
+    function setStudioMode(mode) {
+        activeStudioMode = mode === 'memory_reel' ? 'memory_reel' : 'single';
+        var isReel = activeStudioMode === 'memory_reel';
+        if (modeSingleBtn) {
+            modeSingleBtn.classList.toggle('is-active', !isReel);
+            modeSingleBtn.setAttribute('aria-pressed', !isReel ? 'true' : 'false');
+        }
+        if (modeReelBtn) {
+            modeReelBtn.classList.toggle('is-active', isReel);
+            modeReelBtn.setAttribute('aria-pressed', isReel ? 'true' : 'false');
+        }
+        if (singleControlsWrap) singleControlsWrap.classList.toggle('d-none', isReel);
+        if (reelControlsWrap) reelControlsWrap.classList.toggle('d-none', !isReel);
+        if (groupToggleLabel) groupToggleLabel.classList.toggle('d-none', isReel);
+        if (restoreToggleLabel) restoreToggleLabel.classList.toggle('d-none', isReel);
+        if (cinemaToggleLabel) cinemaToggleLabel.classList.toggle('d-none', isReel);
+        if (startBtn) startBtn.classList.toggle('d-none', isReel);
+        if (generateBtn) {
+            var spans = generateBtn.querySelectorAll('span');
+            if (spans[0]) spans[0].textContent = isReel ? 'Generate Memory Reel' : 'Generate Living Video';
+            if (spans[1]) spans[1].textContent = isReel ? '🎞️' : '🎬';
+        }
+        resetGeneratedOutput();
+        if (isReel) {
+            renderReelSelectedList();
+            renderReelGalleryGrid();
+            if (selectedReelPhotos.length > 0) {
+                loadSourceIntoAnimator(selectedReelPhotos[0].src, 'Memory Reel (' + selectedReelPhotos.length + ' Photos)');
+            } else if (badge) {
+                badge.textContent = 'Select 2–5 photos for Memory Reel';
+            }
+        } else {
+            if (activePortraitSource) {
+                loadSourceIntoAnimator(activePortraitSource, 'Family Portrait');
+            }
+        }
+        window.dispatchEvent(new CustomEvent('heirloom:studio-mode-changed', { detail: { mode: activeStudioMode } }));
+    }
+
+    if (modeSingleBtn) modeSingleBtn.addEventListener('click', function() { setStudioMode('single'); });
+    if (modeReelBtn) modeReelBtn.addEventListener('click', function() { setStudioMode('memory_reel'); });
+    if (reelClearBtn) {
+        reelClearBtn.addEventListener('click', function() {
+            selectedReelPhotos = [];
+            if (reelUploadInput) reelUploadInput.value = '';
+            syncReelPreviewAndControls();
+        });
+    }
+    if (reelUploadInput) {
+        reelUploadInput.addEventListener('change', function(e) {
+            var files = e.target && e.target.files ? Array.prototype.slice.call(e.target.files) : [];
+            if (!files.length) return;
+            var remaining = 5 - selectedReelPhotos.length;
+            if (remaining <= 0) {
+                showAlert('Memory Reel supports up to 5 photos. Remove a photo first to add another.', 'info');
+                return;
+            }
+            var toRead = files.slice(0, remaining);
+            if (files.length > remaining) {
+                showAlert('Added the first ' + remaining + ' photo(s) up to the 5-photo Memory Reel limit.', 'info');
+            }
+            var pending = toRead.length;
+            toRead.forEach(function(file) {
+                var reader = new FileReader();
+                reader.onload = function() {
+                    if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0 && selectedReelPhotos.length < 5) {
+                        selectedReelPhotos.push({ src: reader.result, label: file.name || 'Uploaded Photo' });
+                    }
+                    pending--;
+                    if (pending <= 0) syncReelPreviewAndControls();
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+    }
+    if (!Array.isArray(REEL_GALLERY_PHOTOS) || REEL_GALLERY_PHOTOS.length === 0) {
+        fetch('/api/heirloom/gallery-photos', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.success && Array.isArray(data.photos)) {
+                    REEL_GALLERY_PHOTOS = data.photos;
+                    renderReelGalleryGrid();
+                }
+            })
+            .catch(function() {});
+    }
+    try {
+        var qsMode = new URLSearchParams(window.location.search).get('mode');
+        if (qsMode === 'memory_reel') {
+            setStudioMode('memory_reel');
+        }
+    } catch (_) {}
+
+    function resolveGroupFaceBoxes(isGroup, src) {
+        var cachedBoxes = animator && typeof animator.getDetectedFaceBoxes === 'function'
+            ? animator.getDetectedFaceBoxes()
+            : [];
+        if (Array.isArray(cachedBoxes) && cachedBoxes.length >= (isGroup ? 2 : 1)) {
+            return Promise.resolve(cachedBoxes);
+        }
+        var Engine = window.AtgLivingMotionEngine;
+        if (!Engine || typeof Engine.detectFaceBoxesFromImage !== 'function' || !src) {
+            return Promise.resolve([]);
+        }
+        return Promise.race([
+            Engine.detectFaceBoxesFromImage(src, 6),
+            new Promise(function(resolve) { setTimeout(function() { resolve([]); }, 1500); })
+        ]).catch(function() { return []; });
+    }
+
     function requestLivingVideoGeneration(overrideFormat) {
-        var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || activeMotionPreset === 'group_celebration');
+        if (isGeneratingVideo) {
+            return Promise.resolve(null);
+        }
         var chosenFormat = overrideFormat || (outputFormatSelect ? outputFormatSelect.value : 'portrait');
         var reqFingerprint = computeHeirloomFingerprint(chosenFormat);
+
+        if (activeStudioMode === 'memory_reel') {
+            if (selectedReelPhotos.length < 2 || selectedReelPhotos.length > 5) {
+                showAlert('Please choose between 2 and 5 photos to generate a Memory Reel.', 'info');
+                return Promise.resolve(null);
+            }
+            var reelSources = selectedReelPhotos.map(function(p) { return p.src; });
+            setGeneratingState(true, 'Queued Memory Reel…', chosenFormat === 'story_9_16' ? 'Compiling 9:16 WhatsApp Memory Reel MP4' : 'Creating smooth Ken Burns & crossfade Memory Reel');
+            scrollToHeirloomStage();
+
+            return fetch('/api/heirloom/generate-reel', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    token: csrfToken,
+                    csrf_token: csrfToken,
+                    mode: 'memory_reel',
+                    image_sources: reelSources,
+                    output_format: chosenFormat,
+                    tribute_text: tributeInput ? tributeInput.value.trim() : '',
+                    voice_name: voiceSelect ? voiceSelect.value : 'Kore',
+                    audio_base64: activeAudioBase64,
+                    music_bed: musicBedSelect ? musicBedSelect.value : 'none',
+                    burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked)
+                })
+            })
+            .then(function(r) {
+                return r.json().then(function(body) {
+                    if (!r.ok && (!body || !body.error)) {
+                        throw new Error('Request failed (HTTP ' + r.status + ').');
+                    }
+                    return body;
+                });
+            })
+            .then(function(res) {
+                if (!res || res.success === false) {
+                    throw new Error((res && (res.error || res.message)) || 'Unable to generate Memory Reel.');
+                }
+                if (typeof res.progress_percent === 'number') {
+                    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+                    updateCardProgressUi(res.progress_percent, res.progress_label || 'Queued Memory Reel…', null);
+                }
+                if (res.status === 'processing' && res.job_id) {
+                    return pollVideoStatus(res.job_id);
+                }
+                return res;
+            })
+            .then(function(finalRes) {
+                return applyGeneratedResult(finalRes).then(function() {
+                    activeVideoFingerprint = reqFingerprint;
+                    setGeneratingState(false);
+                    return finalRes;
+                });
+            })
+            .catch(function(err) {
+                setGeneratingState(false);
+                if (badge) badge.textContent = 'Generation error';
+                showAlert((err && err.message) || 'Could not generate Memory Reel.', 'error');
+                return null;
+            });
+        }
+
+        var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || activeMotionPreset === 'group_celebration');
         var needsClientRaster = !activePortraitSource
             || /\.svg(\?|$)/i.test(activePortraitSource)
             || /^(?:blob:|data:image\/)/i.test(activePortraitSource);
@@ -1064,37 +1864,55 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         var stageSub = chosenFormat === 'story_9_16'
             ? 'Compiling 9:16 WhatsApp Story MP4 (H.264 Main L3.1)'
-            : (isGroup ? 'Animating subtle group micro-expressions & camera push-in' : ('Generating neural ' + activeMotionPreset.replace('_', ' ') + ' frames'));
+            : (isGroup ? 'Animating every person cleanly & keeping background steady' : ('Generating neural ' + activeMotionPreset.replace('_', ' ') + ' frames'));
         setGeneratingState(true, 'Analysing photo…', stageSub);
+        scrollToHeirloomStage();
 
-        return fetch('/api/heirloom/generate-video', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: JSON.stringify({
-                token: csrfToken,
-                csrf_token: csrfToken,
-                image_source: src,
-                motion_preset: activeMotionPreset,
-                group_photo: isGroup,
-                output_format: chosenFormat,
-                custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
-                tribute_text: tributeInput ? tributeInput.value.trim() : '',
-                voice_name: voiceSelect ? voiceSelect.value : 'Kore',
-                audio_base64: activeAudioBase64,
-                music_bed: musicBedSelect ? musicBedSelect.value : 'none',
-                restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
-                burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
-                cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
-            })
+        return resolveGroupFaceBoxes(isGroup, src).then(function(faceBoxes) {
+            return fetch('/api/heirloom/generate-video', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    token: csrfToken,
+                    csrf_token: csrfToken,
+                    image_source: src,
+                    motion_preset: activeMotionPreset,
+                    group_photo: isGroup,
+                    face_boxes: Array.isArray(faceBoxes) ? faceBoxes : [],
+                    output_format: chosenFormat,
+                    custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
+                    tribute_text: tributeInput ? tributeInput.value.trim() : '',
+                    voice_name: voiceSelect ? voiceSelect.value : 'Kore',
+                    audio_base64: activeAudioBase64,
+                    music_bed: musicBedSelect ? musicBedSelect.value : 'none',
+                    restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
+                    burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
+                    cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
+                })
+            });
         })
-        .then(function(r) { return r.json(); })
+        .then(function(r) {
+            return r.json().then(function(body) {
+                if (!r.ok && (!body || !body.error)) {
+                    throw new Error('Request failed (HTTP ' + r.status + ').');
+                }
+                return body;
+            });
+        })
         .then(function(res) {
-            if (res && res.status === 'processing' && res.job_id) {
+            if (!res || res.success === false) {
+                throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
+            }
+            if (typeof res.progress_percent === 'number') {
+                if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+                updateCardProgressUi(res.progress_percent, res.progress_label || 'Queued Living Motion render…', null);
+            }
+            if (res.status === 'processing' && res.job_id) {
                 return pollVideoStatus(res.job_id);
             }
             return res;
@@ -1122,6 +1940,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (waStoryBtn) {
         waStoryBtn.addEventListener('click', function() {
+            if (isGeneratingVideo) return;
             waStoryBtn.disabled = true;
             if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(waStoryBtn);
             if (outputFormatSelect) outputFormatSelect.value = 'story_9_16';
@@ -1155,8 +1974,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 animator.start();
                 startBtn.querySelector('span').textContent = 'Pause Morph';
                 if (badge) badge.textContent = 'Interactive Morph Active';
+                if (audioEl && audioEl.getAttribute('src') && !audioEl.classList.contains('d-none')) {
+                    if (animator.engine && animator.engine.audioCtx && animator.engine.audioCtx.state === 'suspended') {
+                        animator.engine.audioCtx.resume().catch(function() {});
+                    }
+                    if (audioEl.ended) audioEl.currentTime = 0;
+                    if (audioEl.paused) audioEl.play().catch(function() {});
+                }
             } else {
                 animator.stop();
+                if (audioEl && !audioEl.paused) audioEl.pause();
                 startBtn.querySelector('span').textContent = 'Play Morph';
                 if (badge) badge.textContent = 'Paused';
             }
@@ -1200,6 +2027,9 @@ document.addEventListener('DOMContentLoaded', function() {
             saveBtn.disabled = true;
             saveBtn.style.opacity = '0.7';
 
+            var saveImgUrl = activeKeyframes[0] || (activeStudioMode === 'memory_reel' && selectedReelPhotos[0] ? selectedReelPhotos[0].src : '') || getNormalisedPortraitPayload();
+            var savePreset = activeStudioMode === 'memory_reel' ? 'memory_reel' : activeMotionPreset;
+
             fetch('/api/heirloom/save-portrait', {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -1211,11 +2041,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({
                     token: csrfToken,
                     ancestor_name: activePortraitLabel,
-                    era_year: 'Living Motion',
-                    image_url: activeKeyframes[0] || getNormalisedPortraitPayload(),
+                    era_year: activeStudioMode === 'memory_reel' ? 'Memory Reel' : 'Living Motion',
+                    image_url: saveImgUrl,
                     video_url: activeVideoUrl || '',
-                    motion_preset: activeMotionPreset,
-                    story_note: 'Living Motion photo-to-video (' + activeMotionPreset.replace('_', ' ') + ') generated in Heritage & Portrait Studio.'
+                    motion_preset: savePreset,
+                    story_note: activeStudioMode === 'memory_reel'
+                        ? ('Multi-photo Memory Reel (' + selectedReelPhotos.length + ' photos) generated in Heritage & Portrait Studio.')
+                        : ('Living Motion photo-to-video (' + activeMotionPreset.replace('_', ' ') + ') generated in Heritage & Portrait Studio.')
                 })
             })
             .then(function(res) { return res.json(); })
@@ -1239,12 +2071,13 @@ document.addEventListener('DOMContentLoaded', function() {
     if (postFeedBtn) {
         postFeedBtn.addEventListener('click', function() {
             postFeedBtn.disabled = true;
-            var imgSrc = activeKeyframes[0] || getNormalisedPortraitPayload();
+            var imgSrc = activeKeyframes[0] || (activeStudioMode === 'memory_reel' && selectedReelPhotos[0] ? selectedReelPhotos[0].src : '') || getNormalisedPortraitPayload();
             var tribute = tributeInput && tributeInput.value.trim() ? (' — "' + tributeInput.value.trim() + '"') : '';
-            var caption = '🎬 Living Motion Video: ' + activePortraitLabel + tribute;
+            var feedTitle = activeStudioMode === 'memory_reel' ? '🎞️ Memory Reel: ' : '🎬 Living Motion Video: ';
+            var caption = feedTitle + activePortraitLabel + tribute;
 
             if (activeVideoUrl) {
-                window.publishHeirloomToFeed(imgSrc, caption, 'Living Motion', postFeedBtn, activeVideoUrl);
+                window.publishHeirloomToFeed(imgSrc, caption, activeStudioMode === 'memory_reel' ? 'Memory Reel' : 'Living Motion', postFeedBtn, activeVideoUrl);
                 return;
             }
 

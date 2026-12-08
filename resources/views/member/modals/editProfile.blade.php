@@ -209,11 +209,21 @@
         #editProfileModal .edit-profile-status > div:empty {
             margin: 0;
         }
+        #editProfileModal .edit-profile-loader-text {
+            color: var(--text-muted, #475569);
+            font-weight: 500;
+        }
         #editProfileFormModal_notification {
             border-radius: 12px;
             padding: 0.65rem 0.85rem;
             font-size: 0.88rem;
             font-weight: 500;
+        }
+        #editProfileFormModal_notification:empty {
+            display: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border: 0 !important;
         }
         #editProfileFormModal_notification.alert {
             display: block !important;
@@ -242,6 +252,9 @@
         body.dark-mode #editProfileModal .modal-title .back-btn,
         body.dark-mode #editProfileModal .section-title {
             color: #f8fafc !important;
+        }
+        body.dark-mode #editProfileModal .edit-profile-loader-text {
+            color: #cbd5e1 !important;
         }
         body.dark-mode #editProfileModal .form-container-box {
             background-color: #0f172a !important;

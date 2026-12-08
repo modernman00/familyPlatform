@@ -60,6 +60,7 @@ final class LivingHeirloomController extends BaseController
         $motionPresets = LivingMotionVideoService::getPresetsForUi();
         $ttsVoices = LivingMotionVideoService::TTS_VOICES;
         $outputFormats = LivingMotionVideoService::OUTPUT_FORMATS;
+        $galleryPhotos = $this->fetchFamilyGalleryPhotos($pdo, $treeInventory['photographed']);
 
         view('member.livingHeirloom', compact(
             'data',
@@ -69,7 +70,8 @@ final class LivingHeirloomController extends BaseController
             'livingMotionCaps',
             'motionPresets',
             'ttsVoices',
-            'outputFormats'
+            'outputFormats',
+            'galleryPhotos'
         ));
     }
 
@@ -120,7 +122,9 @@ final class LivingHeirloomController extends BaseController
                 }
                 $videoUrl = $rawVideoUrl;
             }
-            $cleanPreset = $motionPreset !== '' ? LivingMotionVideoService::sanitisePreset($motionPreset) : null;
+            $cleanPreset = $motionPreset !== ''
+                ? ($motionPreset === 'memory_reel' ? 'memory_reel' : LivingMotionVideoService::sanitisePreset($motionPreset))
+                : null;
 
             $stmt = $pdo->prepare(
                 "INSERT INTO family_living_heirlooms (user_id, fam_code, ancestor_name, era_year, image_url, story_note, video_url, motion_preset)
@@ -475,12 +479,20 @@ final class LivingHeirloomController extends BaseController
             }
 
             $pdo = Db::connect2();
+            if (is_array($json) && (($json['mode'] ?? '') === 'memory_reel')) {
+                $this->processGenerateReelPayload($pdo, $json);
+                return;
+            }
+
             $imageSource = (string)($json['image_source'] ?? '');
             if (!self::userCanAccessPostImage($pdo, $this->userId, $this->famCode, $imageSource)) {
                 throw new \Src\Exceptions\UnauthorisedException('Unauthorised image reference.');
             }
 
             $service = new LivingMotionVideoService();
+            if (!$this->enforceDailyQuotaOrRespond429($pdo, $service)) {
+                return;
+            }
             $result = $service->startGeneration($pdo, $this->userId, $this->famCode, is_array($json) ? $json : []);
 
             if (class_exists(AuditLogger::class)) {
@@ -510,6 +522,292 @@ final class LivingHeirloomController extends BaseController
                 echo json_encode(['success' => false, 'error' => 'Unable to generate Living Motion video right now.']);
             }
         }
+    }
+
+    /**
+     * API: Generate a Multi-Photo Memory Reel MP4 stitching 2-5 family gallery or uploaded photos.
+     * Route: POST /api/heirloom/generate-reel
+     */
+    public function generateReel(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $raw = file_get_contents('php://input');
+            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
+            self::validateCsrf(is_array($json) ? $json : []);
+
+            if (class_exists(Limiter::class)) {
+                Limiter::limit($this->userId, 'heirloom_photo_to_video');
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $pdo = Db::connect2();
+            $this->processGenerateReelPayload($pdo, is_array($json) ? $json : []);
+        } catch (InvalidArgumentException $e) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            if ($e instanceof \Src\Exceptions\UnauthorisedException) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+            } else {
+                error_log('[LivingHeirloomController::generateReel] ' . $e->getMessage());
+                http_response_code(500);
+                echo json_encode(['success' => false, 'error' => 'Unable to generate Memory Reel right now.']);
+            }
+        }
+    }
+
+    /**
+     * Validate tenant/IDOR access on all 2-5 reel images and start Memory Reel generation.
+     *
+     * @param array<string, mixed> $json
+     */
+    private function processGenerateReelPayload(\PDO $pdo, array $json): void
+    {
+        $rawSources = $json['image_sources'] ?? null;
+        if (!is_array($rawSources)) {
+            throw new InvalidArgumentException('Please select between 2 and 5 photos to create a Memory Reel.');
+        }
+
+        $cleanSources = [];
+        foreach ($rawSources as $src) {
+            if (!is_string($src) || trim($src) === '') {
+                throw new InvalidArgumentException('Every photo selected for a Memory Reel must be valid.');
+            }
+            $trimmed = trim($src);
+            if (!self::userCanAccessPostImage($pdo, $this->userId, $this->famCode, $trimmed)) {
+                throw new \Src\Exceptions\UnauthorisedException('Unauthorised image reference in Memory Reel.');
+            }
+            $cleanSources[] = $trimmed;
+        }
+
+        $photoCount = count($cleanSources);
+        if ($photoCount < LivingMotionVideoService::MEMORY_REEL_MIN_PHOTOS || $photoCount > LivingMotionVideoService::MEMORY_REEL_MAX_PHOTOS) {
+            throw new InvalidArgumentException('Please select between 2 and 5 photos to create a Memory Reel.');
+        }
+
+        $json['image_sources'] = $cleanSources;
+        $service = new LivingMotionVideoService();
+        if (!$this->enforceDailyQuotaOrRespond429($pdo, $service)) {
+            return;
+        }
+        $result = $service->startMemoryReelGeneration($pdo, $this->userId, $this->famCode, $json);
+
+        if (class_exists(AuditLogger::class)) {
+            AuditLogger::log('living_motion.memory_reel_generated', [
+                'user_id'       => $this->userId,
+                'fam_code'      => $this->famCode,
+                'job_id'        => $result['job_id'] ?? '',
+                'photo_count'   => $photoCount,
+                'output_format' => $result['output_format'] ?? 'portrait',
+                'cached'        => $result['cached'] ?? false,
+            ]);
+        }
+
+        echo json_encode($result);
+    }
+
+    /**
+     * Resolve whether the authenticated member holds admin (unlimited) or premium quota privileges.
+     *
+     * @return array{is_admin: bool, is_premium: bool}
+     */
+    private function resolveCallerQuotaPrivilege(\PDO $pdo): array
+    {
+        $authType = '';
+        if (isset($_SESSION['auth']) && is_array($_SESSION['auth'])) {
+            $authType = strtolower(trim((string)($_SESSION['auth']['type'] ?? '')));
+        }
+        if ($authType === '' && isset($_SESSION['type'])) {
+            $authType = strtolower(trim((string)$_SESSION['type']));
+        }
+        $isAdmin = in_array($authType, ['admin', 'super_admin'], true) || BaseController::isSuperAdmin($this->userId);
+        $isPremium = $isAdmin || in_array($authType, ['9090@', 'premium'], true);
+
+        if (!$isPremium) {
+            try {
+                $stmt = $pdo->prepare('SELECT type, is_premium FROM account WHERE id = ? LIMIT 1');
+                $stmt->execute([$this->userId]);
+                $acc = $stmt->fetch(\PDO::FETCH_ASSOC);
+                if (is_array($acc)) {
+                    $accType = strtolower(trim((string)($acc['type'] ?? '')));
+                    if (in_array($accType, ['admin', 'super_admin'], true)) {
+                        $isAdmin = true;
+                        $isPremium = true;
+                    } elseif (!empty($acc['is_premium']) || in_array($accType, ['9090@', 'premium'], true)) {
+                        $isPremium = true;
+                    }
+                }
+            } catch (Throwable) {
+                // Keep session-derived flags if account schema differs
+            }
+        }
+
+        return [
+            'is_admin'   => $isAdmin,
+            'is_premium' => $isPremium,
+        ];
+    }
+
+    /**
+     * Enforce daily per-user generation quota and emit HTTP 429 JSON if exceeded.
+     */
+    private function enforceDailyQuotaOrRespond429(\PDO $pdo, LivingMotionVideoService $service): bool
+    {
+        $priv = $this->resolveCallerQuotaPrivilege($pdo);
+        $quota = $service->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
+        if ($quota['allowed']) {
+            return true;
+        }
+
+        http_response_code(429);
+        echo json_encode([
+            'success'        => false,
+            'quota_exceeded' => true,
+            'daily_used'     => $quota['used'],
+            'daily_limit'    => $quota['limit'],
+            'error'          => sprintf(
+                'You have reached your daily limit of %d Living Motion renders. Please try again tomorrow or upgrade your membership for a higher daily allowance.',
+                (int)($quota['limit'] ?? LivingMotionVideoService::DEFAULT_DAILY_QUOTA_STANDARD)
+            ),
+        ]);
+        return false;
+    }
+
+    /**
+     * API: List family-scoped gallery & tree photos available for Memory Reel selection.
+     * Route: GET /api/heirloom/gallery-photos
+     */
+    public function galleryPhotos(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            $pdo = Db::connect2();
+            $treePhotographed = (new AncestralReverseEngine())->getTreePortraitInventory($pdo, $this->famCode)['photographed'];
+            $photos = $this->fetchFamilyGalleryPhotos($pdo, $treePhotographed);
+            echo json_encode([
+                'success' => true,
+                'photos'  => $photos,
+            ]);
+        } catch (Throwable $e) {
+            error_log('[LivingHeirloomController::galleryPhotos] ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Unable to load family gallery photos right now.']);
+        }
+    }
+
+    /**
+     * Query up to $limit deduplicated local photos scoped strictly to the caller's family/ownership (zero N+1).
+     *
+     * @param array<int, array<string, mixed>> $treePhotographed
+     * @return list<array{url: string, label: string, source: string}>
+     */
+    private function fetchFamilyGalleryPhotos(\PDO $pdo, array $treePhotographed = [], int $limit = 36): array
+    {
+        $rootDir = dirname(__DIR__, 3);
+        $collected = [];
+        $seen = [];
+
+        $addPhoto = static function (string $url, string $label, string $source) use (&$collected, &$seen, $rootDir, $limit): void {
+            if (count($collected) >= $limit) {
+                return;
+            }
+            $cleanUrl = trim($url);
+            if ($cleanUrl === '' || str_contains($cleanUrl, '..') || isset($seen[$cleanUrl])) {
+                return;
+            }
+            $relPath = ltrim(strtok($cleanUrl, '?') ?: $cleanUrl, '/');
+            $diskCandidates = [
+                $rootDir . '/' . $relPath,
+                $rootDir . '/public/' . $relPath,
+            ];
+            $exists = false;
+            foreach ($diskCandidates as $cand) {
+                if (is_file($cand) && filesize($cand) > 0) {
+                    $exists = true;
+                    break;
+                }
+            }
+            if (!$exists) {
+                return;
+            }
+            $seen[$cleanUrl] = true;
+            $cleanLabel = trim(preg_replace('/\s+/', ' ', strip_tags($label)) ?? '');
+            $collected[] = [
+                'url'    => $cleanUrl,
+                'label'  => $cleanLabel !== '' ? mb_substr($cleanLabel, 0, 48) : 'Family Photo',
+                'source' => $source,
+            ];
+        };
+
+        // 1. Family tree photographed portraits first (high heirloom relevance)
+        foreach ($treePhotographed as $member) {
+            $pUrl = (string)($member['photo_url'] ?? '');
+            $pName = (string)($member['full_name'] ?? 'Family Member');
+            if ($pUrl !== '') {
+                $addPhoto($pUrl, $pName, 'tree');
+            }
+        }
+
+        // 2. Family post feed photos (strictly scoped by postFamCode or author id)
+        try {
+            $postStmt = $pdo->prepare(
+                'SELECT postMessage, post_img0, post_img1, post_img2, post_img3, post_img4, post_img5
+                 FROM post
+                 WHERE date_deleted IS NULL AND (postFamCode = ? OR id = ?)
+                 ORDER BY post_no DESC
+                 LIMIT 40'
+            );
+            $postStmt->execute([$this->famCode, $this->userId]);
+            $rows = $postStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            foreach ($rows as $r) {
+                $msg = trim(strip_tags((string)($r['postMessage'] ?? '')));
+                $baseLabel = $msg !== '' ? $msg : 'Family Memory';
+                for ($c = 0; $c <= 5; $c++) {
+                    $col = 'post_img' . $c;
+                    $imgVal = trim((string)($r[$col] ?? ''));
+                    if ($imgVal === '') {
+                        continue;
+                    }
+                    $ext = strtolower(pathinfo($imgVal, PATHINFO_EXTENSION));
+                    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'], true)) {
+                        continue;
+                    }
+                    $url = str_starts_with($imgVal, '/') ? $imgVal : ('/resources/images/post/' . ltrim($imgVal, '/'));
+                    $addPhoto($url, $baseLabel, 'post');
+                }
+            }
+        } catch (Throwable) {
+            // Post table query best-effort
+        }
+
+        // 3. Personal gallery uploads from images table
+        try {
+            $imgStmt = $pdo->prepare(
+                "SELECT img, caption FROM images WHERE id = ? AND img IS NOT NULL AND img != '' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 40"
+            );
+            $imgStmt->execute([$this->userId]);
+            $imgRows = $imgStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            foreach ($imgRows as $ir) {
+                $imgVal = trim((string)($ir['img'] ?? ''));
+                if ($imgVal === '') {
+                    continue;
+                }
+                $url = str_starts_with($imgVal, '/') ? $imgVal : ('/resources/images/post/' . ltrim($imgVal, '/'));
+                $addPhoto($url, (string)($ir['caption'] ?? 'Gallery Photo'), 'gallery');
+            }
+        } catch (Throwable) {
+            // Optional fallback if deleted_at differs
+        }
+
+        return $collected;
     }
 
     /**

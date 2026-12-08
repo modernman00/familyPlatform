@@ -10,11 +10,14 @@ declare(strict_types=1);
  * public/uploads/heirloom-videos/, while protecting saved heirlooms and active Feed posts.
  *
  * Usage:
- *   php cron/prune_heirloom_videos_cron.php [--dry-run] [--ttl-days=14]
+ *   php cron/prune_heirloom_videos_cron.php [--dry-run] [--ttl-days=14] [--hours=24]
  *
  * Suggested crontab:
  *   0 3 * * * php /path/to/familyPlatform/cron/prune_heirloom_videos_cron.php
+ *   (Optional hourly 24h mode: add --hours=24)
  */
+
+require_once __DIR__ . '/../app/config/_env.php';
 
 if (PHP_SAPI !== 'cli') {
     $cronSecret = (string)($_ENV['CRON_SECRET'] ?? getenv('CRON_SECRET') ?: '');
@@ -26,18 +29,18 @@ if (PHP_SAPI !== 'cli') {
     }
 }
 
-require_once __DIR__ . '/../vendor/autoload.php';
-
-if (file_exists(__DIR__ . '/../.env') && class_exists(\Dotenv\Dotenv::class)) {
-    \Dotenv\Dotenv::createImmutable(__DIR__ . '/..')->safeLoad();
-}
-
 $args = $_SERVER['argv'] ?? [];
 $dryRun = in_array('--dry-run', $args, true);
 $ttlDays = \App\services\HeirloomMediaCleanupService::DEFAULT_TTL_DAYS;
+$ttlHours = null;
 foreach ($args as $arg) {
-    if (is_string($arg) && str_starts_with($arg, '--ttl-days=')) {
+    if (!is_string($arg)) {
+        continue;
+    }
+    if (str_starts_with($arg, '--ttl-days=')) {
         $ttlDays = (int)substr($arg, strlen('--ttl-days='));
+    } elseif (str_starts_with($arg, '--hours=')) {
+        $ttlHours = (int)substr($arg, strlen('--hours='));
     }
 }
 
@@ -53,7 +56,7 @@ if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
 
 try {
     $service = new \App\services\HeirloomMediaCleanupService(\Src\Db::connect2());
-    $stats = $service->prune($ttlDays, $dryRun);
+    $stats = $service->prune($ttlDays, $dryRun, null, $ttlHours);
     echo json_encode(['heirloom_prune' => $stats], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;
     exit(0);
 } catch (\Throwable $e) {

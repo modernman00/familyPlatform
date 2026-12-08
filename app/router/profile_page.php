@@ -66,6 +66,8 @@ $router->map('POST', '/api/heirloom/calibrate-tree', 'App\controller\members\Liv
 $router->map('POST', '/api/heirloom/reverse-ancestor', 'App\controller\members\LivingHeirloomController@reverseAncestor', 'api_heirloom_reverse_ancestor');
 $router->map('POST', '/api/heirloom/publish-to-feed', 'App\controller\members\LivingHeirloomController@publishToFeed', 'api_heirloom_publish_to_feed');
 $router->map('POST', '/api/heirloom/generate-video', 'App\controller\members\LivingHeirloomController@generateVideo', 'api_heirloom_generate_video');
+$router->map('POST', '/api/heirloom/generate-reel', 'App\controller\members\LivingHeirloomController@generateReel', 'api_heirloom_generate_reel');
+$router->map('GET', '/api/heirloom/gallery-photos', 'App\controller\members\LivingHeirloomController@galleryPhotos', 'api_heirloom_gallery_photos');
 $router->map('GET', '/api/heirloom/video-status/[*:jobId]', 'App\controller\members\LivingHeirloomController@videoStatus', 'api_heirloom_video_status');
 $router->map('GET', '/api/heirloom/sidecar-status', 'App\controller\members\LivingHeirloomController@sidecarStatus', 'api_heirloom_sidecar_status');
 $router->map('GET', '/api/heirloom/download-video', 'App\controller\members\LivingHeirloomController@downloadVideo', 'api_heirloom_download_video');

@@ -972,7 +972,3 @@
         }
     </script>
 @endsection
-
-@section('modals')
-    @include('member.modals.livingMotionPhotoModal')
-@endsection

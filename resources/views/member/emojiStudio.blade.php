@@ -435,6 +435,10 @@
                                             <option value="loving_blessing">🙏 Gentle Nod</option>
                                             <option value="talk_tribute">🗣️ Speak Tribute</option>
                                             <option value="group_celebration">👨‍👩‍👧‍👦 Group Photo Alive</option>
+                                            <option value="warm_embrace">🤗 Warm Lean-In</option>
+                                            <option value="celebrate_kiss">😘 Send Love / Celebrate</option>
+                                            <option value="loving_gaze">💛 Loving Gaze</option>
+                                            <option value="vintage_heirloom">🕰️ Vintage Portrait</option>
                                         </select>
                                         <button type="button" id="atgGenerateLivingVideoBtn" class="atg-btn-primary btn-spin-on-click" data-spin="true" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; padding: 8px 16px;">
                                             <span>🎬 Generate Living Video</span>
@@ -499,7 +503,8 @@
                                         <select id="atgLivingMusicBedSelect" class="form-select form-select-sm" aria-label="Optional background ambient music" style="min-height: 44px; flex: 1 1 155px;">
                                             <option value="none" selected>🎵 No Music</option>
                                             <option value="warm_piano">🎹 Warm Piano</option>
-                                            <option value="gentle_strings">🎻 Gentle Strings</option>
+                                            <option value="joyful_celebration">🎉 Joyful Celebration</option>
+                                            <option value="nostalgic_acoustic">🎸 Nostalgic Acoustic</option>
                                         </select>
                                         <label class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold" style="min-height: 44px; cursor: pointer; white-space: nowrap;">
                                             <input type="checkbox" id="atgLivingGroupCheck" style="width: 17px; height: 17px; accent-color: #b45309;">
@@ -1430,12 +1435,16 @@
         }
 
         const pollJob = async (jobId) => {
-            for (let i = 0; i < 48; i++) {
-                await new Promise(r => setTimeout(r, 2500));
+            for (let i = 0; i < 60; i++) {
+                await new Promise(r => setTimeout(r, 1500));
                 const data = await fetch('/api/heirloom/video-status/' + encodeURIComponent(jobId), {
                     credentials: 'same-origin',
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 }).then(r => r.json());
+                if (data && data.progress_label && data.status === 'processing') {
+                    const pct = typeof data.progress_percent === 'number' ? (' (' + data.progress_percent + '%)') : '';
+                    setStudioStatus(data.progress_label + pct, true);
+                }
                 if (data && data.status === 'completed') return data;
                 if (data && data.status === 'failed') throw new Error(data.error || 'Living video generation failed.');
             }
@@ -1668,6 +1677,9 @@
                     const morph = new window.AtgLivingMotionEngine(tempCanvas);
                     await morph.loadKeyframeSequence(res.keyframes);
                     morph.setEmotionMode(preset);
+                    if (res.viseme_timeline && typeof morph.setVisemeTimeline === 'function') {
+                        morph.setVisemeTimeline(res.viseme_timeline);
+                    }
                     morph.start();
                     const recorded = await morph.recordVideoBlob(4200, null);
                     morph.stop();
@@ -1721,7 +1733,7 @@
             shareVideoBtn.addEventListener('click', () => {
                 if (!lastGeneratedUrl) return;
                 const preset = presetSel ? presetSel.value : 'warm_smile';
-                const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'Made by myfamilyplatform.com';
+                const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'myfamilyplatform.com';
                 const fname = 'living-motion-' + (lastGeneratedFormat === 'story_9_16' ? 'story-9x16-' : '') + preset + '.mp4';
                 shareStudioVideoUrl(lastGeneratedUrl, fname, cap);
             });
@@ -1738,8 +1750,8 @@
                         document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                     const typedTribute = tributeInputEl ? tributeInputEl.value.trim() : '';
                     const caption = typedTribute
-                        ? '🎬 "' + typedTribute + '" — Made by myfamilyplatform.com ✨'
-                        : '🎬 Living Motion portrait — Made by myfamilyplatform.com ✨';
+                        ? '🎬 "' + typedTribute + '" — myfamilyplatform.com ✨'
+                        : '🎬 Living Motion portrait — myfamilyplatform.com ✨';
                     const out = await fetch('/api/heirloom/publish-to-feed', {
                         method: 'POST',
                         credentials: 'same-origin',
@@ -1814,7 +1826,7 @@
                     const url = (res && res.video_url) || lastGeneratedUrl;
                     if (url) {
                         const preset = presetSel ? presetSel.value : 'warm_smile';
-                        const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'Made by myfamilyplatform.com';
+                        const cap = (tributeInputEl && tributeInputEl.value.trim()) || 'myfamilyplatform.com';
                         await shareStudioVideoUrl(url, 'family-story-9x16-' + preset + '.mp4', cap);
                     }
                 } finally {

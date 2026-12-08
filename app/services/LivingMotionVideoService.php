@@ -29,7 +29,13 @@ final class LivingMotionVideoService
     public const STALE_LOCAL_JOB_SECONDS = 180;
     public const DEFAULT_FFMPEG_MODE = 'lightweight';
     public const DEFAULT_FFMPEG_THREADS = 2;
-    public const BRAND_WATERMARK_TEXT = 'made by myfamilyplatform.com';
+    public const BRAND_WATERMARK_TEXT = 'myfamilyplatform.com';
+    public const MEMORY_REEL_MIN_PHOTOS = 2;
+    public const MEMORY_REEL_MAX_PHOTOS = 5;
+    public const DEFAULT_DAILY_QUOTA_STANDARD = 10;
+    public const DEFAULT_DAILY_QUOTA_PREMIUM = 50;
+    private const CHOREO_CACHE_VERSION = 'choreo_v19_clean_domain_watermark';
+    private const MEMORY_REEL_CACHE_VERSION = 'memory_reel_v2';
 
     public const TTS_VOICES = [
         'Kore'   => 'Warm Feminine',
@@ -39,9 +45,10 @@ final class LivingMotionVideoService
     ];
 
     public const MUSIC_BEDS = [
-        'none'           => 'No Music',
-        'warm_piano'     => 'Warm Piano',
-        'gentle_strings' => 'Gentle Strings',
+        'none'               => 'None',
+        'warm_piano'         => 'Warm Piano',
+        'joyful_celebration' => 'Joyful Celebration',
+        'nostalgic_acoustic' => 'Nostalgic Acoustic',
     ];
 
     /**
@@ -93,9 +100,9 @@ final class LivingMotionVideoService
             'tagline'      => 'Natural talking lip-sync shapes & engaged conversational gaze',
             'video_prompt' => 'Natural talking portrait video: the person speaks warmly and clearly with expressive lip and jaw movement, blinking naturally and nodding gently in conversation.',
             'frame_prompts' => [
-                'Frame 1 of a speaking portrait (AA viseme): the exact person has lips naturally parted mid-syllable as if warmly speaking an open vowel, engaged bright eyes, natural jaw position.',
-                'Frame 2 of a speaking portrait (EE viseme): the exact person has a warm speaking smile with lips drawn gently outward showing subtle upper teeth and raised conversational eyebrows.',
-                'Frame 3 of a speaking portrait (OO viseme): the exact person has softly rounded lips mid-phrase with an affectionate slight head tilt as if speaking to loved ones.',
+                'Frame 1 of a speaking portrait (open_vowel A/O/U viseme): the exact person has lips naturally parted and jaw relaxed open mid-syllable as if warmly speaking an open vowel ("ah" or "oh"), engaged bright eyes, steady head pose.',
+                'Frame 2 of a speaking portrait (wide_smile_spread E/I/S viseme): the exact person has a warm speaking smile with lips drawn gently outward horizontally showing subtle upper teeth as if speaking "ee" or "see", engaged conversational eyes, steady head pose.',
+                'Frame 3 of a speaking portrait (soft open_vowel OO viseme): the exact person has softly rounded parted lips mid-phrase ("oo") with natural engaged eyes and steady head pose.',
             ],
         ],
         'wave_gesture' => [
@@ -134,19 +141,63 @@ final class LivingMotionVideoService
         'group_celebration' => [
             'label'        => 'Group Photo Alive',
             'icon'         => '👨‍👩‍👧‍👦',
-            'tagline'      => 'Subtle micro-expressions & gentle cinematic camera push-in for everyone',
-            'video_prompt' => 'Subtle living family group photograph with slow, steady cinematic camera push-in and gentle depth parallax: EVERY person in the foreground and background keeps their exact face, eyes, and pose while showing ONLY gentle natural micro-expressions — soft natural blinks, relaxed warm closed-lip or subtle natural smiles, soft eye crinkles, and calm breathing. Strictly avoid heavy head turns, wide open-mouth teeth distortion, sudden gestures, or warping any background faces.',
+            'tagline'      => 'Harmonious warm smiles & glowing eyes for every person together',
+            'video_prompt' => 'Harmonious living family group photograph with gentle cinematic push-in: EVERY visible person in both foreground and background MUST visibly animate together — especially any person who starts with a serious, neutral, or closed-mouth expression (never leave one person static while another moves). Keep EVERY person\'s outer head silhouette, hat brim, hair outline, neck, eyewear, and shoulders 100% pixel-locked to the exact same position as the original photo (ZERO leaning, ZERO sideways shift, ZERO head displacement so crossfades never ghost). Animate ONLY warm facial expressions: every person transitions into a clear, genuine warm smile with lifted cheeks, dimples, and softened crinkled eyes, keeping micro-expressions natural with NO heavy head turns and 100% intact background.',
             'frame_prompts' => [
-                'Frame 1 of a subtle living family group photograph: EVERY person in the foreground and background stays completely steady in their exact pose with softened eyes and a gentle natural micro-expression (subtle lifted cheeks and relaxed warm gaze). Keep every individual face, eyes, teeth, eyewear, clothing, and background crisp and unaltered; avoid heavy head turns.',
-                'Frame 2 of a subtle living family group photograph: EVERY person in the group shows a slightly warmer natural smile with subtle eye crinkles and natural relaxed lips (no exaggerated open-mouth teeth), preserving every foreground and background face with zero distortion or head-turning.',
-                'Frame 3 of a subtle living family group photograph: EVERY person in the group holds a calm, serene, affectionate expression with a very gentle natural blink or subtle 1-degree micro-nod, keeping all faces, eyes, clothing, and background rock-steady and photorealistic.',
+                'Keyframe A (Warm Connection) of a living family group photograph: EVERY single person visible in the group (left to right, foreground and background) MUST visibly animate together — especially anyone starting with a serious, neutral, or closed-mouth expression. Keep every person\'s outer head silhouette, hat brim, hair outline, neck, and shoulders 100% pixel-locked in place (ZERO leaning, ZERO sideways movement, ZERO head displacement). Transition EVERY serious or neutral face into an unmistakable warm smile (lifted cheeks, natural smiling mouth showing warmth, softened crinkled eyes) while anyone already smiling beams even more warmly. Keep natural micro-expressions, NO heavy head turns, and 100% faithful eyewear, attire, and background.',
+                'Keyframe B (Beaming Together) of a living family group photograph: EVERY single person visible in the group (including anyone who started with a serious or closed-mouth expression — never leave any person static or frozen) keeps their outer head contour, hat brim, hair outline, and shoulders 100% pixel-locked in place (ZERO leaning or sideways shift). Every subject radiates a clear, joyful genuine smile (lifted cheeks, relaxed smiling lips, soft happy eye crinkles) with natural micro-expressions, NO heavy head turns, and 100% faithful likeness, eyewear, clothing, lighting, and background.',
+                'Keyframe C (Harmonious Settling Smile) of a living family group photograph: EVERY single person visible in the group (including previously serious or closed-mouth subjects) keeps their outer head silhouette, hat brim, hair outline, and shoulders 100% pixel-locked in place with zero lateral shift, sustaining a warm genuine smile with lifted cheeks, softened crinkled eyes, and a calm natural blink — NO heavy head turns and 100% faithful likeness, hair, eyewear, clothing, and background.',
+            ],
+        ],
+        'warm_embrace' => [
+            'label'        => 'Warm Lean-In',
+            'icon'         => '🤗',
+            'tagline'      => 'Locked head alignment with glowing, affectionate smiles on every face',
+            'video_prompt' => 'Tender living portrait video: keep every subject\'s exact outer head silhouette, hat brim, hair outline, neck, and shoulder position 100% pixel-locked to the original photograph (ZERO leaning, ZERO sideways translation, ZERO head displacement across frames so crossfades never double-head ghost). Animate every person — especially anyone starting serious or closed-mouth — into a clear, unmistakable warm, genuine affectionate smile with lifted cheeks, happy dimples, and softened crinkled eyes while keeping exact likeness, eyewear, clothing, and background 100% faithful.',
+            'frame_prompts' => [
+                'Frame 1 of a tender living portrait: keep every subject\'s outer head silhouette, hat brim, hair outline, and shoulders 100% pixel-locked to the original photo (ZERO leaning or sideways head shift); every subject (including anyone starting serious or closed-mouth) begins a warm affectionate smile with lifted cheeks and softened happy eyes, keeping likeness, clothing, and background 100% faithful.',
+                'Frame 2 of a tender living portrait: keep every subject\'s outer head silhouette, hat brim, hair outline, and shoulders 100% pixel-locked to the original photo (ZERO leaning or sideways shift); every subject beams with an unmistakable, joyful, genuine affectionate smile (lifted cheeks, bright happy mouth, soft eye crinkles) while keeping every face, hair, eyewear, clothing, and background 100% intact.',
+                'Frame 3 of a tender living portrait: keep every subject\'s outer head silhouette, hat brim, hair outline, and shoulders 100% pixel-locked to the original photo (ZERO lateral drift); every subject holds a peaceful, warm lingering smile and gentle happy eyes, preserving likeness and background 100% faithfully.',
+            ],
+        ],
+        'celebrate_kiss' => [
+            'label'        => 'Send Love / Celebrate',
+            'icon'         => '😘',
+            'tagline'      => 'Bright joyful expression with celebratory nod or warm kiss-blowing gesture',
+            'video_prompt' => 'Joyful celebratory portrait video for birthdays and family milestones: the person lights up with a beaming radiant smile, offers a warm celebratory nod or affectionate kiss-blowing gesture toward the viewer, and beams with proud happiness while keeping exact identity and background.',
+            'frame_prompts' => [
+                'Frame 1 of a celebratory portrait: the exact person brightens with sparkling joyful eyes and a beaming celebratory smile as they softly raise a hand near cheek level or incline warmly toward the viewer.',
+                'Frame 2 of a celebratory portrait: the exact person shares a heartfelt celebratory nod or affectionate kiss-blowing gesture with softly pursed smiling lips or radiant joyful grin, lifted cheeks, and festive warmth, preserving exact identity, eyewear, attire, and background.',
+                'Frame 3 of a celebratory portrait: the exact person finishes with a glowing, proud celebratory smile and relaxed warm gaze toward the camera.',
+            ],
+        ],
+        'loving_gaze' => [
+            'label'        => 'Loving Gaze',
+            'icon'         => '💛',
+            'tagline'      => 'Dignified gentle turn toward camera with soft eyes & reassuring proud smile',
+            'video_prompt' => 'Dignified, heartfelt living portrait video ideal for grandparents and cherished memorial portraits: the exact person gently turns slightly toward the camera with soft, loving eyes, a calm natural blink, and a serene reassuring proud smile while preserving every facial detail and background.',
+            'frame_prompts' => [
+                'Frame 1 of a loving portrait: the exact person softly turns slightly toward the camera with calm, tender eyes and the gentle beginning of a dignified, reassuring smile.',
+                'Frame 2 of a loving portrait: the exact person looks warmly straight into the camera with soft, loving eyes, lifted brow warmth, and a serene, proud affectionate smile.',
+                'Frame 3 of a loving portrait: the exact person holds that dignified, reassuring gaze with a very gentle natural blink and peaceful, loving presence, keeping likeness, clothing, lighting, and background 100% faithful.',
+            ],
+        ],
+        'vintage_heirloom' => [
+            'label'        => 'Vintage Portrait',
+            'icon'         => '🕰️',
+            'tagline'      => 'Subtle micro-smile & natural blink with nostalgic slow zoom for historic photos',
+            'video_prompt' => 'Nostalgic, faithful living historic portrait video for old or scanned family photographs: the exact person shows only a very subtle, dignified micro-smile and one calm natural blink paired with a smooth, unhurried slow zoom, preserving original photographic grain, sepia/monochrome tone, paper texture, attire, and background with zero distortion.',
+            'frame_prompts' => [
+                'Frame 1 of a historic family portrait with 100% preserved original paper texture, film grain, and colour/sepia/monochrome tone: the exact person softens their eyes slightly with the subtlest hint of a dignified micro-smile while keeping head pose rock-steady.',
+                'Frame 2 of a historic family portrait preserving exact original film grain, paper texture, and lighting: the exact person gives a calm, natural gentle blink or softly relaxed eyelids with a serene, understated micro-smile and zero distortion of vintage textures.',
+                'Frame 3 of a historic family portrait preserving exact original photographic texture and tone: the exact person holds a quiet, timeless, warm micro-smile and calm living gaze with rock-steady framing.',
             ],
         ],
     ];
 
     private const IDENTITY_INVARIANT = ' CRITICAL INVARIANTS: Keep the EXACT same person, ethnicity, skin tone, facial structure, age, hairstyle, eyewear, attire, lighting, camera framing, and background. MATCH THE EXACT VISUAL MEDIUM AND ART STYLE OF THE INPUT IMAGE (if photographic, keep photographic realism; if painted, comic, illustrated, 3D render, or cartoon avatar, keep that EXACT same art style, brushwork, linework, and palette). Never add text, borders, or watermarks.';
 
-    private const GROUP_IDENTITY_INVARIANT = ' CRITICAL GROUP INVARIANTS: Preserve EVERY single person in both foreground and background — do NOT crop, merge, swap, warp, or drop any individual. Bias strictly toward subtle micro-expressions (soft eye blinks, relaxed warm smiles, gentle eye crinkles) and steady framing — NO heavy head turns, NO exaggerated open mouths or distorted teeth/eyes, and NO warping of background faces. Keep every person\'s exact likeness, ethnicity, skin tone, age, eyewear, clothing, lighting, and art style. Never add text, borders, or watermarks.';
+    private const GROUP_IDENTITY_INVARIANT = ' CRITICAL GROUP INVARIANTS: Preserve EVERY single person in both foreground and background — do NOT crop, merge, swap, warp, or drop any individual. Keep EVERY person\'s outer head silhouette, hat brim, hair outline, neck, torso, and shoulders 100% pixel-locked to the exact coordinates of the original photo (ZERO leaning, ZERO sideways translation, ZERO head displacement across frames so crossfades never double-head ghost). EVERY visible person MUST visibly animate facial expression together — especially anyone starting with a serious, neutral, or closed-mouth expression MUST show a clear warm smile (lifted cheeks, softened eyes, unmistakable affectionate smile) and never leave one person frozen while another moves; deepen existing smiles naturally. Keep micro-expressions natural with fixed framing — NO heavy head turns, NO distorted teeth or eyes, and NO warping of faces, hair, eyewear, clothing, or background. Keep every person\'s exact likeness, ethnicity, skin tone, age, lighting, and art style. Never add text, borders, or watermarks.';
 
     /**
      * Optional injectable HTTP transport for deterministic testing.
@@ -189,6 +240,15 @@ final class LivingMotionVideoService
     public static function sanitisePreset(string $preset): string
     {
         $clean = strtolower(trim($preset));
+        if ($clean === 'group_photo') {
+            return 'group_celebration';
+        }
+        if ($clean === 'warm_lean_in') {
+            return 'warm_embrace';
+        }
+        if ($clean === 'vintage_portrait') {
+            return 'vintage_heirloom';
+        }
         return array_key_exists($clean, self::PRESETS) ? $clean : 'warm_smile';
     }
 
@@ -201,7 +261,78 @@ final class LivingMotionVideoService
     public static function sanitiseMusicBed(string $bed): string
     {
         $clean = strtolower(trim($bed));
+        if ($clean === 'gentle_strings') {
+            return 'nostalgic_acoustic';
+        }
         return array_key_exists($clean, self::MUSIC_BEDS) ? $clean : 'none';
+    }
+
+    /**
+     * Resolve configurable daily Living Motion / Memory Reel render limit by account privilege.
+     * Admins are unlimited (null). Returns null when explicitly configured as unlimited (0).
+     */
+    public static function resolveDailyQuotaLimit(bool $isAdmin = false, bool $isPremium = false): ?int
+    {
+        if ($isAdmin) {
+            return null;
+        }
+        if ($isPremium) {
+            $rawPrem = strtolower(trim(self::readEnv('LIVING_MOTION_DAILY_QUOTA_PREMIUM')));
+            if ($rawPrem === '0' || $rawPrem === 'unlimited') {
+                return null;
+            }
+            if ($rawPrem !== '' && ctype_digit($rawPrem)) {
+                return max(1, (int)$rawPrem);
+            }
+            return self::DEFAULT_DAILY_QUOTA_PREMIUM;
+        }
+        $rawStd = strtolower(trim(self::readEnv('LIVING_MOTION_DAILY_QUOTA_STANDARD')));
+        if ($rawStd === '0' || $rawStd === 'unlimited') {
+            return null;
+        }
+        if ($rawStd !== '' && ctype_digit($rawStd)) {
+            return max(1, (int)$rawStd);
+        }
+        return self::DEFAULT_DAILY_QUOTA_STANDARD;
+    }
+
+    /**
+     * Enforce and report daily per-user Living Motion / Memory Reel quota from family_living_motion_jobs.
+     *
+     * @return array{allowed: bool, used: int, limit: ?int, remaining: ?int}
+     */
+    public function checkDailyQuota(PDO $pdo, string $userId, bool $isAdmin = false, bool $isPremium = false): array
+    {
+        $this->ensureSchema($pdo);
+        $limit = self::resolveDailyQuotaLimit($isAdmin, $isPremium);
+        $dayStart = date('Y-m-d 00:00:00');
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM family_living_motion_jobs
+             WHERE user_id = ? AND status IN ('completed', 'processing') AND created_at >= ?"
+        );
+        $stmt->execute([$userId, $dayStart]);
+        $used = max(0, (int)$stmt->fetchColumn());
+
+        return [
+            'allowed'   => ($limit === null || $used < $limit),
+            'used'      => $used,
+            'limit'     => $limit,
+            'remaining' => $limit === null ? null : max(0, $limit - $used),
+        ];
+    }
+
+    private function updateJobProgress(PDO $pdo, string $jobId, int $percent, string $label): void
+    {
+        $clampedPct = max(0, min(100, $percent));
+        $cleanLabel = mb_substr(trim($label), 0, 140);
+        try {
+            $stmt = $pdo->prepare(
+                'UPDATE family_living_motion_jobs SET progress_percent = ?, progress_label = ? WHERE job_id = ?'
+            );
+            $stmt->execute([$clampedPct, $cleanLabel, $jobId]);
+        } catch (Throwable) {
+            // Best-effort progress update
+        }
     }
 
     public static function sanitiseOutputFormat(string $format): string
@@ -214,8 +345,8 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Resolve Tier-2 FFmpeg motion mode: defaults to Namecheap-safe lightweight dissolve + zoompan;
-     * uses CPU-heavy minterpolate only when explicitly configured via LIVING_MOTION_FFMPEG_MODE=optical_flow.
+     * Resolve Tier-2 FFmpeg motion mode: defaults to Namecheap-safe lightweight xfade + zoompan;
+     * honours explicit optical_flow override when requested without re-introducing minterpolate ghosting by default.
      */
     public static function resolveFfmpegMode(?string $override = null): string
     {
@@ -487,6 +618,8 @@ final class LivingMotionVideoService
             `motion_preset` VARCHAR(40) NOT NULL,
             `status` VARCHAR(24) NOT NULL DEFAULT 'processing',
             `external_job_id` VARCHAR(191) NULL,
+            `progress_percent` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            `progress_label` VARCHAR(140) NULL,
             `video_url` TEXT NULL,
             `poster_url` TEXT NULL,
             `audio_url` TEXT NULL,
@@ -497,7 +630,8 @@ final class LivingMotionVideoService
             `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY `uniq_job_id` (`job_id`),
             INDEX `idx_fam_user` (`fam_code`, `user_id`),
-            INDEX `idx_fam_cache` (`fam_code`, `cache_key`)
+            INDEX `idx_fam_cache` (`fam_code`, `cache_key`),
+            INDEX `idx_user_created` (`user_id`, `created_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS `family_living_heirlooms` (
@@ -522,6 +656,14 @@ final class LivingMotionVideoService
         $chk->execute(['family_living_heirlooms', 'motion_preset']);
         if ((int)$chk->fetchColumn() === 0) {
             $pdo->exec('ALTER TABLE `family_living_heirlooms` ADD COLUMN `motion_preset` VARCHAR(40) NULL');
+        }
+        $chk->execute(['family_living_motion_jobs', 'progress_percent']);
+        if ((int)$chk->fetchColumn() === 0) {
+            $pdo->exec('ALTER TABLE `family_living_motion_jobs` ADD COLUMN `progress_percent` TINYINT UNSIGNED NOT NULL DEFAULT 0');
+        }
+        $chk->execute(['family_living_motion_jobs', 'progress_label']);
+        if ((int)$chk->fetchColumn() === 0) {
+            $pdo->exec('ALTER TABLE `family_living_motion_jobs` ADD COLUMN `progress_label` VARCHAR(140) NULL');
         }
 
         self::$schemaEnsured = true;
@@ -858,13 +1000,242 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Synthesise a gentle procedural ambient music bed (Warm Piano or Gentle Strings) wrapped as 24kHz WAV.
+     * Generate N individual cropped face/head keyframes in parallel using curl_multi.
+     *
+     * @param list<array{jpeg: string, prompt: string, invariant: string}> $jobs
+     * @return array<int, string|null> Indexed list of normalised JPEG bytes (or null if a slot failed)
+     */
+    private function generateKeyframesForCropsParallel(array $jobs, int $targetW, int $targetH): array
+    {
+        $apiKey = self::resolveGeminiKey();
+        if ($apiKey === '' || empty($jobs)) {
+            return array_fill(0, count($jobs), null);
+        }
+
+        $makePayload = static function (array $job): string {
+            return (string)json_encode([
+                'contents' => [
+                    [
+                        'role'  => 'user',
+                        'parts' => [
+                            ['text' => $job['prompt'] . $job['invariant']],
+                            [
+                                'inlineData' => [
+                                    'mimeType' => 'image/jpeg',
+                                    'data'     => base64_encode($job['jpeg']),
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'generationConfig' => [
+                    'responseModalities' => ['IMAGE'],
+                ],
+            ], JSON_UNESCAPED_SLASHES);
+        };
+
+        $results = array_fill(0, count($jobs), null);
+        $primaryModel = 'gemini-2.5-flash-image';
+
+        $transport = $this->httpTransport;
+        if (is_callable($transport)) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . $primaryModel . ':generateContent';
+            foreach ($jobs as $idx => $job) {
+                $resp = $transport($url, ['Content-Type: application/json', 'x-goog-api-key: ' . $apiKey], $makePayload($job), 20);
+                $results[$idx] = $this->extractNormalisedImageFromGeminiBody($resp['code'], $resp['body'], $targetW, $targetH);
+            }
+            return $results;
+        }
+
+        $mh = curl_multi_init();
+        $handles = [];
+        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . $primaryModel . ':generateContent';
+
+        foreach ($jobs as $idx => $job) {
+            $ch = curl_init($endpoint);
+            if ($ch === false) {
+                continue;
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 20,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_HTTPHEADER     => [
+                    'Content-Type: application/json',
+                    'x-goog-api-key: ' . $apiKey,
+                ],
+                CURLOPT_POSTFIELDS     => $makePayload($job),
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[$idx] = $ch;
+        }
+
+        do {
+            $status = curl_multi_exec($mh, $active);
+            if ($active > 0) {
+                curl_multi_select($mh, 0.25);
+            }
+        } while ($active > 0 && $status === CURLM_OK);
+
+        foreach ($handles as $idx => $ch) {
+            $body = (string)(curl_multi_getcontent($ch) ?: '');
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+
+            $results[$idx] = $this->extractNormalisedImageFromGeminiBody($code, $body, $targetW, $targetH);
+        }
+        curl_multi_close($mh);
+
+        return $results;
+    }
+
+    /**
+     * Per-Face Crop-and-Composite ("Face Tile") pipeline for multi-person group photos:
+     * crops each face at full 448x448 detail, animates every face in parallel via curl_multi,
+     * and feather-blends staggered "Wave of Smiles" frames onto the untouched original backdrop.
+     *
+     * @param list<array{x: float, y: float, w: float, h: float}> $faceBoxes
+     * @return array{frames: list<string>, face_tiles_used: int}
+     */
+    public function generateGroupFaceTileKeyframes(
+        string $basePortraitJpeg,
+        array $faceBoxes,
+        string $preset,
+        string $customPrompt,
+        int $sourceW,
+        int $sourceH
+    ): array {
+        if (count($faceBoxes) < 2 || !GroupFaceTileCompositor::areFaceTilesWellSeparated($faceBoxes, $sourceW, $sourceH)) {
+            return ['frames' => [], 'face_tiles_used' => 0];
+        }
+
+        /** @var list<array{rect: array{x: int, y: int, w: int, h: int}, crop: string}> $validCrops */
+        $validCrops = [];
+        foreach ($faceBoxes as $box) {
+            $rect = GroupFaceTileCompositor::computePaddedCropRect($box, $sourceW, $sourceH);
+            $cropJpeg = GroupFaceTileCompositor::extractFaceCropJpeg($basePortraitJpeg, $rect, GroupFaceTileCompositor::TILE_SIZE);
+            if ($cropJpeg !== null && $cropJpeg !== '') {
+                $validCrops[] = ['rect' => $rect, 'crop' => $cropJpeg];
+            }
+        }
+
+        if (count($validCrops) < 2) {
+            return ['frames' => [], 'face_tiles_used' => 0];
+        }
+
+        $presetTone = match ($preset) {
+            'warm_embrace'   => 'keep their exact X/Y head centre and shoulder position anchored identically (zero lateral shift) while adding only a subtle 2-5 degree head tilt toward the centre with a warm affectionate smile',
+            'joyful_laugh'   => 'beam with a radiant, lifted-cheek joyful smile and warm crinkled eyes',
+            'loving_gaze'    => 'turn softly toward the camera with tender eyes and a reassuring proud smile',
+            'celebrate_kiss' => 'brighten with a celebratory happy smile and warm joyful eyes',
+            'vintage_heirloom' => 'keep vintage film grain and tone untouched while adding a subtle dignified micro-smile and softened eyes',
+            default          => 'keep their exact X/Y head centre and shoulders strictly anchored in place (zero sideways drift) while transitioning (even if starting serious, neutral, or closed-mouth) into a clear, warm, genuine smile with lifted cheeks, softened crinkled eyes, and only a subtle 2-5 degree head tilt',
+        };
+        $extraDir = $customPrompt !== '' ? (' Extra direction: ' . $customPrompt . '.') : '';
+        $includeSecondState = count($validCrops) <= 3;
+
+        /** @var list<array{jpeg: string, prompt: string, invariant: string}> $jobs */
+        $jobs = [];
+        /** @var list<array{face_idx: int, slot: string}> $slotMeta */
+        $slotMeta = [];
+
+        foreach ($validCrops as $idx => $cropItem) {
+            $jobs[] = [
+                'jpeg'      => $cropItem['crop'],
+                'prompt'    => sprintf(
+                    'Close-up cropped portrait tile of person #%d from a family group photo: make this exact individual %s. Strictly keep their exact X/Y head centre, neck, and shoulders anchored to the original crop so crossfades never double-head ghost, and keep likeness, skin tone, hair, eyewear, collar, lighting, and surrounding background edge colours 100%% consistent.%s',
+                    $idx + 1,
+                    $presetTone,
+                    $extraDir
+                ),
+                'invariant' => self::IDENTITY_INVARIANT,
+            ];
+            $slotMeta[] = ['face_idx' => $idx, 'slot' => 'tile_a'];
+
+            if ($includeSecondState) {
+                $jobs[] = [
+                    'jpeg'      => $cropItem['crop'],
+                    'prompt'    => sprintf(
+                        'Close-up cropped portrait tile of person #%d from a family group photo: strictly keep their exact X/Y head centre and shoulder coordinates locked in place (zero lateral shift) while holding a relaxed, affectionate warm smile, a subtle 2-5 degree gentle head poise, and soft crinkled eyes. Preserve exact likeness, eyewear, hair, skin tone, lighting, and surrounding edge background colour cleanly.%s',
+                        $idx + 1,
+                        $extraDir
+                    ),
+                    'invariant' => self::IDENTITY_INVARIANT,
+                ];
+                $slotMeta[] = ['face_idx' => $idx, 'slot' => 'tile_b'];
+            }
+        }
+
+        $rawOutputs = $this->generateKeyframesForCropsParallel(
+            $jobs,
+            GroupFaceTileCompositor::TILE_SIZE,
+            GroupFaceTileCompositor::TILE_SIZE
+        );
+
+        /** @var array<int, array{rect: array{x: int, y: int, w: int, h: int}, tile_a: string, tile_b: ?string}> $tilesByFace */
+        $tilesByFace = [];
+        foreach ($slotMeta as $jIdx => $metaItem) {
+            $bytes = $rawOutputs[$jIdx] ?? null;
+            if (!is_string($bytes) || $bytes === '') {
+                continue;
+            }
+            $fIdx = $metaItem['face_idx'];
+            if (!isset($tilesByFace[$fIdx])) {
+                $tilesByFace[$fIdx] = [
+                    'rect'   => $validCrops[$fIdx]['rect'],
+                    'tile_a' => '',
+                    'tile_b' => null,
+                ];
+            }
+            if ($metaItem['slot'] === 'tile_a') {
+                $tilesByFace[$fIdx]['tile_a'] = $bytes;
+            } else {
+                $tilesByFace[$fIdx]['tile_b'] = $bytes;
+            }
+        }
+
+        /** @var list<array{rect: array{x: int, y: int, w: int, h: int}, tile_a: string, tile_b?: ?string}> $readyTiles */
+        $readyTiles = [];
+        foreach ($tilesByFace as $entry) {
+            if ($entry['tile_a'] !== '') {
+                $readyTiles[] = $entry;
+            }
+        }
+
+        if (count($readyTiles) < 2) {
+            return ['frames' => [], 'face_tiles_used' => 0];
+        }
+
+        $waveFrames = GroupFaceTileCompositor::buildStaggeredWaveFrames($basePortraitJpeg, $readyTiles);
+        if (count($waveFrames) < 2) {
+            return ['frames' => [], 'face_tiles_used' => 0];
+        }
+
+        return [
+            'frames'          => $waveFrames,
+            'face_tiles_used' => count($readyTiles),
+        ];
+    }
+
+    /**
+     * Load a bundled Music Mood WAV loop from resources/audio/music-moods/ when present,
+     * or synthesise a clean royalty-free harmonic 24kHz WAV bed (Warm Piano, Joyful Celebration, Nostalgic Acoustic).
      */
     public static function generateAmbientMusicWav(string $style, float $durationSec): ?string
     {
         $cleanStyle = self::sanitiseMusicBed($style);
         if ($cleanStyle === 'none') {
             return null;
+        }
+
+        $bundledPath = dirname(__DIR__, 2) . '/resources/audio/music-moods/' . $cleanStyle . '.wav';
+        if (is_file($bundledPath) && filesize($bundledPath) >= 44) {
+            $bundled = @file_get_contents($bundledPath);
+            if (is_string($bundled) && str_starts_with($bundled, 'RIFF')) {
+                return $bundled;
+            }
         }
 
         $dur = max(1.0, min(32.0, $durationSec));
@@ -874,21 +1245,33 @@ final class LivingMotionVideoService
             return null;
         }
 
-        $chords = ($cleanStyle === 'warm_piano')
-            ? [
+        if ($cleanStyle === 'warm_piano') {
+            $chords = [
                 [261.63, 329.63, 392.00, 493.88, 587.33],
                 [174.61, 220.00, 261.63, 329.63, 440.00],
                 [220.00, 261.63, 329.63, 392.00, 523.25],
                 [196.00, 246.94, 293.66, 392.00, 493.88],
-            ]
-            : [
-                [130.81, 196.00, 261.63, 329.63],
-                [174.61, 261.63, 349.23, 440.00],
-                [220.00, 261.63, 329.63, 392.00],
-                [196.00, 246.94, 293.66, 392.00],
             ];
+            $chordLen = 1.6;
+        } elseif ($cleanStyle === 'joyful_celebration') {
+            $chords = [
+                [261.63, 329.63, 392.00, 523.25],
+                [196.00, 246.94, 293.66, 392.00],
+                [220.00, 261.63, 329.63, 440.00],
+                [174.61, 220.00, 261.63, 349.23],
+            ];
+            $chordLen = 0.85;
+        } else {
+            // nostalgic_acoustic: warm fingerpicked guitar G -> Em -> C -> D progression
+            $chords = [
+                [196.00, 246.94, 293.66, 392.00],
+                [164.81, 196.00, 246.94, 329.63],
+                [130.81, 196.00, 261.63, 329.63],
+                [146.83, 220.00, 293.66, 369.99],
+            ];
+            $chordLen = 1.5;
+        }
 
-        $chordLen = 1.6;
         $twoPi = 2.0 * M_PI;
         $pcm = '';
 
@@ -909,16 +1292,34 @@ final class LivingMotionVideoService
                         $val += $tone * $env * 0.22;
                     }
                 }
+            } elseif ($cleanStyle === 'joyful_celebration') {
+                foreach ($notes as $nIdx => $freq) {
+                    $delay = $nIdx * 0.075;
+                    $nt = $chordT - $delay;
+                    if ($nt > 0.0) {
+                        $env = (1.0 - exp(-$nt * 75.0)) * exp(-$nt * 3.1);
+                        $tone = sin($twoPi * $freq * $nt) * 0.65
+                            + sin($twoPi * $freq * 2.0 * $nt) * 0.24
+                            + sin($twoPi * $freq * 3.0 * $nt) * 0.08;
+                        $val += $tone * $env * 0.23;
+                    }
+                }
             } else {
-                $padEnv = sin(min(1.0, $chordT / $chordLen) * M_PI);
-                $padEnv = 0.45 + 0.55 * $padEnv;
-                foreach ($notes as $freq) {
-                    $val += (sin($twoPi * $freq * $t) * 0.7 + sin($twoPi * $freq * 1.003 * $t) * 0.3) * 0.22 * $padEnv;
+                foreach ($notes as $nIdx => $freq) {
+                    $delay = $nIdx * 0.11;
+                    $nt = $chordT - $delay;
+                    if ($nt > 0.0) {
+                        $pluck = (1.0 - exp(-$nt * 65.0)) * exp(-$nt * 2.4);
+                        $body = sin($twoPi * $freq * $nt) * 0.74
+                            + sin($twoPi * $freq * 2.0 * $nt) * 0.16
+                            + sin($twoPi * $freq * 0.5 * $nt) * 0.10;
+                        $val += $body * $pluck * 0.22;
+                    }
                 }
             }
 
-            $masterFadeIn = min(1.0, $t / 0.55);
-            $masterFadeOut = min(1.0, max(0.0, ($dur - $t) / 0.85));
+            $masterFadeIn = min(1.0, $t / 0.80);
+            $masterFadeOut = min(1.0, max(0.0, ($dur - $t) / 0.80));
             $sample = (int)max(-32000, min(32000, round($val * $masterFadeIn * $masterFadeOut * 9500.0)));
             $pcm .= pack('v', $sample & 0xFFFF);
         }
@@ -1001,7 +1402,28 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Render a crisp, clearly visible anti-aliased stadium pill advert badge ("made by myfamilyplatform.com").
+     * Draw a crisp filled rounded rectangle (call with imagealphablending=false to prevent double-darkened overlaps).
+     */
+    private static function drawFilledRoundedRect(\GdImage $img, int $x1, int $y1, int $x2, int $y2, int $radius, int $color): void
+    {
+        $w = $x2 - $x1 + 1;
+        $h = $y2 - $y1 + 1;
+        $r = max(0, min($radius, (int)floor($w / 2), (int)floor($h / 2)));
+        if ($r <= 1) {
+            imagefilledrectangle($img, $x1, $y1, $x2, $y2, $color);
+            return;
+        }
+        $dia = $r * 2;
+        imagefilledellipse($img, $x1 + $r, $y1 + $r, $dia, $dia, $color);
+        imagefilledellipse($img, $x2 - $r, $y1 + $r, $dia, $dia, $color);
+        imagefilledellipse($img, $x1 + $r, $y2 - $r, $dia, $dia, $color);
+        imagefilledellipse($img, $x2 - $r, $y2 - $r, $dia, $dia, $color);
+        imagefilledrectangle($img, $x1 + $r, $y1, $x2 - $r, $y2, $color);
+        imagefilledrectangle($img, $x1, $y1 + $r, $x2, $y2 - $r, $color);
+    }
+
+    /**
+     * Render a crisp, clearly visible anti-aliased stadium pill advert badge ("myfamilyplatform.com").
      */
     public static function renderBrandWatermarkPng(
         int $width = 512,
@@ -1013,7 +1435,7 @@ final class LivingMotionVideoService
             return null;
         }
         $safeW = max(160, $width);
-        $safeH = max(36, $height);
+        $safeH = max(44, $height + 12);
         $clean = trim(preg_replace('/\s+/', ' ', strip_tags($label)) ?? '');
         if ($clean === '') {
             $clean = self::BRAND_WATERMARK_TEXT;
@@ -1032,53 +1454,48 @@ final class LivingMotionVideoService
         }
 
         $fontFile = self::resolveGdFontFile();
-        $fontSize = max(13.5, round($safeW * 0.025, 1));
-        $gdFont = $safeW >= 540 ? 5 : 4;
+        $fontSize = max(12.0, round($safeW * 0.023, 1));
+        $gdFont = $safeW >= 540 ? 4 : 3;
         if ($fontFile !== null && function_exists('imagettfbbox') && function_exists('imagettftext')) {
             $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $clean);
-            $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($clean) * 9;
-            $txtH = is_array($bbox) ? (int)abs($bbox[7] - $bbox[1]) : 16;
+            $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($clean) * 8;
+            $txtH = is_array($bbox) ? (int)abs($bbox[7] - $bbox[1]) : 15;
         } else {
             $txtW = strlen($clean) * imagefontwidth($gdFont);
             $txtH = imagefontheight($gdFont);
         }
 
-        $dotDia = 7;
+        $dotDia = 6;
         $dotGap = 8;
         $contentW = $dotDia + $dotGap + $txtW;
-        $pillPadX = 14;
-        $pillH = max(32, min($safeH - 8, $txtH + 14));
+        $pillPadX = 16;
+        $insetX = 24;
+        $insetBottom = 24;
+        $pillH = max(32, min($safeH - $insetBottom - 4, $txtH + 14));
         if ($pillH % 2 === 0) {
             $pillH++;
         }
-        $pillW = max($pillH + 4, min($safeW - 16, $contentW + $pillPadX * 2));
-        $pillY2 = $safeH - 5;
+        $pillW = max($pillH + 4, min($safeW - ($insetX * 2), $contentW + $pillPadX * 2));
+        $pillY2 = max($pillH + 2, $safeH - $insetBottom);
         $pillY1 = max(2, $pillY2 - $pillH + 1);
         $pillX1 = $centred
-            ? max(8, (int)round(($safeW - $pillW) / 2))
-            : max(8, ($safeW - 10) - $pillW);
-        $pillX2 = min($safeW - 8, $pillX1 + $pillW);
+            ? max($insetX, (int)round(($safeW - $pillW) / 2))
+            : max($insetX, ($safeW - $insetX) - $pillW);
+        $pillX2 = min($safeW - $insetX, $pillX1 + $pillW);
 
-        $radius = (int)(($pillH - 1) / 2);
-        $leftCx = $pillX1 + $radius;
-        $rightCx = max($leftCx, $pillX2 - $radius);
-        $cy = $pillY1 + $radius;
+        $cy = $pillY1 + (int)(($pillH - 1) / 2);
 
-        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 24);
-        $accentCol = imagecolorallocatealpha($img, 251, 191, 36, 4);
-        $textCol = imagecolorallocatealpha($img, 255, 255, 255, 0);
-        // Keep alphablending off while drawing the capsule base so overlapping circles & rect never double-darken
+        $bgCol = imagecolorallocatealpha($img, 15, 18, 25, 28); // rgba(15, 18, 25, 0.78)
+        $accentCol = imagecolorallocatealpha($img, 251, 191, 36, 16);
+        $textCol = imagecolorallocatealpha($img, 255, 255, 255, 36); // ~72% legible contrast
         if ($bgCol !== false) {
-            imagefilledellipse($img, $leftCx, $cy, $pillH, $pillH, $bgCol);
-            imagefilledellipse($img, $rightCx, $cy, $pillH, $pillH, $bgCol);
-            imagefilledrectangle($img, $leftCx, $pillY1, $rightCx, $pillY1 + $pillH - 1, $bgCol);
+            self::drawFilledRoundedRect($img, $pillX1, $pillY1, $pillX2, $pillY2, (int)(($pillH - 1) / 2), $bgCol);
         }
         imagealphablending($img, true);
 
         $contentX = $pillX1 + (int)round(($pillW - $contentW) / 2);
         if ($accentCol !== false) {
-            $dotCx = $contentX + 3;
-            imagefilledellipse($img, $dotCx, $cy, $dotDia, $dotDia, $accentCol);
+            imagefilledellipse($img, $contentX + 3, $cy, $dotDia, $dotDia, $accentCol);
         }
         if ($textCol !== false) {
             $tx = $contentX + $dotDia + $dotGap;
@@ -1100,24 +1517,71 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Render a sharp translucent heritage caption overlay PNG (plus visible advert attribution) for FFmpeg compositing.
+     * Render a single cohesive rounded dark pill card (rgba(15, 18, 25, 0.78), 24px inset)
+     * housing both the tribute caption and muted brand attribution sub-line inside the same container.
      */
-    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 148): ?string
+    public static function renderCaptionOverlayPng(string $text, int $width = 512, int $height = 172): ?string
     {
         $clean = trim(preg_replace('/\s+/', ' ', strip_tags($text)) ?? '');
         if ($clean === '' || !function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
             return null;
         }
         $clean = mb_substr($clean, 0, 140);
-        $wrapped = wordwrap($clean, 34, "\n", true);
-        $lines = array_slice(array_filter(explode("\n", $wrapped), static fn(string $l): bool => trim($l) !== ''), 0, 3);
+
+        $safeW = max(200, $width);
+        $insetX = 24;
+        $insetBottom = 24;
+        $cardW = max(140, $safeW - ($insetX * 2));
+        $innerPadX = 22;
+        $maxTextW = max(90, $cardW - ($innerPadX * 2));
+
+        $fontFile = self::resolveGdFontFile();
+        $fontSize = max(14.0, min(18.0, round($safeW * 0.029, 1)));
+        $wmSize = max(10.5, min(13.0, round($fontSize * 0.72, 1)));
+
+        /** @var list<string> $lines */
+        $lines = [];
+        if ($fontFile !== null && function_exists('imagettfbbox')) {
+            $words = preg_split('/\s+/', $clean) ?: [$clean];
+            $curLine = '';
+            foreach ($words as $word) {
+                $cand = $curLine === '' ? $word : ($curLine . ' ' . $word);
+                $box = @imagettfbbox($fontSize, 0.0, $fontFile, $cand);
+                $wPx = is_array($box) ? (int)abs($box[2] - $box[0]) : strlen($cand) * 9;
+                if ($wPx > $maxTextW && $curLine !== '') {
+                    $lines[] = $curLine;
+                    $curLine = $word;
+                    if (count($lines) >= 3) {
+                        break;
+                    }
+                } else {
+                    $curLine = $cand;
+                }
+            }
+            if ($curLine !== '' && count($lines) < 3) {
+                $lines[] = $curLine;
+            }
+        }
+        if ($lines === []) {
+            $charLimit = max(18, (int)floor($maxTextW / 9));
+            $wrapped = wordwrap($clean, $charLimit, "\n", true);
+            $lines = array_slice(array_values(array_filter(explode("\n", $wrapped), static fn(string $l): bool => trim($l) !== '')), 0, 3);
+        }
         if ($lines === []) {
             return null;
         }
 
-        $safeW = max(120, $width);
-        $safeH = max(84, $height);
-        $img = @imagecreatetruecolor($safeW, $safeH);
+        $lineH = (int)ceil($fontSize * 1.48);
+        $topPad = 16;
+        $divGapTop = 10;
+        $divGapBot = 10;
+        $wmText = self::BRAND_WATERMARK_TEXT;
+        $wmH = (int)ceil($wmSize * 1.25);
+        $botPad = 14;
+        $cardH = $topPad + (count($lines) * $lineH) + $divGapTop + 1 + $divGapBot + $wmH + $botPad;
+
+        $canvasH = max(84, max($height, $cardH + $insetBottom + 8));
+        $img = @imagecreatetruecolor($safeW, $canvasH);
         if (!$img instanceof \GdImage) {
             return null;
         }
@@ -1126,61 +1590,59 @@ final class LivingMotionVideoService
 
         $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
         if ($transparent !== false) {
-            imagefilledrectangle($img, 0, 0, $safeW, $safeH, $transparent);
+            imagefilledrectangle($img, 0, 0, $safeW, $canvasH, $transparent);
+        }
+
+        $cardX1 = $insetX;
+        $cardX2 = $safeW - $insetX;
+        $cardY2 = $canvasH - $insetBottom;
+        $cardY1 = max(4, $cardY2 - $cardH);
+
+        $bgCol = imagecolorallocatealpha($img, 15, 18, 25, 28); // rgba(15, 18, 25, 0.78)
+        if ($bgCol !== false) {
+            self::drawFilledRoundedRect($img, $cardX1, $cardY1, $cardX2, $cardY2, 18, $bgCol);
         }
         imagealphablending($img, true);
 
-        $lineCount = count($lines);
-        $boxH = 52 + ($lineCount * 24);
-        $topY = max(6, $safeH - $boxH - 8);
-        $padX = 16;
-
-        $bgCol = imagecolorallocatealpha($img, 15, 23, 42, 22);
-        $borderCol = imagecolorallocatealpha($img, 245, 158, 11, 14);
-        $whiteCol = imagecolorallocatealpha($img, 255, 255, 255, 0);
-        $brandCol = imagecolorallocatealpha($img, 253, 224, 71, 4);
-
-        if ($bgCol !== false) {
-            imagefilledrectangle($img, $padX, $topY, $safeW - $padX, $topY + $boxH, $bgCol);
-        }
-        if ($borderCol !== false) {
-            imagefilledrectangle($img, $padX, $topY, $safeW - $padX, $topY + 3, $borderCol);
-        }
-
-        $fontFile = self::resolveGdFontFile();
+        $whiteCol = imagecolorallocatealpha($img, 255, 255, 255, 2);
+        $dividerCol = imagecolorallocatealpha($img, 255, 255, 255, 104); // ~18% subtle divider
+        $brandCol = imagecolorallocatealpha($img, 255, 255, 255, 44);   // ~65% opacity watermark inside dark card
 
         foreach ($lines as $i => $lineText) {
             if ($whiteCol === false) {
                 continue;
             }
             if ($fontFile !== null && function_exists('imagettftext')) {
-                $fontSize = 13.5;
                 $bbox = @imagettfbbox($fontSize, 0.0, $fontFile, $lineText);
-                $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($lineText) * 8;
-                $x = max($padX + 12, (int)round(($safeW - $txtW) / 2));
-                $y = $topY + 25 + ($i * 23);
+                $txtW = is_array($bbox) ? (int)abs($bbox[2] - $bbox[0]) : strlen($lineText) * 9;
+                $x = max($cardX1 + $innerPadX, (int)round(($safeW - $txtW) / 2));
+                $y = $cardY1 + $topPad + (int)ceil($fontSize) + ($i * $lineH);
                 @imagettftext($img, $fontSize, 0.0, $x, $y, $whiteCol, $fontFile, $lineText);
             } else {
-                $txtW = strlen($lineText) * 8;
-                $x = max($padX + 10, (int)round(($safeW - $txtW) / 2));
-                $y = $topY + 12 + ($i * 20);
-                @imagestring($img, 4, $x, $y, $lineText, $whiteCol);
+                $gdFont = $safeW >= 540 ? 5 : 4;
+                $txtW = strlen($lineText) * imagefontwidth($gdFont);
+                $x = max($cardX1 + $innerPadX, (int)round(($safeW - $txtW) / 2));
+                $y = $cardY1 + $topPad + ($i * 20);
+                @imagestring($img, $gdFont, $x, $y, $lineText, $whiteCol);
             }
         }
 
+        $divY = $cardY1 + $topPad + (count($lines) * $lineH) + $divGapTop;
+        if ($dividerCol !== false) {
+            imageline($img, $cardX1 + 28, $divY, $cardX2 - 28, $divY, $dividerCol);
+        }
+
         if ($brandCol !== false) {
-            $wmText = self::BRAND_WATERMARK_TEXT;
             if ($fontFile !== null && function_exists('imagettftext')) {
-                $wmSize = 12.5;
                 $wmBox = @imagettfbbox($wmSize, 0.0, $fontFile, $wmText);
-                $wmW = is_array($wmBox) ? (int)abs($wmBox[2] - $wmBox[0]) : strlen($wmText) * 8;
-                $wmX = max($padX + 12, (int)round(($safeW - $wmW) / 2));
-                $wmY = $topY + $boxH - 9;
+                $wmW = is_array($wmBox) ? (int)abs($wmBox[2] - $wmBox[0]) : strlen($wmText) * 7;
+                $wmX = max($cardX1 + $innerPadX, (int)round(($safeW - $wmW) / 2));
+                $wmY = $divY + 1 + $divGapBot + (int)ceil($wmSize);
                 @imagettftext($img, $wmSize, 0.0, $wmX, $wmY, $brandCol, $fontFile, $wmText);
             } else {
                 $wmW = strlen($wmText) * imagefontwidth(3);
-                $wmX = max($padX + 10, (int)round(($safeW - $wmW) / 2));
-                $wmY = $topY + $boxH - 18;
+                $wmX = max($cardX1 + $innerPadX, (int)round(($safeW - $wmW) / 2));
+                $wmY = $divY + 1 + $divGapBot;
                 @imagestring($img, 3, $wmX, $wmY, $wmText, $brandCol);
             }
         }
@@ -1226,7 +1688,9 @@ final class LivingMotionVideoService
      *     burn_captions?: bool,
      *     output_format?: string,
      *     group_photo?: bool,
-     *     ffmpeg_mode?: string
+     *     ffmpeg_mode?: string,
+     *     viseme_analysis?: array<string, mixed>|null,
+     *     restore_before_frame?: string|null
      * } $options
      */
     public function compileOpticalFlowMp4(array $framePaths, ?string $audioPath, string $outputPath, string $preset = 'warm_smile', array $options = []): bool
@@ -1248,11 +1712,10 @@ final class LivingMotionVideoService
         $outputFormat = self::sanitiseOutputFormat((string)($options['output_format'] ?? 'portrait'));
         $groupPhoto = (bool)($options['group_photo'] ?? ($preset === 'group_celebration'));
         $ffmpegMode = self::resolveFfmpegMode(is_string($options['ffmpeg_mode'] ?? null) ? $options['ffmpeg_mode'] : null);
-        $useOpticalFlow = !$groupPhoto && $ffmpegMode === 'optical_flow';
         $ffmpegThreads = self::resolveFfmpegThreads();
         $isStory = $outputFormat === 'story_9_16';
 
-        // Determine optical-flow working dimensions & final canvas dimensions (always even for H.264)
+        // Determine working dimensions & final canvas dimensions (always even for H.264)
         $srcW = FamilyPortraitSynthesisService::TARGET_WIDTH;
         $srcH = FamilyPortraitSynthesisService::TARGET_HEIGHT;
         $f0Info = @getimagesize($validFrames[0]);
@@ -1278,18 +1741,50 @@ final class LivingMotionVideoService
             }
         }
 
-        $audioDur = $hasAudio ? ($this->probeAudioDurationSec((string)$effectiveAudioPath) ?: 4.5) : 0.0;
-        $minVideoSec = ($preset === 'talk_tribute') ? 3.6 : 5.4;
-        $targetDurationSec = $hasAudio ? max($minVideoSec, min(30.0, $audioDur)) : 6.2;
-        $clipDurStr = sprintf('%.2f', $targetDurationSec);
+        $restoreBeforeRaw = is_string($options['restore_before_frame'] ?? null) ? trim($options['restore_before_frame']) : '';
+        $restoreBeforeFrame = ($restoreBeforeRaw !== '' && $preset !== 'talk_tribute' && is_file($restoreBeforeRaw) && filesize($restoreBeforeRaw) > 0)
+            ? $restoreBeforeRaw
+            : null;
 
-        $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $effectiveAudioPath : null);
-        $sequence = $choreo['sequence'];
-        $inputFps = $choreo['input_fps'];
+        $probedAudioDur = $hasAudio ? $this->probeAudioDurationSec((string)$effectiveAudioPath) : null;
+        $audioDur = ($probedAudioDur !== null && $probedAudioDur > 0.1) ? $probedAudioDur : 3.0;
+        $targetDurationSec = $hasAudio
+            ? max(2.5, min(30.0, round($audioDur + 0.6, 2)))
+            : ($restoreBeforeFrame !== null ? 6.5 : 5.4);
+        $clipDurStr = sprintf('%.2f', $targetDurationSec);
+        $fadeOutStart = sprintf('%.2f', max(0.30, $targetDurationSec - 0.80));
+
+        // Frame-accurate in-house PCM viseme timeline for speaking clips (30 fps = 33.33ms windows)
+        // Explicitly bypass single-face mouth ROI concat for group_photo / group_celebration so no person is skipped or cropped
+        $isGroupPreset = ($preset === 'group_celebration' || $preset === 'group_photo');
+        $visemeAnalysis = null;
+        if ($preset === 'talk_tribute' && !$isGroupPreset && $hasAudio) {
+            $passedVis = $options['viseme_analysis'] ?? null;
+            if (
+                is_array($passedVis)
+                && !empty($passedVis['frames'])
+                && abs((float)($passedVis['duration'] ?? 0.0) - $targetDurationSec) <= 0.15
+            ) {
+                $visemeAnalysis = $passedVis;
+            } else {
+                $candidateVis = $this->analyzeAudioVisemeTimeline((string)$effectiveAudioPath, $targetDurationSec, PcmVisemeAnalyzer::DEFAULT_FPS);
+                if (is_array($candidateVis) && !empty($candidateVis['frames'])) {
+                    $visemeAnalysis = $candidateVis;
+                }
+            }
+        }
+
+        $videoFps = $visemeAnalysis !== null ? (int)round((float)($visemeAnalysis['fps'] ?? PcmVisemeAnalyzer::DEFAULT_FPS)) : 24;
+        $videoFps = max(15, min(60, $videoFps));
+        $totalFrames = max($videoFps, (int)round($targetDurationSec * $videoFps));
+
+        // Subtle warm ambient bed behind voiceover when no explicit music track was selected (~12% ducked behind voice, ~45% solo)
+        $effectiveMusicBed = $musicBed !== 'none' ? $musicBed : ($hasAudio ? 'warm_piano' : 'none');
+        $musicMixVol = $musicBed !== 'none' ? ($hasAudio ? '0.12' : '0.45') : '0.06';
 
         $musicAbsPath = null;
-        if ($musicBed !== 'none') {
-            $musicWav = self::generateAmbientMusicWav($musicBed, $targetDurationSec + 1.0);
+        if ($effectiveMusicBed !== 'none') {
+            $musicWav = self::generateAmbientMusicWav($effectiveMusicBed, $targetDurationSec + 0.8);
             if ($musicWav !== null) {
                 $musicCandidate = $outputPath . '_bgm.wav';
                 if (@file_put_contents($musicCandidate, $musicWav) !== false) {
@@ -1301,7 +1796,7 @@ final class LivingMotionVideoService
 
         $captionAbsPath = null;
         $overlayPng = ($burnCaptions && $captionText !== '')
-            ? self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 172 : 148)
+            ? self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 196 : 172)
             : self::renderBrandWatermarkPng($outW, 56, self::BRAND_WATERMARK_TEXT, $isStory);
         if ($overlayPng !== null) {
             $capCandidate = $outputPath . '_cap.png';
@@ -1310,126 +1805,321 @@ final class LivingMotionVideoService
             }
         }
         $hasCaption = $captionAbsPath !== null && is_file($captionAbsPath) && filesize($captionAbsPath) > 0;
+        $overlayYOffset = $isStory ? 32 : 0;
 
         $seqPrefix = $outputPath . '_seq_';
         $seqPattern = $seqPrefix . '%03d.jpg';
         $createdSeqFiles = [];
-        foreach ($sequence as $idx => $srcPath) {
-            $destSeq = sprintf('%s%03d.jpg', $seqPrefix, $idx);
-            if (@copy($srcPath, $destSeq)) {
-                $createdSeqFiles[] = $destSeq;
-            }
-        }
+        $sequence = [];
+        $inputFps = 2.0;
 
+        $createdVisemeTemps = [];
         $ok = false;
         try {
-            // Primary image-sequence path:
-            // - Solo portraits use optical-flow minterpolate (smooth head/smile/hand flow).
-            // - Multi-face group photos use pure temporal cross-dissolve (framerate=fps=24:scene=100,
-            //   ZERO block motion vectors so background faces/eyes/teeth NEVER warp!) + slow cinematic push-in & subtle parallax,
-            //   keeping exact audio/lip-sync duration even for 30s voice clips.
-            if (count($createdSeqFiles) >= 2) {
-                $baseScale = sprintf('scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1', $srcW, $srcH, $srcW, $srcH);
-                $motionChain = $useOpticalFlow
-                    ? ($baseScale . ',minterpolate=fps=24:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs:mb_size=16:search_param=16:scd=none')
-                    : ($baseScale . ',framerate=fps=24:interp_start=0:interp_end=255:scene=100');
+            // Primary Tier-2 path:
+            // - For speaking clips with voice audio: FFmpeg concat demuxer locked frame-for-frame to the PHP PCM viseme timeline
+            //   (3 distinct mouth states: closed, wide_smile_spread, open_vowel + 2-frame attack / 3-frame release smoothing,
+            //   forcing closed during every breath/pause and after the final word ends).
+            // - For gesture/expression presets: clean xfade=transition=fade transitions + gentle continuous zoompan (1.0x -> 1.06x).
+            if ($visemeAnalysis !== null) {
+                $stateFramePaths = [
+                    PcmVisemeAnalyzer::VISEME_CLOSED            => $validFrames[0],
+                    PcmVisemeAnalyzer::VISEME_OPEN_VOWEL        => $validFrames[1],
+                    PcmVisemeAnalyzer::VISEME_WIDE_SMILE_SPREAD => $validFrames[count($validFrames) >= 3 ? 2 : 1],
+                ];
+                if (count($validFrames) >= 4) {
+                    $stateFramePaths['round_vowel'] = $validFrames[3];
+                }
+
+                $transitionBlends = [];
+                $blendCo33 = $this->createHalfBlendJpeg($stateFramePaths[PcmVisemeAnalyzer::VISEME_CLOSED], $stateFramePaths[PcmVisemeAnalyzer::VISEME_OPEN_VOWEL], $outputPath . '_vis_co33.jpg', 33);
+                if ($blendCo33 !== null) {
+                    $transitionBlends['closed_open_33'] = $blendCo33;
+                    $createdVisemeTemps[] = $blendCo33;
+                }
+                $blendCo67 = $this->createHalfBlendJpeg($stateFramePaths[PcmVisemeAnalyzer::VISEME_CLOSED], $stateFramePaths[PcmVisemeAnalyzer::VISEME_OPEN_VOWEL], $outputPath . '_vis_co67.jpg', 67);
+                if ($blendCo67 !== null) {
+                    $transitionBlends['closed_open_67'] = $blendCo67;
+                    $transitionBlends['closed_open'] = $blendCo67;
+                    $createdVisemeTemps[] = $blendCo67;
+                }
+                if ($stateFramePaths[PcmVisemeAnalyzer::VISEME_WIDE_SMILE_SPREAD] !== $stateFramePaths[PcmVisemeAnalyzer::VISEME_OPEN_VOWEL]) {
+                    $blendCs33 = $this->createHalfBlendJpeg($stateFramePaths[PcmVisemeAnalyzer::VISEME_CLOSED], $stateFramePaths[PcmVisemeAnalyzer::VISEME_WIDE_SMILE_SPREAD], $outputPath . '_vis_cs33.jpg', 33);
+                    if ($blendCs33 !== null) {
+                        $transitionBlends['closed_spread_33'] = $blendCs33;
+                        $createdVisemeTemps[] = $blendCs33;
+                    }
+                    $blendCs67 = $this->createHalfBlendJpeg($stateFramePaths[PcmVisemeAnalyzer::VISEME_CLOSED], $stateFramePaths[PcmVisemeAnalyzer::VISEME_WIDE_SMILE_SPREAD], $outputPath . '_vis_cs67.jpg', 67);
+                    if ($blendCs67 !== null) {
+                        $transitionBlends['closed_spread_67'] = $blendCs67;
+                        $transitionBlends['closed_spread'] = $blendCs67;
+                        $createdVisemeTemps[] = $blendCs67;
+                    }
+                } else {
+                    if ($blendCo33 !== null) {
+                        $transitionBlends['closed_spread_33'] = $blendCo33;
+                    }
+                    if ($blendCo67 !== null) {
+                        $transitionBlends['closed_spread_67'] = $blendCo67;
+                        $transitionBlends['closed_spread'] = $blendCo67;
+                    }
+                }
+
+                $segments = PcmVisemeAnalyzer::buildRunLengthSegments($visemeAnalysis, $stateFramePaths, $transitionBlends);
+                $manifest = PcmVisemeAnalyzer::formatFfconcatManifest($segments);
+                $concatListPath = $outputPath . '_visemes.ffconcat';
+
+                if ($manifest !== '' && @file_put_contents($concatListPath, $manifest) !== false) {
+                    $createdVisemeTemps[] = $concatListPath;
+
+                    /** @var list<string> $argsVis */
+                    $argsVis = [
+                        $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
+                        '-threads', (string)$ffmpegThreads,
+                        '-f', 'concat', '-safe', '0', '-i', $concatListPath,
+                    ];
+
+                    $voiceIdxV = 1;
+                    array_push($argsVis, '-i', (string)$effectiveAudioPath);
+                    $nextIdxV = 2;
+                    $musicIdxV = null;
+                    $capIdxV = null;
+                    if ($hasMusic) {
+                        $musicIdxV = $nextIdxV++;
+                        array_push($argsVis, '-i', (string)$musicAbsPath);
+                    }
+                    if ($hasCaption) {
+                        $capIdxV = $nextIdxV++;
+                        array_push($argsVis, '-i', (string)$captionAbsPath);
+                    }
+
+                    $filtersV = [
+                        sprintf(
+                            '[0:v]fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,format=yuv420p[vxf]',
+                            $videoFps,
+                            $srcW,
+                            $srcH,
+                            $srcW,
+                            $srcH
+                        ),
+                    ];
+
+                    $applyPushInV = ($ffmpegMode === 'lightweight') && ($cinematicPolish || $groupPhoto);
+                    $zoompanXV = $groupPhoto ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.016))' : 'iw/2-(iw/zoom/2)';
+                    $zoomExprV = sprintf("1+0.05*(1-cos(min(1,on/%d)*PI))/2", $totalFrames);
+
+                    if ($isStory) {
+                        $fgMaxW = max(240, $outW - 32);
+                        $fgMaxH = max(320, $outH - 64);
+                        $filtersV[] = '[vxf]split=2[sfg0][sbg0]';
+                        $filtersV[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
+                        $filtersV[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW, $fgMaxH);
+                        $storyComposeV = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
+                        if ($applyPushInV) {
+                            $storyComposeV .= sprintf(
+                                ",scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=%d,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.18",
+                                $zoomExprV,
+                                $zoompanXV,
+                                $outW,
+                                $outH,
+                                $videoFps
+                            );
+                        } else {
+                            $storyComposeV .= ',fade=t=in:st=0:d=0.18';
+                        }
+                        if ($capIdxV !== null) {
+                            $filtersV[] = $storyComposeV . '[vst]';
+                            $filtersV[] = sprintf('[%d:v]setsar=1[ov]', $capIdxV);
+                            $filtersV[] = sprintf('[vst][ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $overlayYOffset);
+                        } else {
+                            $filtersV[] = $storyComposeV . ',scale=out_range=tv,format=yuv420p[vout]';
+                        }
+                    } else {
+                        $motionTagV = '[vxf]';
+                        if ($applyPushInV) {
+                            $filtersV[] = sprintf(
+                                "[vxf]scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=%d,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.18[vpan]",
+                                $zoomExprV,
+                                $zoompanXV,
+                                $outW,
+                                $outH,
+                                $videoFps
+                            );
+                            $motionTagV = '[vpan]';
+                        } else {
+                            $filtersV[] = '[vxf]fade=t=in:st=0:d=0.18[vfade]';
+                            $motionTagV = '[vfade]';
+                        }
+                        if ($capIdxV !== null) {
+                            $filtersV[] = sprintf('[%d:v]setsar=1[ov]', $capIdxV);
+                            $filtersV[] = sprintf('%s[ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $motionTagV, $overlayYOffset);
+                        } else {
+                            $filtersV[] = $motionTagV . 'scale=out_range=tv,format=yuv420p[vout]';
+                        }
+                    }
+
+                    if ($musicIdxV !== null) {
+                        $filtersV[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdxV, $clipDurStr, $clipDurStr);
+                        $filtersV[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdxV, $musicMixVol, $fadeOutStart, $clipDurStr);
+                        $filtersV[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
+                    } else {
+                        $filtersV[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdxV, $clipDurStr, $clipDurStr);
+                    }
+
+                    array_push($argsVis, '-filter_complex', implode(';', $filtersV), '-map', '[vout]');
+                    array_push(
+                        $argsVis,
+                        '-c:v', 'libx264',
+                        '-profile:v', 'main',
+                        '-level:v', '3.1',
+                        '-preset', 'veryfast',
+                        '-crf', '20',
+                        '-r', (string)$videoFps,
+                        '-color_range', 'tv',
+                        '-pix_fmt', 'yuv420p',
+                        '-map', '[aout]',
+                        '-c:a', 'aac',
+                        '-profile:a', 'aac_low',
+                        '-b:a', '128k',
+                        '-ac', '2',
+                        '-ar', '44100'
+                    );
+                    array_push($argsVis, '-t', $clipDurStr, '-movflags', '+faststart', $outputPath);
+                    $ok = $this->runProcessWithTimeout($argsVis, 45);
+                }
+            }
+
+            if (!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) {
+                $choreo = $this->buildChoreographySequence($validFrames, $preset, $hasAudio, $targetDurationSec, $hasAudio ? $effectiveAudioPath : null);
+                $sequence = $choreo['sequence'];
+                $inputFps = $choreo['input_fps'];
+            }
+
+            if ((!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) && count($sequence) >= 2) {
+                $maxInputs = max(2, min(14, (int)floor($targetDurationSec / 0.34)));
+                $xfSeq = $sequence;
+                if (count($xfSeq) > $maxInputs) {
+                    $down = [];
+                    $lastIdx = count($xfSeq) - 1;
+                    for ($si = 0; $si < $maxInputs; $si++) {
+                        $pick = ($si === $maxInputs - 1) ? $lastIdx : (int)round(($si * $lastIdx) / max(1, $maxInputs - 1));
+                        $down[] = $xfSeq[$pick];
+                    }
+                    $xfSeq = $down;
+                }
+                if ($restoreBeforeFrame !== null) {
+                    array_unshift($xfSeq, $restoreBeforeFrame);
+                }
 
                 /** @var list<string> $args1 */
-                $args1 = [
-                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
-                    '-threads', (string)$ffmpegThreads,
-                    '-framerate', sprintf('%.3f', $inputFps),
-                    '-i', $seqPattern,
-                ];
-                $nextIdx = 1;
+                $args1 = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+                $n = count($xfSeq);
+                $isSerenePreset = in_array($preset, ['group_celebration', 'group_photo', 'warm_embrace', 'loving_gaze', 'vintage_heirloom'], true);
+                $xfadeDur = $isSerenePreset
+                    ? min(0.45, max(0.15, ($targetDurationSec / max(2, $n)) * 0.45))
+                    : min(0.30, max(0.10, ($targetDurationSec / max(2, $n)) * 0.40));
+                $stepDur = max($xfadeDur + 0.06, ($targetDurationSec - $xfadeDur) / max(1, $n));
+                foreach ($xfSeq as $idx => $fp) {
+                    $loopDur = ($idx === $n - 1) ? ($stepDur + $xfadeDur + 0.45) : ($stepDur + $xfadeDur + 0.05);
+                    array_push($args1, '-loop', '1', '-t', sprintf('%.3f', $loopDur), '-i', $fp);
+                }
+
+                $nextIdx = $n;
                 $voiceIdx = null;
                 $musicIdx = null;
                 $capIdx = null;
                 if ($hasAudio) {
                     $voiceIdx = $nextIdx++;
-                    $args1[] = '-i';
-                    $args1[] = (string)$effectiveAudioPath;
+                    array_push($args1, '-i', (string)$effectiveAudioPath);
                 }
                 if ($hasMusic) {
                     $musicIdx = $nextIdx++;
-                    $args1[] = '-i';
-                    $args1[] = (string)$musicAbsPath;
+                    array_push($args1, '-i', (string)$musicAbsPath);
                 }
                 if ($hasCaption) {
                     $capIdx = $nextIdx++;
-                    $args1[] = '-i';
-                    $args1[] = (string)$captionAbsPath;
+                    array_push($args1, '-i', (string)$captionAbsPath);
                 }
 
-                $filterParts = [];
+                $filters = [];
+                for ($i = 0; $i < $n; $i++) {
+                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=24,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $i);
+                }
+                $prev = '[v0]';
+                for ($i = 1; $i < $n; $i++) {
+                    $outTag = ($i === $n - 1) ? '[vxf]' : sprintf('[xf%d]', $i);
+                    $offset = $i * $stepDur;
+                    $filters[] = sprintf('%s[v%d]xfade=transition=fade:duration=%.3f:offset=%.3f%s', $prev, $i, $xfadeDur, max(0.05, $offset), $outTag);
+                    $prev = $outTag;
+                }
+
+                $applyPushIn = ($ffmpegMode === 'lightweight') && ($cinematicPolish || $groupPhoto || $preset !== 'none');
+                $zoompanX = $groupPhoto ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))' : 'iw/2-(iw/zoom/2)';
+                $zoomAmp = $preset === 'vintage_heirloom' ? '0.04' : ($isSerenePreset ? '0.05' : '0.06');
+                $zoomExpr = sprintf("1+%s*(1-cos(min(1,on/%d)*PI))/2", $zoomAmp, $totalFrames);
                 if ($isStory) {
-                    // 9:16 WhatsApp Story vertical canvas: blurred warm heritage backdrop + framed museum-grade inset subject
                     $fgMaxW = max(240, $outW - 32);
                     $fgMaxH = max(320, $outH - 64);
-                    $filterParts[] = sprintf('[0:v]%s,split=2[fg0][bg0]', $motionChain);
-                    $filterParts[] = sprintf('[bg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[bg]', $outW, $outH, $outW, $outH);
-                    $filterParts[] = sprintf('[fg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[fg]', $fgMaxW, $fgMaxH);
-                    $storyCompose = "[bg][fg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
-                    if ($cinematicPolish || $groupPhoto) {
-                        $storyX = $groupPhoto
-                            ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))'
-                            : 'iw/2-(iw/zoom/2)';
+                    $filters[] = '[vxf]split=2[sfg0][sbg0]';
+                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
+                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW, $fgMaxH);
+                    $storyCompose = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
+                    if ($applyPushIn) {
                         $storyCompose .= sprintf(
-                            ",scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28",
-                            $storyX,
+                            ",scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.22",
+                            $zoomExpr,
+                            $zoompanX,
                             $outW,
                             $outH
                         );
                     } else {
-                        $storyCompose .= ',fade=t=in:st=0:d=0.28';
+                        $storyCompose .= ',fade=t=in:st=0:d=0.22';
                     }
                     if ($capIdx !== null) {
-                        $filterParts[] = $storyCompose . '[vmotion]';
-                        $filterParts[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
-                        $filterParts[] = '[vmotion][ov]overlay=0:H-h-56:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]';
+                        $filters[] = $storyCompose . '[vst]';
+                        $filters[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
+                        $filters[] = sprintf('[vst][ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $overlayYOffset);
                     } else {
-                        $filterParts[] = $storyCompose . ',scale=out_range=tv,format=yuv420p[vout]';
+                        $filters[] = $storyCompose . ',scale=out_range=tv,format=yuv420p[vout]';
                     }
                 } else {
-                    $vfBase = $motionChain;
-                    if ($cinematicPolish || $groupPhoto) {
-                        // 2x Lanczos supersampling + sinusoidal ease-in-out push-in + subtle horizontal parallax drift
-                        $panX = $groupPhoto
-                            ? '(iw-iw/zoom)*(0.5+0.18*sin(on*0.022))'
-                            : 'iw/2-(iw/zoom/2)';
-                        $vfBase .= sprintf(
-                            ",scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28",
-                            $panX,
+                    $motionTag = '[vxf]';
+                    if ($applyPushIn) {
+                        $filters[] = sprintf(
+                            "[vxf]scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.22[vpan]",
+                            $zoomExpr,
+                            $zoompanX,
                             $outW,
                             $outH
                         );
+                        $motionTag = '[vpan]';
                     } else {
-                        $vfBase .= ',fade=t=in:st=0:d=0.28';
+                        $filters[] = '[vxf]fade=t=in:st=0:d=0.22[vfade]';
+                        $motionTag = '[vfade]';
                     }
                     if ($capIdx !== null) {
-                        $filterParts[] = sprintf('[0:v]%s[vmotion]', $vfBase);
-                        $filterParts[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
-                        $filterParts[] = '[vmotion][ov]overlay=0:H-h-8:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]';
+                        $filters[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
+                        $filters[] = sprintf('%s[ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $motionTag, $overlayYOffset);
                     } else {
-                        $filterParts[] = sprintf('[0:v]%s,scale=out_range=tv,format=yuv420p[vout]', $vfBase);
+                        $filters[] = $motionTag . 'scale=out_range=tv,format=yuv420p[vout]';
                     }
                 }
 
                 $audioMap = null;
                 if ($voiceIdx !== null && $musicIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdx, $clipDurStr, $clipDurStr);
-                    $filterParts[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdx, $clipDurStr);
-                    $filterParts[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
+                    $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdx, $clipDurStr, $clipDurStr);
+                    $filters[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdx, $musicMixVol, $fadeOutStart, $clipDurStr);
+                    $filters[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
                     $audioMap = '[aout]';
                 } elseif ($voiceIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx, $clipDurStr, $clipDurStr);
+                    $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx, $clipDurStr, $clipDurStr);
                     $audioMap = '[aout]';
                 } elseif ($musicIdx !== null) {
-                    $filterParts[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx, $clipDurStr);
+                    $filters[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx, $musicMixVol, $fadeOutStart, $clipDurStr);
                     $audioMap = '[aout]';
                 }
 
-                array_push($args1, '-filter_complex', implode(';', $filterParts), '-map', '[vout]');
+                array_push($args1, '-filter_complex', implode(';', $filters), '-map', '[vout]');
                 array_push(
                     $args1,
                     '-c:v', 'libx264',
@@ -1450,122 +2140,80 @@ final class LivingMotionVideoService
                 $ok = $this->runProcessWithTimeout($args1, 45);
             }
 
-            if (!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) {
-                // Smooth multi-input xfade dissolve fallback (capped to <=18 inputs to protect memory & stay duration-accurate)
-                $xfSeq = $sequence;
-                if (count($xfSeq) > 18) {
-                    $stride = (int)ceil(count($xfSeq) / 18);
-                    $down = [];
-                    for ($si = 0; $si < count($xfSeq); $si += $stride) {
-                        $down[] = $xfSeq[$si];
+            if ((!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) && count($sequence) >= 2) {
+                foreach ($sequence as $idx => $srcPath) {
+                    $destSeq = sprintf('%s%03d.jpg', $seqPrefix, $idx);
+                    if (@copy($srcPath, $destSeq)) {
+                        $createdSeqFiles[] = $destSeq;
                     }
-                    if (end($down) !== end($xfSeq)) {
-                        $down[] = $xfSeq[count($xfSeq) - 1];
-                    }
-                    $xfSeq = $down;
                 }
+            }
+
+            if ((!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) && count($createdSeqFiles) >= 2) {
+                // Step 2: Lightweight image-sequence dissolve fallback (zero zoompan/minterpolate, guaranteed bounded output)
                 /** @var list<string> $args2 */
-                $args2 = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
-                $n = count($xfSeq);
-                $segDur = max(0.18, $targetDurationSec / $n);
-                $xfadeDur = min(0.42, $segDur * 0.45);
-                foreach ($xfSeq as $fp) {
-                    array_push($args2, '-loop', '1', '-t', sprintf('%.3f', $segDur + $xfadeDur), '-i', $fp);
-                }
-                $nextIdx = $n;
+                $args2 = [
+                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
+                    '-threads', (string)$ffmpegThreads,
+                    '-framerate', sprintf('%.3f', $inputFps),
+                    '-i', $seqPattern,
+                ];
+                $nextIdx2 = 1;
                 $voiceIdx2 = null;
                 $musicIdx2 = null;
                 $capIdx2 = null;
                 if ($hasAudio) {
-                    $voiceIdx2 = $nextIdx++;
-                    array_push($args2, '-i', (string)$effectiveAudioPath);
+                    $voiceIdx2 = $nextIdx2++;
+                    $args2[] = '-i';
+                    $args2[] = (string)$effectiveAudioPath;
                 }
                 if ($hasMusic) {
-                    $musicIdx2 = $nextIdx++;
-                    array_push($args2, '-i', (string)$musicAbsPath);
+                    $musicIdx2 = $nextIdx2++;
+                    $args2[] = '-i';
+                    $args2[] = (string)$musicAbsPath;
                 }
                 if ($hasCaption) {
-                    $capIdx2 = $nextIdx++;
-                    array_push($args2, '-i', (string)$captionAbsPath);
+                    $capIdx2 = $nextIdx2++;
+                    $args2[] = '-i';
+                    $args2[] = (string)$captionAbsPath;
                 }
-                $filters = [];
-                for ($i = 0; $i < $n; $i++) {
-                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=24,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $i);
-                }
-                $prev = '[v0]';
-                $offset = $segDur;
-                for ($i = 1; $i < $n; $i++) {
-                    $outTag = ($i === $n - 1) ? '[vxf]' : sprintf('[xf%d]', $i);
-                    $filters[] = sprintf('%s[v%d]xfade=transition=dissolve:duration=%.3f:offset=%.3f%s', $prev, $i, $xfadeDur, max(0.1, $offset), $outTag);
-                    $prev = $outTag;
-                    $offset += $segDur;
-                }
+                $filters2 = [];
                 if ($isStory) {
                     $fgMaxW2 = max(240, $outW - 32);
                     $fgMaxH2 = max(320, $outH - 64);
-                    $filters[] = '[vxf]split=2[sfg0][sbg0]';
-                    $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
-                    $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW2, $fgMaxH2);
-                    $storyCompose2 = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
-                    if ($cinematicPolish || $groupPhoto) {
-                        $storyX2 = $groupPhoto
-                            ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))'
-                            : 'iw/2-(iw/zoom/2)';
-                        $storyCompose2 .= sprintf(
-                            ",scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28",
-                            $storyX2,
-                            $outW,
-                            $outH
-                        );
-                    } else {
-                        $storyCompose2 .= ',fade=t=in:st=0:d=0.28';
-                    }
+                    $filters2[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24:interp_start=0:interp_end=255:scene=100,split=2[fg20][bg20]', $srcW, $srcH, $srcW, $srcH);
+                    $filters2[] = sprintf('[bg20]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,eq=brightness=-0.22[bg2]', $outW, $outH, $outW, $outH);
+                    $filters2[] = sprintf('[fg20]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[fg2]', $fgMaxW2, $fgMaxH2);
                     if ($capIdx2 !== null) {
-                        $filters[] = $storyCompose2 . '[vst]';
-                        $filters[] = sprintf('[%d:v]setsar=1[ov2]', $capIdx2);
-                        $filters[] = '[vst][ov2]overlay=0:H-h-56:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]';
+                        $filters2[] = '[bg2][fg2]overlay=(W-w)/2:(H-h)/2[vm2]';
+                        $filters2[] = sprintf('[%d:v]setsar=1[ov2]', $capIdx2);
+                        $filters2[] = sprintf('[vm2][ov2]overlay=0:H-h-%d:eof_action=repeat,format=yuv420p[vout]', $overlayYOffset);
                     } else {
-                        $filters[] = $storyCompose2 . ',scale=out_range=tv,format=yuv420p[vout]';
+                        $filters2[] = '[bg2][fg2]overlay=(W-w)/2:(H-h)/2,format=yuv420p[vout]';
                     }
                 } else {
-                    $motionTag = '[vxf]';
-                    if ($cinematicPolish || $groupPhoto) {
-                        $xExpr = $groupPhoto
-                            ? '(iw-iw/zoom)*(0.5+0.18*sin(on*0.022))'
-                            : 'iw/2-(iw/zoom/2)';
-                        $filters[] = sprintf(
-                            "[vxf]scale=w=iw*2:h=ih*2:flags=lanczos,zoompan=z='1+0.055*(1-cos(min(1,on/150)*PI))/2':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,unsharp=3:3:0.35:3:3:0.0,eq=contrast=1.03:saturation=1.05:gamma=1.01,fade=t=in:st=0:d=0.28[vpan]",
-                            $xExpr,
-                            $outW,
-                            $outH
-                        );
-                        $motionTag = '[vpan]';
-                    } else {
-                        $filters[] = '[vxf]fade=t=in:st=0:d=0.28[vfade]';
-                        $motionTag = '[vfade]';
-                    }
                     if ($capIdx2 !== null) {
-                        $filters[] = sprintf('[%d:v]setsar=1[ov2]', $capIdx2);
-                        $filters[] = sprintf('%s[ov2]overlay=0:H-h-8:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $motionTag);
+                        $filters2[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24:interp_start=0:interp_end=255:scene=100[vm2]', $outW, $outH, $outW, $outH);
+                        $filters2[] = sprintf('[%d:v]setsar=1[ov2]', $capIdx2);
+                        $filters2[] = sprintf('[vm2][ov2]overlay=0:H-h-%d:eof_action=repeat,format=yuv420p[vout]', $overlayYOffset);
                     } else {
-                        $filters[] = $motionTag . 'scale=out_range=tv,format=yuv420p[vout]';
+                        $filters2[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24:interp_start=0:interp_end=255:scene=100,format=yuv420p[vout]', $outW, $outH, $outW, $outH);
                     }
                 }
-
                 $audioMap2 = null;
                 if ($voiceIdx2 !== null && $musicIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdx2, $clipDurStr, $clipDurStr);
-                    $filters[] = sprintf('[%d:a]volume=0.16,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdx2, $clipDurStr);
-                    $filters[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
+                    $filters2[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va2]', $voiceIdx2, $clipDurStr, $clipDurStr);
+                    $filters2[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[ma2]', $musicIdx2, $musicMixVol, $fadeOutStart, $clipDurStr);
+                    $filters2[] = sprintf('[va2][ma2]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
                     $audioMap2 = '[aout]';
                 } elseif ($voiceIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx2, $clipDurStr, $clipDurStr);
+                    $filters2[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx2, $clipDurStr, $clipDurStr);
                     $audioMap2 = '[aout]';
                 } elseif ($musicIdx2 !== null) {
-                    $filters[] = sprintf('[%d:a]volume=0.28,afade=t=in:st=0:d=0.25,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx2, $clipDurStr);
+                    $filters2[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx2, $musicMixVol, $fadeOutStart, $clipDurStr);
                     $audioMap2 = '[aout]';
                 }
-                array_push($args2, '-filter_complex', implode(';', $filters), '-map', '[vout]');
+                array_push($args2, '-filter_complex', implode(';', $filters2), '-map', '[vout]');
                 if ($audioMap2 !== null) {
                     array_push($args2, '-map', $audioMap2, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100');
                 } else {
@@ -1573,93 +2221,6 @@ final class LivingMotionVideoService
                 }
                 array_push(
                     $args2,
-                    '-c:v', 'libx264',
-                    '-profile:v', 'main',
-                    '-level:v', '3.1',
-                    '-preset', 'veryfast',
-                    '-crf', '21',
-                    '-r', '24',
-                    '-color_range', 'tv',
-                    '-pix_fmt', 'yuv420p',
-                    '-t', $clipDurStr,
-                    '-movflags', '+faststart',
-                    $outputPath
-                );
-                $ok = $this->runProcessWithTimeout($args2, 45);
-            }
-
-            if ((!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) && count($createdSeqFiles) >= 2) {
-                // Step 3: Stripped-down deterministic minimal fallback (no zoompan/vignette/unsharp)
-                /** @var list<string> $args3 */
-                $args3 = [
-                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
-                    '-threads', (string)$ffmpegThreads,
-                    '-framerate', sprintf('%.3f', $inputFps),
-                    '-i', $seqPattern,
-                ];
-                $nextIdx3 = 1;
-                $voiceIdx3 = null;
-                $musicIdx3 = null;
-                $capIdx3 = null;
-                if ($hasAudio) {
-                    $voiceIdx3 = $nextIdx3++;
-                    $args3[] = '-i';
-                    $args3[] = (string)$effectiveAudioPath;
-                }
-                if ($hasMusic) {
-                    $musicIdx3 = $nextIdx3++;
-                    $args3[] = '-i';
-                    $args3[] = (string)$musicAbsPath;
-                }
-                if ($hasCaption) {
-                    $capIdx3 = $nextIdx3++;
-                    $args3[] = '-i';
-                    $args3[] = (string)$captionAbsPath;
-                }
-                $filters3 = [];
-                if ($isStory) {
-                    $fgMaxW3 = max(240, $outW - 32);
-                    $fgMaxH3 = max(320, $outH - 64);
-                    $filters3[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24,split=2[fg30][bg30]', $srcW, $srcH, $srcW, $srcH);
-                    $filters3[] = sprintf('[bg30]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,eq=brightness=-0.22[bg3]', $outW, $outH, $outW, $outH);
-                    $filters3[] = sprintf('[fg30]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[fg3]', $fgMaxW3, $fgMaxH3);
-                    if ($capIdx3 !== null) {
-                        $filters3[] = '[bg3][fg3]overlay=(W-w)/2:(H-h)/2[vm3]';
-                        $filters3[] = sprintf('[%d:v]setsar=1[ov3]', $capIdx3);
-                        $filters3[] = '[vm3][ov3]overlay=0:H-h-56:eof_action=repeat,format=yuv420p[vout]';
-                    } else {
-                        $filters3[] = '[bg3][fg3]overlay=(W-w)/2:(H-h)/2,format=yuv420p[vout]';
-                    }
-                } else {
-                    if ($capIdx3 !== null) {
-                        $filters3[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24[vm3]', $outW, $outH, $outW, $outH);
-                        $filters3[] = sprintf('[%d:v]setsar=1[ov3]', $capIdx3);
-                        $filters3[] = '[vm3][ov3]overlay=0:H-h-8:eof_action=repeat,format=yuv420p[vout]';
-                    } else {
-                        $filters3[] = sprintf('[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,framerate=fps=24,format=yuv420p[vout]', $outW, $outH, $outW, $outH);
-                    }
-                }
-                $audioMap3 = null;
-                if ($voiceIdx3 !== null && $musicIdx3 !== null) {
-                    $filters3[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va3]', $voiceIdx3, $clipDurStr, $clipDurStr);
-                    $filters3[] = sprintf('[%d:a]volume=0.16,atrim=0:%s,asetpts=PTS-STARTPTS[ma3]', $musicIdx3, $clipDurStr);
-                    $filters3[] = sprintf('[va3][ma3]amix=inputs=2:duration=first:dropout_transition=2,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
-                    $audioMap3 = '[aout]';
-                } elseif ($voiceIdx3 !== null) {
-                    $filters3[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx3, $clipDurStr, $clipDurStr);
-                    $audioMap3 = '[aout]';
-                } elseif ($musicIdx3 !== null) {
-                    $filters3[] = sprintf('[%d:a]volume=0.28,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx3, $clipDurStr);
-                    $audioMap3 = '[aout]';
-                }
-                array_push($args3, '-filter_complex', implode(';', $filters3), '-map', '[vout]');
-                if ($audioMap3 !== null) {
-                    array_push($args3, '-map', $audioMap3, '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100');
-                } else {
-                    array_push($args3, '-an');
-                }
-                array_push(
-                    $args3,
                     '-c:v', 'libx264',
                     '-profile:v', 'main',
                     '-level:v', '3.1',
@@ -1672,11 +2233,14 @@ final class LivingMotionVideoService
                     '-movflags', '+faststart',
                     $outputPath
                 );
-                $ok = $this->runProcessWithTimeout($args3, 30);
+                $ok = $this->runProcessWithTimeout($args2, 30);
             }
         } finally {
             foreach ($createdSeqFiles as $tmpF) {
                 @unlink($tmpF);
+            }
+            foreach ($createdVisemeTemps as $tmpV) {
+                @unlink($tmpV);
             }
             if ($normalisedVoicePath !== null && is_file($normalisedVoicePath)) {
                 @unlink($normalisedVoicePath);
@@ -1693,7 +2257,471 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Map real audio energy envelope & zero-crossing rate into closed/open/spread/round lip-sync frames.
+     * Compile 2 to 5 ordered gallery/portrait photos into a cohesive 12-20s H.264 Main L3.1 MP4 Memory Reel
+     * using lightweight single-still zoompan Ken Burns motion and smooth xfade=transition=fade (never dissolve),
+     * Namecheap-safe thread capping, bounded audio mixing, and the unified caption/brand card.
+     *
+     * @param list<string>         $photoPaths Ordered absolute file paths (2 to 5 photos)
+     * @param array<string, mixed> $options
+     */
+    public function compileMemoryReelMp4(array $photoPaths, ?string $audioPath, string $outputPath, array $options = []): bool
+    {
+        $ffmpeg = self::resolveFfmpegBinary();
+        $validPhotos = array_values(array_filter(
+            $photoPaths,
+            static fn(string $p): bool => is_file($p) && filesize($p) > 0
+        ));
+        $photoCount = count($validPhotos);
+        if ($ffmpeg === null || $photoCount < self::MEMORY_REEL_MIN_PHOTOS || $photoCount > self::MEMORY_REEL_MAX_PHOTOS) {
+            return false;
+        }
+
+        $musicBed = self::sanitiseMusicBed((string)($options['music_bed'] ?? 'none'));
+        $burnCaptions = (bool)($options['burn_captions'] ?? false);
+        $captionText = trim((string)($options['caption_text'] ?? ''));
+        $outputFormat = self::sanitiseOutputFormat((string)($options['output_format'] ?? 'portrait'));
+        $ffmpegThreads = self::resolveFfmpegThreads();
+        $isStory = $outputFormat === 'story_9_16';
+
+        $srcW = FamilyPortraitSynthesisService::TARGET_WIDTH;
+        $srcH = FamilyPortraitSynthesisService::TARGET_HEIGHT;
+        $outW = $isStory ? self::OUTPUT_FORMATS['story_9_16']['width'] : $srcW;
+        $outH = $isStory ? self::OUTPUT_FORMATS['story_9_16']['height'] : $srcH;
+
+        $hasAudio = is_string($audioPath) && $audioPath !== '' && is_file($audioPath) && filesize($audioPath) > 0;
+        $normalisedVoicePath = null;
+        $effectiveAudioPath = $audioPath;
+        if ($hasAudio) {
+            $ext = strtolower(pathinfo((string)$audioPath, PATHINFO_EXTENSION));
+            if ($ext !== 'wav' || $this->probeAudioDurationSec((string)$audioPath) === null) {
+                $normCand = $this->normaliseAudioToWav((string)$audioPath, $outputPath . '_reel_voice_norm.wav');
+                if ($normCand !== null) {
+                    $normalisedVoicePath = $normCand;
+                    $effectiveAudioPath = $normCand;
+                }
+            }
+        }
+
+        $probedAudioDur = $hasAudio ? $this->probeAudioDurationSec((string)$effectiveAudioPath) : null;
+        $audioDur = ($probedAudioDur !== null && $probedAudioDur > 0.1) ? $probedAudioDur : 0.0;
+        $defaultDurationMap = [
+            2 => 12.0,
+            3 => 14.0,
+            4 => 16.5,
+            5 => 19.0,
+        ];
+        $targetDurationSec = $audioDur > 0.1
+            ? max(12.0, min(20.0, round($audioDur + 1.0, 2)))
+            : $defaultDurationMap[$photoCount];
+
+        $fps = 24;
+        $xfadeDur = 0.65;
+        $clipDur = ($targetDurationSec + ($photoCount - 1) * $xfadeDur) / $photoCount;
+        $clipFrames = max(48, (int)ceil($clipDur * $fps) + 2);
+        $stepOffset = max(0.50, $clipDur - $xfadeDur);
+        $clipDurStr = sprintf('%.2f', $targetDurationSec);
+        $fadeOutStart = sprintf('%.2f', max(0.30, $targetDurationSec - 0.80));
+
+        $effectiveMusicBed = $musicBed !== 'none' ? $musicBed : ($hasAudio ? 'warm_piano' : 'none');
+        $musicMixVol = $musicBed !== 'none' ? ($hasAudio ? '0.12' : '0.45') : '0.06';
+
+        $musicAbsPath = null;
+        if ($effectiveMusicBed !== 'none') {
+            $musicWav = self::generateAmbientMusicWav($effectiveMusicBed, $targetDurationSec + 0.8);
+            if ($musicWav !== null) {
+                $musicCandidate = $outputPath . '_reel_bgm.wav';
+                if (@file_put_contents($musicCandidate, $musicWav) !== false) {
+                    $musicAbsPath = $musicCandidate;
+                }
+            }
+        }
+        $hasMusic = $musicAbsPath !== null && is_file($musicAbsPath) && filesize($musicAbsPath) > 0;
+
+        $captionAbsPath = null;
+        $overlayPng = ($burnCaptions && $captionText !== '')
+            ? self::renderCaptionOverlayPng($captionText, $outW, $isStory ? 196 : 172)
+            : self::renderBrandWatermarkPng($outW, 56, self::BRAND_WATERMARK_TEXT, $isStory);
+        if ($overlayPng !== null) {
+            $capCandidate = $outputPath . '_reel_cap.png';
+            if (@file_put_contents($capCandidate, $overlayPng) !== false) {
+                $captionAbsPath = $capCandidate;
+            }
+        }
+        $hasCaption = $captionAbsPath !== null && is_file($captionAbsPath) && filesize($captionAbsPath) > 0;
+        $overlayYOffset = $isStory ? 32 : 0;
+
+        $ok = false;
+        try {
+            // Primary lightweight pass: single-still inputs + zoompan Ken Burns + smooth xfade=transition=fade
+            /** @var list<string> $args */
+            $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+            foreach ($validPhotos as $photoAbs) {
+                array_push($args, '-i', $photoAbs);
+            }
+
+            $nextIdx = $photoCount;
+            $voiceIdx = null;
+            $musicIdx = null;
+            $capIdx = null;
+            if ($hasAudio) {
+                $voiceIdx = $nextIdx++;
+                array_push($args, '-i', (string)$effectiveAudioPath);
+            }
+            if ($hasMusic) {
+                $musicIdx = $nextIdx++;
+                array_push($args, '-i', (string)$musicAbsPath);
+            }
+            if ($hasCaption) {
+                $capIdx = $nextIdx++;
+                array_push($args, '-i', (string)$captionAbsPath);
+            }
+
+            $filters = [];
+            $preW = $srcW * 2;
+            $preH = $srcH * 2;
+            $maxPanFrame = max(24, $clipFrames - 1);
+            for ($i = 0; $i < $photoCount; $i++) {
+                $motionIdx = $i % 5;
+                if ($motionIdx === 0) {
+                    $zpExpr = sprintf(
+                        "zoompan=z='1+0.06*(1-cos(min(1,on/%d)*PI))/2':x='iw/2-(iw/zoom/2)':y='ih*0.44-(ih/zoom/2)':d=%d:s=%dx%d:fps=%d",
+                        $maxPanFrame,
+                        $clipFrames,
+                        $srcW,
+                        $srcH,
+                        $fps
+                    );
+                } elseif ($motionIdx === 1) {
+                    $zpExpr = sprintf(
+                        "zoompan=z='1.06-0.06*(1-cos(min(1,on/%d)*PI))/2':x='iw/2-(iw/zoom/2)':y='ih*0.44-(ih/zoom/2)':d=%d:s=%dx%d:fps=%d",
+                        $maxPanFrame,
+                        $clipFrames,
+                        $srcW,
+                        $srcH,
+                        $fps
+                    );
+                } elseif ($motionIdx === 2) {
+                    $zpExpr = sprintf(
+                        "zoompan=z='1.06':x='(iw-iw/zoom)*min(1,on/%d)':y='ih*0.44-(ih/zoom/2)':d=%d:s=%dx%d:fps=%d",
+                        $maxPanFrame,
+                        $clipFrames,
+                        $srcW,
+                        $srcH,
+                        $fps
+                    );
+                } elseif ($motionIdx === 3) {
+                    $zpExpr = sprintf(
+                        "zoompan=z='1.06':x='(iw-iw/zoom)*(1-min(1,on/%d))':y='ih*0.44-(ih/zoom/2)':d=%d:s=%dx%d:fps=%d",
+                        $maxPanFrame,
+                        $clipFrames,
+                        $srcW,
+                        $srcH,
+                        $fps
+                    );
+                } else {
+                    $zpExpr = sprintf(
+                        "zoompan=z='1.01+0.06*(1-cos(min(1,on/%d)*PI))/2':x='iw/2-(iw/zoom/2)':y='ih*0.42-(ih/zoom/2)':d=%d:s=%dx%d:fps=%d",
+                        $maxPanFrame,
+                        $clipFrames,
+                        $srcW,
+                        $srcH,
+                        $fps
+                    );
+                }
+
+                $filters[] = sprintf(
+                    '[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,%s,setsar=1,fps=%d,format=yuv420p,setpts=PTS-STARTPTS[v%d]',
+                    $i,
+                    $preW,
+                    $preH,
+                    $preW,
+                    $preH,
+                    $zpExpr,
+                    $fps,
+                    $i
+                );
+            }
+
+            $prev = '[v0]';
+            for ($i = 1; $i < $photoCount; $i++) {
+                $outTag = ($i === $photoCount - 1) ? '[vxf]' : sprintf('[xf%d]', $i);
+                $offset = $i * $stepOffset;
+                $filters[] = sprintf(
+                    '%s[v%d]xfade=transition=fade:duration=%.3f:offset=%.3f%s',
+                    $prev,
+                    $i,
+                    $xfadeDur,
+                    max(0.20, $offset),
+                    $outTag
+                );
+                $prev = $outTag;
+            }
+
+            if ($isStory) {
+                $fgMaxW = max(240, $outW - 32);
+                $fgMaxH = max(320, $outH - 64);
+                $filters[] = '[vxf]split=2[sfg0][sbg0]';
+                $filters[] = sprintf('[sbg0]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,boxblur=28:5,eq=brightness=-0.22:saturation=1.22[sbg]', $outW, $outH, $outW, $outH);
+                $filters[] = sprintf('[sfg0]scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=rgba,pad=iw+4:ih+4:2:2:color=0xf59e0b@0.55[sfg]', $fgMaxW, $fgMaxH);
+                $storyCompose = '[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2),eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.25';
+                if ($capIdx !== null) {
+                    $filters[] = $storyCompose . '[vst]';
+                    $filters[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
+                    $filters[] = sprintf('[vst][ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $overlayYOffset);
+                } else {
+                    $filters[] = $storyCompose . ',scale=out_range=tv,format=yuv420p[vout]';
+                }
+            } else {
+                $baseChain = '[vxf]vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.25';
+                if ($capIdx !== null) {
+                    $filters[] = $baseChain . '[vbase]';
+                    $filters[] = sprintf('[%d:v]setsar=1[ov]', $capIdx);
+                    $filters[] = sprintf('[vbase][ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $overlayYOffset);
+                } else {
+                    $filters[] = $baseChain . ',scale=out_range=tv,format=yuv420p[vout]';
+                }
+            }
+
+            $audioMap = null;
+            if ($voiceIdx !== null && $musicIdx !== null) {
+                $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va]', $voiceIdx, $clipDurStr, $clipDurStr);
+                $filters[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[ma]', $musicIdx, $musicMixVol, $fadeOutStart, $clipDurStr);
+                $filters[] = sprintf('[va][ma]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
+                $audioMap = '[aout]';
+            } elseif ($voiceIdx !== null) {
+                $filters[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx, $clipDurStr, $clipDurStr);
+                $audioMap = '[aout]';
+            } elseif ($musicIdx !== null) {
+                $filters[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx, $musicMixVol, $fadeOutStart, $clipDurStr);
+                $audioMap = '[aout]';
+            }
+
+            array_push($args, '-filter_complex', implode(';', $filters), '-map', '[vout]');
+            array_push(
+                $args,
+                '-c:v', 'libx264',
+                '-profile:v', 'main',
+                '-level:v', '3.1',
+                '-preset', 'veryfast',
+                '-crf', '20',
+                '-r', (string)$fps,
+                '-color_range', 'tv',
+                '-pix_fmt', 'yuv420p'
+            );
+            if ($audioMap !== null) {
+                array_push($args, '-map', $audioMap, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100');
+            } else {
+                array_push($args, '-an');
+            }
+            array_push($args, '-t', $clipDurStr, '-movflags', '+faststart', $outputPath);
+            $ok = $this->runProcessWithTimeout($args, 60);
+
+            if (!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) {
+                // Lightweight fallback pass without zoompan using -loop 1 + smooth xfade=transition=fade
+                /** @var list<string> $argsFb */
+                $argsFb = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+                $loopSec = sprintf('%.3f', $clipDur + 0.35);
+                foreach ($validPhotos as $photoAbs) {
+                    array_push($argsFb, '-loop', '1', '-t', $loopSec, '-i', $photoAbs);
+                }
+                $nextIdx2 = $photoCount;
+                $voiceIdx2 = null;
+                $musicIdx2 = null;
+                $capIdx2 = null;
+                if ($hasAudio) {
+                    $voiceIdx2 = $nextIdx2++;
+                    array_push($argsFb, '-i', (string)$effectiveAudioPath);
+                }
+                if ($hasMusic) {
+                    $musicIdx2 = $nextIdx2++;
+                    array_push($argsFb, '-i', (string)$musicAbsPath);
+                }
+                if ($hasCaption) {
+                    $capIdx2 = $nextIdx2++;
+                    array_push($argsFb, '-i', (string)$captionAbsPath);
+                }
+
+                $filters2 = [];
+                for ($i = 0; $i < $photoCount; $i++) {
+                    $filters2[] = sprintf(
+                        '[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=%d,format=yuv420p,setpts=PTS-STARTPTS[v%d]',
+                        $i,
+                        $outW,
+                        $outH,
+                        $outW,
+                        $outH,
+                        $fps,
+                        $i
+                    );
+                }
+                $prev2 = '[v0]';
+                for ($i = 1; $i < $photoCount; $i++) {
+                    $outTag2 = ($i === $photoCount - 1) ? '[vxf]' : sprintf('[xf%d]', $i);
+                    $filters2[] = sprintf(
+                        '%s[v%d]xfade=transition=fade:duration=%.3f:offset=%.3f%s',
+                        $prev2,
+                        $i,
+                        $xfadeDur,
+                        max(0.20, $i * $stepOffset),
+                        $outTag2
+                    );
+                    $prev2 = $outTag2;
+                }
+                if ($capIdx2 !== null) {
+                    $filters2[] = sprintf('[%d:v]setsar=1[ov]', $capIdx2);
+                    $filters2[] = sprintf('[vxf][ov]overlay=0:H-h-%d:eof_action=repeat,scale=out_range=tv,format=yuv420p[vout]', $overlayYOffset);
+                } else {
+                    $filters2[] = '[vxf]scale=out_range=tv,format=yuv420p[vout]';
+                }
+                $audioMap2 = null;
+                if ($voiceIdx2 !== null && $musicIdx2 !== null) {
+                    $filters2[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[va2]', $voiceIdx2, $clipDurStr, $clipDurStr);
+                    $filters2[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[ma2]', $musicIdx2, $musicMixVol, $fadeOutStart, $clipDurStr);
+                    $filters2[] = sprintf('[va2][ma2]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $clipDurStr);
+                    $audioMap2 = '[aout]';
+                } elseif ($voiceIdx2 !== null) {
+                    $filters2[] = sprintf('[%d:a]apad=whole_dur=%s,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $voiceIdx2, $clipDurStr, $clipDurStr);
+                    $audioMap2 = '[aout]';
+                } elseif ($musicIdx2 !== null) {
+                    $filters2[] = sprintf('[%d:a]volume=%s,afade=t=in:st=0:d=0.80,afade=t=out:st=%s:d=0.80,atrim=0:%s,asetpts=PTS-STARTPTS[aout]', $musicIdx2, $musicMixVol, $fadeOutStart, $clipDurStr);
+                    $audioMap2 = '[aout]';
+                }
+
+                array_push($argsFb, '-filter_complex', implode(';', $filters2), '-map', '[vout]');
+                if ($audioMap2 !== null) {
+                    array_push($argsFb, '-map', $audioMap2, '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ac', '2', '-ar', '44100');
+                } else {
+                    array_push($argsFb, '-an');
+                }
+                array_push(
+                    $argsFb,
+                    '-c:v', 'libx264',
+                    '-profile:v', 'main',
+                    '-level:v', '3.1',
+                    '-preset', 'veryfast',
+                    '-crf', '22',
+                    '-r', (string)$fps,
+                    '-color_range', 'tv',
+                    '-pix_fmt', 'yuv420p',
+                    '-t', $clipDurStr,
+                    '-movflags', '+faststart',
+                    $outputPath
+                );
+                $ok = $this->runProcessWithTimeout($argsFb, 45);
+            }
+        } finally {
+            if ($normalisedVoicePath !== null && is_file($normalisedVoicePath)) {
+                @unlink($normalisedVoicePath);
+            }
+            if ($musicAbsPath !== null) {
+                @unlink($musicAbsPath);
+            }
+            if ($captionAbsPath !== null) {
+                @unlink($captionAbsPath);
+            }
+        }
+
+        return $ok && is_file($outputPath) && filesize($outputPath) >= 1024;
+    }
+
+    /**
+     * Analyze any voice audio file (Gemini TTS WAV or uploaded WAV/WebM/MP3/M4A/OGG) at exact video framerate
+     * into a smoothed per-frame RMS + ZCR + low/high energy viseme timeline.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function analyzeAudioVisemeTimeline(
+        string $audioPath,
+        ?float $targetDurationSec = null,
+        float $fps = PcmVisemeAnalyzer::DEFAULT_FPS
+    ): ?array {
+        if (!is_file($audioPath) || filesize($audioPath) <= 0) {
+            return null;
+        }
+
+        // Fast pure-PHP path for uncompressed 16-bit RIFF/WAVE (Gemini TTS 24kHz WAV or user WAV)
+        $ext = strtolower(pathinfo($audioPath, PATHINFO_EXTENSION));
+        if ($ext === 'wav') {
+            $raw = @file_get_contents($audioPath);
+            if (is_string($raw) && strlen($raw) >= 48) {
+                $parsed = PcmVisemeAnalyzer::analyzeWavBytes($raw, $fps, $targetDurationSec);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            }
+        }
+
+        // Decode non-WAV or compressed audio to 24kHz mono 16-bit PCM via FFmpeg
+        $pcm24k = $this->extractMonoPcm($audioPath, 24000);
+        if ($pcm24k !== null && strlen($pcm24k) >= 64) {
+            $resolvedTargetDur = $targetDurationSec;
+            if ($resolvedTargetDur === null) {
+                $pcmDur = (strlen($pcm24k) / 2) / 24000.0;
+                $resolvedTargetDur = max(2.5, min(30.0, round($pcmDur + 0.6, 2)));
+            }
+            return PcmVisemeAnalyzer::analyzePcm($pcm24k, 24000, $fps, $resolvedTargetDur);
+        }
+
+        // Pure-PHP WAV fallback even if file extension was omitted
+        $raw = @file_get_contents($audioPath);
+        if (is_string($raw) && strlen($raw) >= 48) {
+            return PcmVisemeAnalyzer::analyzeWavBytes($raw, $fps, $targetDurationSec);
+        }
+
+        return null;
+    }
+
+    /**
+     * Create a 50/50 GD alpha-blended intermediate frame for smooth 2-frame attack / 3-frame release transitions.
+     */
+    private function createHalfBlendJpeg(string $pathA, string $pathB, string $destPath, int $pctB = 50): ?string
+    {
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagecopymerge') || !function_exists('imagejpeg')) {
+            return null;
+        }
+        $bytesA = @file_get_contents($pathA);
+        $bytesB = @file_get_contents($pathB);
+        if (!is_string($bytesA) || !is_string($bytesB) || $bytesA === '' || $bytesB === '') {
+            return null;
+        }
+        $imgA = @imagecreatefromstring($bytesA);
+        $imgB = @imagecreatefromstring($bytesB);
+        if (!$imgA instanceof \GdImage || !$imgB instanceof \GdImage) {
+            if ($imgA instanceof \GdImage) {
+                imagedestroy($imgA);
+            }
+            if ($imgB instanceof \GdImage) {
+                imagedestroy($imgB);
+            }
+            return null;
+        }
+
+        $wA = imagesx($imgA);
+        $hA = imagesy($imgA);
+        $wB = imagesx($imgB);
+        $hB = imagesy($imgB);
+
+        if ($wA !== $wB || $hA !== $hB) {
+            $resizedB = imagecreatetruecolor($wA, $hA);
+            if ($resizedB instanceof \GdImage) {
+                imagecopyresampled($resizedB, $imgB, 0, 0, 0, 0, $wA, $hA, $wB, $hB);
+                imagedestroy($imgB);
+                $imgB = $resizedB;
+            }
+        }
+
+        $pct = max(1, min(99, $pctB));
+        @imagecopymerge($imgA, $imgB, 0, 0, 0, 0, $wA, $hA, $pct);
+        $written = @imagejpeg($imgA, $destPath, 90);
+        imagedestroy($imgA);
+        imagedestroy($imgB);
+
+        return ($written && is_file($destPath) && filesize($destPath) > 256) ? $destPath : null;
+    }
+
+    /**
+     * Map real audio energy envelope & zero-crossing rate into closed/open/spread/round lip-sync frames
+     * (5 fps compatibility view backed by the 30 fps PcmVisemeAnalyzer).
      *
      * @param list<string> $validFrames
      * @return array{sequence: list<string>, input_fps: float}|null
@@ -1705,116 +2733,77 @@ final class LivingMotionVideoService
             return null;
         }
 
-        $pcmBytes = $this->extractMono8kPcm($audioPath);
-        if ($pcmBytes === null || strlen($pcmBytes) < 3200) {
+        $analysis = $this->analyzeAudioVisemeTimeline($audioPath, $targetDurationSec, PcmVisemeAnalyzer::DEFAULT_FPS);
+        if ($analysis === null || empty($analysis['has_speech']) || empty($analysis['frames'])) {
             return null;
         }
 
-        $unpacked = @unpack('s*', $pcmBytes);
-        if (!is_array($unpacked) || empty($unpacked)) {
-            return null;
-        }
-        $samples = array_values($unpacked);
-        $totalSamples = count($samples);
-
-        $inputFps = 5.0; // 200ms buckets
-        $bucketSamples = (int)(8000 / $inputFps); // 1600 samples per step
+        $inputFps = 5.0; // 200ms buckets for legacy fallback sequence
         $numBuckets = max(4, min(150, (int)ceil($targetDurationSec * $inputFps)));
-
-        /** @var list<array{rms: float, zcr: float}> $metrics */
-        $metrics = [];
-        /** @var list<float> $activeRms */
-        $activeRms = [];
-
-        for ($b = 0; $b < $numBuckets; $b++) {
-            $start = $b * $bucketSamples;
-            if ($start >= $totalSamples) {
-                $metrics[] = ['rms' => 0.0, 'zcr' => 0.0];
-                continue;
-            }
-            $end = min($totalSamples, $start + $bucketSamples);
-            $len = $end - $start;
-            $sumSq = 0.0;
-            $zeroCrossings = 0;
-            $prevSign = $samples[$start] >= 0;
-            for ($k = $start; $k < $end; $k++) {
-                $norm = $samples[$k] / 32768.0;
-                $sumSq += $norm * $norm;
-                $sign = $samples[$k] >= 0;
-                if ($sign !== $prevSign) {
-                    $zeroCrossings++;
-                    $prevSign = $sign;
-                }
-            }
-            $rms = sqrt($sumSq / max(1, $len));
-            $zcr = $zeroCrossings / max(1, $len - 1);
-            $metrics[] = ['rms' => $rms, 'zcr' => $zcr];
-            if ($rms > 0.014) {
-                $activeRms[] = $rms;
-            }
-        }
-
-        if (empty($activeRms)) {
-            return null;
-        }
-
-        sort($activeRms);
-        $medianActive = $activeRms[(int)floor(count($activeRms) / 2)];
-        $silenceFloor = max(0.014, 0.20 * $medianActive);
-        $highThreshold = $medianActive * 1.15;
+        $srcFps = (float)$analysis['fps'];
+        $frames = $analysis['frames'];
+        $totalFrames = count($frames);
 
         $ooIdx = $n >= 4 ? 3 : 1;
         $eeIdx = min(2, $n - 1);
         $sequence = [];
-        foreach ($metrics as $m) {
-            if ($m['rms'] < $silenceFloor) {
+
+        for ($b = 0; $b < $numBuckets; $b++) {
+            $tMid = ($b + 0.5) / $inputFps;
+            $fIdx = min($totalFrames - 1, max(0, (int)round($tMid * $srcFps)));
+            $fr = $frames[$fIdx];
+            $viseme = (string)$fr['viseme'];
+            if ($viseme === PcmVisemeAnalyzer::VISEME_CLOSED) {
                 $sequence[] = $validFrames[0];
-            } elseif ($m['zcr'] > 0.19) {
+            } elseif ($viseme === PcmVisemeAnalyzer::VISEME_WIDE_SMILE_SPREAD) {
                 $sequence[] = $validFrames[$eeIdx];
-            } elseif ($m['rms'] >= $highThreshold) {
-                $sequence[] = $validFrames[1];
-            } else {
+            } elseif ($n >= 4 && (float)$fr['rms'] < 0.72 && (float)$fr['high_share'] < 0.14) {
                 $sequence[] = $validFrames[$ooIdx];
+            } else {
+                $sequence[] = $validFrames[1];
             }
         }
         $sequence[] = $validFrames[0];
-        $sequence[] = $validFrames[0]; // Tail pad for minterpolate
+        $sequence[] = $validFrames[0];
 
         return ['sequence' => $sequence, 'input_fps' => $inputFps];
     }
 
     /**
-     * Extract mono 8000 Hz 16-bit PCM bytes from any WAV/MP3/WebM/M4A file (with pure-PHP WAV fallback).
+     * Extract mono 16-bit PCM bytes at target sample rate from any WAV/MP3/WebM/M4A file (with pure-PHP WAV fallback).
      */
-    private function extractMono8kPcm(string $audioPath): ?string
+    private function extractMonoPcm(string $audioPath, int $targetSampleRate = 24000): ?string
     {
+        $safeRate = max(8000, min(48000, $targetSampleRate));
         $ffmpeg = self::resolveFfmpegBinary();
         if ($ffmpeg !== null) {
             $tmpPcm = @tempnam(sys_get_temp_dir(), 'lm_pcm_');
             if (is_string($tmpPcm)) {
-                $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', '8000', '-f', 's16le', $tmpPcm];
+                $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', (string)$safeRate, '-f', 's16le', $tmpPcm];
                 $ok = $this->runProcessWithTimeout($args, 10);
                 $bytes = $ok ? @file_get_contents($tmpPcm) : false;
                 @unlink($tmpPcm);
-                if (is_string($bytes) && strlen($bytes) >= 1600) {
+                if (is_string($bytes) && strlen($bytes) >= 64) {
                     return $bytes;
                 }
             }
         }
 
-        // Pure-PHP RIFF/WAVE fallback for mono 16-bit PCM
+        // Pure-PHP RIFF/WAVE fallback for mono/stereo 16-bit PCM
         $raw = @file_get_contents($audioPath);
-        if (!is_string($raw) || strlen($raw) < 48 || substr($raw, 0, 4) !== 'RIFF' || substr($raw, 8, 4) !== 'WAVE') {
+        if (!is_string($raw) || strlen($raw) < 48) {
             return null;
         }
-        $rateInfo = @unpack('Vsr/vbits', substr($raw, 24, 4) . substr($raw, 34, 2));
-        $srcRate = is_array($rateInfo) ? (int)($rateInfo['sr'] ?? 24000) : 24000;
-        $dataPos = strpos($raw, 'data');
-        if ($dataPos === false || $dataPos + 8 >= strlen($raw)) {
+        $parsed = PcmVisemeAnalyzer::parseWavToMono16BitPcm($raw);
+        if ($parsed === null) {
             return null;
         }
-        $pcmRaw = substr($raw, $dataPos + 8);
-        $stride = max(1, (int)round($srcRate / 8000));
+        $pcmRaw = $parsed['pcm'];
+        $srcRate = $parsed['sample_rate'];
+        if ($srcRate === $safeRate) {
+            return $pcmRaw;
+        }
+        $stride = max(1, (int)round($srcRate / $safeRate));
         if ($stride === 1) {
             return $pcmRaw;
         }
@@ -1859,6 +2848,24 @@ final class LivingMotionVideoService
             return ['sequence' => $sequence, 'input_fps' => $inputFps];
         }
 
+        if (($preset === 'group_celebration' || $preset === 'vintage_heirloom') && $n >= 2) {
+            $middleArc = $n >= 4
+                ? [$validFrames[1], $validFrames[2], $validFrames[3]]
+                : ($n >= 3 ? [$validFrames[1], $validFrames[2]] : [$validFrames[1]]);
+            $loops = $hasAudio && $targetDurationSec > 6.5 ? max(1, (int)ceil($targetDurationSec / 5.4)) : 1;
+            $sequence = [$validFrames[0]];
+            for ($l = 0; $l < $loops; $l++) {
+                foreach ($middleArc as $frame) {
+                    $sequence[] = $frame;
+                }
+            }
+            $sequence[] = $validFrames[0];
+            $effectiveIntervals = max(2, count($sequence) - 1);
+            $inputFps = max(0.75, min(2.0, $effectiveIntervals / max(3.6, $targetDurationSec)));
+
+            return ['sequence' => $sequence, 'input_fps' => $inputFps];
+        }
+
         if ($n >= 4) {
             $middleArc = match ($preset) {
                 'wave_gesture'      => [$validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[3], $validFrames[3]],
@@ -1866,6 +2873,9 @@ final class LivingMotionVideoService
                 'joyful_laugh'      => [$validFrames[1], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[1]],
                 'loving_blessing'   => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[1]],
                 'group_celebration' => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2]],
+                'warm_embrace'      => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[1]],
+                'celebrate_kiss'    => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[1], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[1]],
+                'loving_gaze'       => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[1]],
                 default             => [$validFrames[1], $validFrames[2], $validFrames[2], $validFrames[3], $validFrames[3], $validFrames[2], $validFrames[1]],
             };
         } elseif ($n === 3) {
@@ -2085,6 +3095,8 @@ final class LivingMotionVideoService
         $cinematicPolish = array_key_exists('cinematic_polish', $payload) ? (bool)$payload['cinematic_polish'] : true;
         $burnCaptions = array_key_exists('burn_captions', $payload) ? (bool)$payload['burn_captions'] : ($tributeText !== '');
         $musicBed = self::sanitiseMusicBed((string)($payload['music_bed'] ?? 'none'));
+        $faceBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes($payload['face_boxes'] ?? []);
+        $faceBoxesHash = $faceBoxes !== [] ? sha1((string)json_encode($faceBoxes)) : '';
 
         $resolvedSource = $this->normaliseLocalPostPath($imageSource);
         $rawImageBytes = $this->portraitService->resolveSafeImageBytes($resolvedSource);
@@ -2107,17 +3119,25 @@ final class LivingMotionVideoService
         $activeProvider = $forceLocal ? 'deterministic_local' : $caps['provider'];
 
         // Keyframe reuse key intentionally omits output_format so portrait -> 9:16 Story export reuses facial frames in ~2s
+        $tilesIsolated = $groupPhoto && count($faceBoxes) >= 2 && GroupFaceTileCompositor::areFaceTilesWellSeparated($faceBoxes, $sourceW, $sourceH);
+        $isMultiPerson = $groupPhoto || count($faceBoxes) >= 2;
+        $kfVersion = $preset === 'talk_tribute'
+            ? 'kf_v5_viseme3'
+            : ($tilesIsolated
+                ? 'kf_v10_group_tiles_isolated'
+                : (($isMultiPerson || $preset === 'group_celebration' || $preset === 'warm_embrace') ? 'kf_v10_zero_ghost_face_lock' : 'kf_v4'));
         $kfCacheKey = hash('sha256', implode('|', [
-            'kf_v4',
+            $kfVersion,
             sha1($sourceJpeg),
             $preset,
             $customPrompt,
             $restoreVintage ? 'r1' : 'r0',
             $groupPhoto ? 'g1' : 'g0',
+            $faceBoxesHash,
         ]));
 
         $cacheKey = hash('sha256', implode('|', [
-            'choreo_v8_bounded_audio',
+            self::CHOREO_CACHE_VERSION,
             sha1($sourceJpeg),
             $activeProvider,
             $preset,
@@ -2131,6 +3151,7 @@ final class LivingMotionVideoService
             $musicBed,
             $outputFormat,
             $groupPhoto ? 'g1' : 'g0',
+            $faceBoxesHash,
         ]));
 
         // Return valid cached completed job for this user & family if files still exist
@@ -2152,14 +3173,28 @@ final class LivingMotionVideoService
         $prefix = $jobId;
         $enqueueTier2 = $this->shouldEnqueueTier2($payload, $forceLocal);
 
-        // Prepare uploaded voice bytes immediately; defer synchronous Gemini TTS to worker when queuing Tier 2
+        // Prepare uploaded voice bytes immediately (studio-master once so viseme analysis, MP4, and client playback match 1:1)
         $audioUrl = null;
         $audioAbsPath = null;
         if ($uploadedAudio !== null) {
-            $audName = $prefix . '_voice.' . $uploadedAudio['ext'];
-            $audioAbsPath = $storageDir . '/' . $audName;
-            file_put_contents($audioAbsPath, $uploadedAudio['bytes']);
-            $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+            $rawExt = $uploadedAudio['ext'];
+            $rawAudAbs = $storageDir . '/' . $prefix . '_voice_raw.' . $rawExt;
+            $masterName = $prefix . '_voice.wav';
+            $masterAbs = $storageDir . '/' . $masterName;
+            file_put_contents($rawAudAbs, $uploadedAudio['bytes']);
+            if (!$forceLocal && $this->masterUserVoiceToWav($rawAudAbs, $masterAbs) !== null) {
+                @unlink($rawAudAbs);
+                $audioAbsPath = $masterAbs;
+                $audioUrl = '/public/uploads/heirloom-videos/' . $masterName;
+            } else {
+                $audName = $prefix . '_voice.' . $rawExt;
+                $audioAbsPath = $storageDir . '/' . $audName;
+                if (!@rename($rawAudAbs, $audioAbsPath)) {
+                    file_put_contents($audioAbsPath, $uploadedAudio['bytes']);
+                    @unlink($rawAudAbs);
+                }
+                $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+            }
         } elseif ($tributeText !== '' && !$forceLocal && (!$enqueueTier2 || $caps['tier'] === 1)) {
             $wavBytes = $this->synthesiseGeminiTts($tributeText, $voiceName);
             if ($wavBytes !== null) {
@@ -2173,7 +3208,7 @@ final class LivingMotionVideoService
         $presetMeta = self::PRESETS[$preset];
         $videoPrompt = $presetMeta['video_prompt'];
         if ($groupPhoto && $preset !== 'group_celebration') {
-            $videoPrompt = 'Group family photograph — bias strictly toward slow steady cinematic camera push-in, gentle parallax, and subtle natural micro-expressions (soft blinks, relaxed warm smiles, zero heavy head turns, zero warping of background faces or teeth/eyes): ' . $videoPrompt;
+            $videoPrompt = 'Group family photograph — animate EVERY visible person harmoniously together (never leave secondary subjects static, and deepen existing smiles rather than freezing them) with slow steady cinematic push-in, gentle head tilts, and natural micro-expressions (NO heavy head turns, NO warping of background faces or teeth/eyes): ' . $videoPrompt;
         }
         if ($customPrompt !== '') {
             $videoPrompt .= ' Additional direction: ' . $customPrompt;
@@ -2211,6 +3246,7 @@ final class LivingMotionVideoService
                     'burn_captions'    => $burnCaptions && $tributeText !== '',
                     'output_format'    => $outputFormat,
                     'group_photo'      => $groupPhoto,
+                    'face_boxes'       => $faceBoxes,
                     'aspect_ratio'     => $aspectRatioLabel,
                     'width'            => $outW,
                     'height'           => $outH,
@@ -2232,6 +3268,8 @@ final class LivingMotionVideoService
         $keyframeUrls = [];
         $keyframeAbsPaths = [];
         $neuralCount = 0;
+        $faceTilesUsed = 0;
+        $restoreBeforeAbs = null;
 
         if (is_array($reusedSources) && count($reusedSources) >= 2) {
             $keyframesReused = true;
@@ -2253,6 +3291,12 @@ final class LivingMotionVideoService
             $basePortraitJpeg = ($restoreVintage && !$forceLocal)
                 ? $this->restoreAndColourisePortrait($sourceJpeg, $groupPhoto, $sourceW, $sourceH)
                 : $sourceJpeg;
+            if ($restoreVintage && !$forceLocal && $basePortraitJpeg !== $sourceJpeg) {
+                $origCandidate = $storageDir . '/' . $prefix . '_orig.jpg';
+                if (@file_put_contents($origCandidate, $sourceJpeg) !== false) {
+                    $restoreBeforeAbs = $origCandidate;
+                }
+            }
 
             $f0Name = $prefix . '_f0.jpg';
             $f0Abs = $storageDir . '/' . $f0Name;
@@ -2336,7 +3380,7 @@ final class LivingMotionVideoService
                 // Fall through gracefully to Tier 2 if Tier 1 dispatch failed
                 $activeProvider = 'gemini_neural_motion';
                 $cacheKey = hash('sha256', implode('|', [
-                    'choreo_v8_bounded_audio',
+                    self::CHOREO_CACHE_VERSION,
                     sha1($sourceJpeg),
                     $activeProvider,
                     $preset,
@@ -2397,6 +3441,7 @@ final class LivingMotionVideoService
                             'burn_captions'    => $burnCaptions && $tributeText !== '',
                             'output_format'    => $outputFormat,
                             'group_photo'      => $groupPhoto,
+                            'face_boxes'       => $faceBoxes,
                             'aspect_ratio'     => $aspectRatioLabel,
                             'width'            => $outW,
                             'height'           => $outH,
@@ -2430,22 +3475,38 @@ final class LivingMotionVideoService
             }
 
             if (empty($keyframeAbsPaths)) {
-            // Tier 2 / Tier 3: Generate sequential neural keyframes
-            $framePrompts = $presetMeta['frame_prompts'];
-            if ($groupPhoto && $preset !== 'group_celebration') {
-                foreach ($framePrompts as $i => $fp) {
-                    $framePrompts[$i] = 'Group family photograph — apply ONLY subtle micro-expressions (soft eye crinkles, relaxed natural smile, steady head pose with NO heavy head turns and NO background face or teeth warping) across every person: ' . $fp;
-                }
-            }
-            if ($customPrompt !== '') {
-                foreach ($framePrompts as $i => $fp) {
-                    $framePrompts[$i] = $fp . ' User direction: ' . $customPrompt . '.';
+            // Tier 2 / Tier 3: Generate sequential neural keyframes (use Per-Face Crop & Composite for group photos when face boxes are available)
+            $generatedBytesList = null;
+            if (
+                $groupPhoto
+                && count($faceBoxes) >= 2
+                && !$forceLocal
+                && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'vintage_heirloom'], true)
+            ) {
+                $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH);
+                if (count($tileOut['frames']) >= 2) {
+                    $generatedBytesList = $tileOut['frames'];
+                    $faceTilesUsed = $tileOut['face_tiles_used'];
                 }
             }
 
-            $generatedBytesList = $forceLocal
-                ? array_fill(0, count($framePrompts), null)
-                : $this->generateKeyframesParallel($basePortraitJpeg, $framePrompts, $groupPhoto, $sourceW, $sourceH);
+            if ($generatedBytesList === null) {
+                $framePrompts = $presetMeta['frame_prompts'];
+                if ($isMultiPerson && $preset !== 'group_celebration') {
+                    foreach ($framePrompts as $i => $fp) {
+                        $framePrompts[$i] = 'Multi-person family photograph — keep EVERY visible person (both left and right) outer head contour, hat brim, hair outline, neck, and shoulders 100% pixel-locked to the exact same position (ZERO leaning or sideways head shift), while animating EVERY serious or closed-mouth person into a clear, unmistakable warm genuine smile with softened happy eyes (NEVER remove, crop, or freeze any individual), keeping micro-expressions natural, NO heavy head turns, and 100% intact background: ' . $fp;
+                    }
+                }
+                if ($customPrompt !== '') {
+                    foreach ($framePrompts as $i => $fp) {
+                        $framePrompts[$i] = $fp . ' User direction: ' . $customPrompt . '.';
+                    }
+                }
+
+                $generatedBytesList = $forceLocal
+                    ? array_fill(0, count($framePrompts), null)
+                    : $this->generateKeyframesParallel($basePortraitJpeg, $framePrompts, $isMultiPerson, $sourceW, $sourceH);
+            }
 
             $keyframeUrls = [$f0Url];
             $keyframeAbsPaths = [$f0Abs];
@@ -2453,6 +3514,21 @@ final class LivingMotionVideoService
 
             foreach ($generatedBytesList as $idx => $kfBytes) {
                 if (is_string($kfBytes) && $kfBytes !== '') {
+                    if ($faceTilesUsed === 0 && !GroupFaceTileCompositor::isCoherentKeyframe($basePortraitJpeg, $kfBytes, $faceBoxes)) {
+                        continue;
+                    }
+                    if ($faceTilesUsed === 0 && count($faceBoxes) >= 2 && $preset !== 'talk_tribute') {
+                        $stabMulti = GroupFaceTileCompositor::stabiliseMultiFaceKeyframe($basePortraitJpeg, $kfBytes, $faceBoxes);
+                        if (is_string($stabMulti) && $stabMulti !== '') {
+                            $kfBytes = $stabMulti;
+                        }
+                    }
+                    if ($preset === 'talk_tribute' && !$groupPhoto && count($faceBoxes) >= 1) {
+                        $stabilised = GroupFaceTileCompositor::stabiliseSpeakingKeyframe($basePortraitJpeg, $kfBytes, $faceBoxes[0]);
+                        if (is_string($stabilised) && $stabilised !== '') {
+                            $kfBytes = $stabilised;
+                        }
+                    }
                     $neuralCount++;
                     $kfName = $prefix . '_f' . ($idx + 1) . '.jpg';
                     $kfAbs = $storageDir . '/' . $kfName;
@@ -2466,24 +3542,43 @@ final class LivingMotionVideoService
 
         $f0Url = $keyframeUrls[0] ?? ('/public/uploads/heirloom-videos/' . $prefix . '_f0.jpg');
 
-        // Compile optical-flow MP4 (with cinema zoom, ambient music ducking, burned captions, group pan & 9:16 WhatsApp Story canvas)
+        // Analyze voice audio once at 30 fps to drive both FFmpeg concat speech-sync and client WebGL2 lip-sync
+        $visemeAnalysis = null;
+        $visemeTimeline = null;
+        if ($audioAbsPath !== null && is_file($audioAbsPath) && filesize($audioAbsPath) > 0) {
+            $probedDur = $this->probeAudioDurationSec($audioAbsPath);
+            $targetDurForVis = ($probedDur !== null && $probedDur > 0.1)
+                ? max(2.5, min(30.0, round($probedDur + 0.6, 2)))
+                : null;
+            $visemeAnalysis = $this->analyzeAudioVisemeTimeline($audioAbsPath, $targetDurForVis, PcmVisemeAnalyzer::DEFAULT_FPS);
+            if ($visemeAnalysis !== null) {
+                $visemeTimeline = PcmVisemeAnalyzer::toCompactClientTimeline($visemeAnalysis);
+            }
+        }
+
+        // Compile optical-flow / viseme-synced MP4 (with cinema zoom, ambient music ducking, burned captions, group pan & 9:16 WhatsApp Story canvas)
         $videoUrl = null;
         $ffmpegCompiled = false;
         if (count($keyframeAbsPaths) >= 2 && self::resolveFfmpegBinary() !== null) {
             $mp4Name = $prefix . '.mp4';
             $mp4Abs = $storageDir . '/' . $mp4Name;
             $compileOpts = [
-                'cinematic_polish' => $cinematicPolish,
-                'music_bed'        => $musicBed,
-                'caption_text'     => $tributeText,
-                'burn_captions'    => $burnCaptions,
-                'output_format'    => $outputFormat,
-                'group_photo'      => $groupPhoto,
+                'cinematic_polish'     => $cinematicPolish,
+                'music_bed'            => $musicBed,
+                'caption_text'         => $tributeText,
+                'burn_captions'        => $burnCaptions,
+                'output_format'        => $outputFormat,
+                'group_photo'          => $groupPhoto,
+                'viseme_analysis'      => $visemeAnalysis,
+                'restore_before_frame' => $restoreBeforeAbs,
             ];
             if ($this->compileOpticalFlowMp4($keyframeAbsPaths, $audioAbsPath, $mp4Abs, $preset, $compileOpts)) {
                 $ffmpegCompiled = true;
                 $videoUrl = $this->maybeUploadToR2($mp4Abs, 'heirloom-videos/' . $mp4Name) ?? ('/public/uploads/heirloom-videos/' . $mp4Name);
             }
+        }
+        if ($restoreBeforeAbs !== null && is_file($restoreBeforeAbs)) {
+            @unlink($restoreBeforeAbs);
         }
 
         $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
@@ -2504,15 +3599,17 @@ final class LivingMotionVideoService
             'burn_captions'    => $burnCaptions && $tributeText !== '',
             'output_format'    => $outputFormat,
             'group_photo'      => $groupPhoto,
+            'face_tiles_used'  => $faceTilesUsed,
             'aspect_ratio'     => $aspectRatioLabel,
             'width'            => $outW,
             'height'           => $outH,
+            'viseme_timeline'  => $visemeTimeline,
         ];
 
         $ins = $pdo->prepare(
             'INSERT INTO family_living_motion_jobs
-             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, video_url, poster_url, audio_url, keyframes_json, meta_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, progress_percent, progress_label, video_url, poster_url, audio_url, keyframes_json, meta_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $ins->execute([
             $jobId,
@@ -2522,6 +3619,8 @@ final class LivingMotionVideoService
             $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local',
             $preset,
             'completed',
+            100,
+            'Living Video ready!',
             $videoUrl,
             $f0Url,
             $audioUrl,
@@ -2533,6 +3632,8 @@ final class LivingMotionVideoService
             'success'          => true,
             'job_id'           => $jobId,
             'status'           => 'completed',
+            'progress_percent' => 100,
+            'progress_label'   => 'Living Video ready!',
             'provider'         => $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local',
             'provider_label'   => $meta['provider_label'],
             'motion_preset'    => $preset,
@@ -2544,12 +3645,278 @@ final class LivingMotionVideoService
             'music_bed'        => $musicBed,
             'output_format'    => $outputFormat,
             'group_photo'      => $groupPhoto,
+            'face_tiles_used'  => $faceTilesUsed,
             'aspect_ratio'     => $aspectRatioLabel,
             'width'            => $outW,
             'height'           => $outH,
             'keyframes_reused' => $keyframesReused,
             'keyframes'        => $keyframeUrls,
+            'viseme_timeline'  => $visemeTimeline,
             'neural_frames'    => $neuralCount,
+            'ffmpeg_compiled'  => $ffmpegCompiled,
+            'cached'           => false,
+        ];
+    }
+
+    /**
+     * Start or serve a cached Multi-Photo Memory Reel ("Memory Reel (2-5 Photos)") generation job.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function startMemoryReelGeneration(PDO $pdo, string $userId, string $famCode, array $payload): array
+    {
+        $this->ensureSchema($pdo);
+
+        $rawSources = $payload['image_sources'] ?? [];
+        if (!is_array($rawSources)) {
+            throw new InvalidArgumentException('Please select between 2 and 5 photos to create a Memory Reel.');
+        }
+
+        $cleanSources = [];
+        foreach ($rawSources as $srcItem) {
+            if (is_string($srcItem) && trim($srcItem) !== '') {
+                $cleanSources[] = trim($srcItem);
+            }
+        }
+        $photoCount = count($cleanSources);
+        if ($photoCount < self::MEMORY_REEL_MIN_PHOTOS || $photoCount > self::MEMORY_REEL_MAX_PHOTOS) {
+            throw new InvalidArgumentException('Please select between 2 and 5 photos to create a Memory Reel.');
+        }
+
+        $outputFormat = self::sanitiseOutputFormat((string)($payload['output_format'] ?? 'portrait'));
+        $tributeText = trim(strip_tags((string)($payload['tribute_text'] ?? '')));
+        $tributeText = mb_substr(preg_replace('/\s+/', ' ', $tributeText) ?? '', 0, 500);
+        $voiceName = self::sanitiseVoice((string)($payload['voice_name'] ?? 'Kore'));
+        $audioBase64 = trim((string)($payload['audio_base64'] ?? ''));
+        $forceLocal = (bool)($payload['force_local'] ?? false);
+        $burnCaptions = array_key_exists('burn_captions', $payload) ? (bool)$payload['burn_captions'] : ($tributeText !== '');
+        $musicBed = self::sanitiseMusicBed((string)($payload['music_bed'] ?? 'none'));
+
+        $srcW = FamilyPortraitSynthesisService::TARGET_WIDTH;
+        $srcH = FamilyPortraitSynthesisService::TARGET_HEIGHT;
+        $outW = ($outputFormat === 'story_9_16') ? self::OUTPUT_FORMATS['story_9_16']['width'] : $srcW;
+        $outH = ($outputFormat === 'story_9_16') ? self::OUTPUT_FORMATS['story_9_16']['height'] : $srcH;
+        $aspectRatioLabel = ($outputFormat === 'story_9_16') ? '9:16' : self::OUTPUT_FORMATS['portrait']['aspect'];
+
+        /** @var list<string> $normJpegs */
+        $normJpegs = [];
+        /** @var list<string> $photoHashes */
+        $photoHashes = [];
+        foreach ($cleanSources as $src) {
+            $resolved = $this->normaliseLocalPostPath($src);
+            $rawBytes = $this->portraitService->resolveSafeImageBytes($resolved);
+            $normJpeg = $this->normaliseImageToDimensions($rawBytes, $srcW, $srcH);
+            $normJpegs[] = $normJpeg;
+            $photoHashes[] = sha1($normJpeg);
+        }
+
+        $uploadedAudio = $this->decodeOptionalAudio($audioBase64);
+        $audioHash = $uploadedAudio !== null ? sha1($uploadedAudio['bytes']) : '';
+
+        $cacheKey = hash('sha256', implode('|', [
+            self::MEMORY_REEL_CACHE_VERSION,
+            implode(',', $photoHashes),
+            $outputFormat,
+            $tributeText,
+            $voiceName,
+            $audioHash,
+            $musicBed,
+            ($burnCaptions && $tributeText !== '') ? 'b1' : 'b0',
+            $forceLocal ? 'l1' : 'l0',
+        ]));
+
+        $ffmpegReady = !$forceLocal && self::resolveFfmpegBinary() !== null;
+        $cacheStmt = $pdo->prepare(
+            'SELECT * FROM family_living_motion_jobs WHERE user_id = ? AND fam_code = ? AND cache_key = ? AND status = ? ORDER BY id DESC LIMIT 1'
+        );
+        $cacheStmt->execute([$userId, $famCode, $cacheKey, 'completed']);
+        $cachedRow = $cacheStmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($cachedRow) && $this->jobAssetsExist($cachedRow) && (!$ffmpegReady || !empty($cachedRow['video_url']))) {
+            $formatted = $this->formatJobResponse($cachedRow, true);
+            $formatted['cached'] = true;
+            return $formatted;
+        }
+
+        $jobId = 'lm_' . bin2hex(random_bytes(12));
+        $storageDir = $this->ensureStorageDirectory();
+
+        /** @var list<string> $frameUrls */
+        $frameUrls = [];
+        /** @var list<string> $frameAbsPaths */
+        $frameAbsPaths = [];
+        foreach ($normJpegs as $idx => $jpegBytes) {
+            $slotName = $jobId . '_f' . $idx . '.jpg';
+            $slotAbs = $storageDir . '/' . $slotName;
+            file_put_contents($slotAbs, $jpegBytes);
+            $frameUrls[] = '/public/uploads/heirloom-videos/' . $slotName;
+            $frameAbsPaths[] = $slotAbs;
+        }
+        $f0Url = $frameUrls[0];
+
+        $enqueueTier2 = $this->shouldEnqueueTier2($payload, $forceLocal);
+
+        $audioUrl = null;
+        $audioAbsPath = null;
+        if ($uploadedAudio !== null) {
+            $rawExt = $uploadedAudio['ext'];
+            $rawAudAbs = $storageDir . '/' . $jobId . '_voice_raw.' . $rawExt;
+            $masterName = $jobId . '_voice.wav';
+            $masterAbs = $storageDir . '/' . $masterName;
+            file_put_contents($rawAudAbs, $uploadedAudio['bytes']);
+            if (!$forceLocal && $this->masterUserVoiceToWav($rawAudAbs, $masterAbs) !== null) {
+                @unlink($rawAudAbs);
+                $audioAbsPath = $masterAbs;
+                $audioUrl = '/public/uploads/heirloom-videos/' . $masterName;
+            } else {
+                $audName = $jobId . '_voice.' . $rawExt;
+                $audioAbsPath = $storageDir . '/' . $audName;
+                if (!@rename($rawAudAbs, $audioAbsPath)) {
+                    file_put_contents($audioAbsPath, $uploadedAudio['bytes']);
+                    @unlink($rawAudAbs);
+                }
+                $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+            }
+        } elseif ($tributeText !== '' && !$forceLocal && !$enqueueTier2) {
+            $wavBytes = $this->synthesiseGeminiTts($tributeText, $voiceName);
+            if ($wavBytes !== null) {
+                $audName = $jobId . '_tts.wav';
+                $audioAbsPath = $storageDir . '/' . $audName;
+                file_put_contents($audioAbsPath, $wavBytes);
+                $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+            }
+        }
+
+        if ($enqueueTier2) {
+            $queued = $this->enqueueLocalTier2Job(
+                $pdo,
+                $userId,
+                $famCode,
+                $jobId,
+                $cacheKey,
+                'memory_reel',
+                'Memory Reel',
+                $f0Url,
+                $audioUrl,
+                [
+                    'mode'            => 'memory_reel',
+                    'provider_label'  => 'ATG Memory Reel Engine (Ken Burns + Smooth Fade)',
+                    'label'           => 'Memory Reel',
+                    'tribute_text'    => $tributeText,
+                    'voice_name'      => $voiceName,
+                    'has_audio'       => ($audioUrl !== null) || ($tributeText !== '') || ($musicBed !== 'none'),
+                    'music_bed'       => $musicBed,
+                    'burn_captions'   => $burnCaptions && $tributeText !== '',
+                    'output_format'   => $outputFormat,
+                    'group_photo'     => false,
+                    'aspect_ratio'    => $aspectRatioLabel,
+                    'width'           => $outW,
+                    'height'          => $outH,
+                    'photo_count'     => $photoCount,
+                    'reel_frame_urls' => $frameUrls,
+                    'queue_state'     => 'queued',
+                    'queued_at'       => time(),
+                ],
+                $payload
+            );
+            $queued['mode'] = 'memory_reel';
+            $queued['photo_count'] = $photoCount;
+            $queued['keyframes'] = $frameUrls;
+            return $queued;
+        }
+
+        $videoUrl = null;
+        $ffmpegCompiled = false;
+        if (!$forceLocal && self::resolveFfmpegBinary() !== null) {
+            $mp4Name = $jobId . '.mp4';
+            $mp4Abs = $storageDir . '/' . $mp4Name;
+            $compileOpts = [
+                'music_bed'     => $musicBed,
+                'caption_text'  => $tributeText,
+                'burn_captions' => $burnCaptions && $tributeText !== '',
+                'output_format' => $outputFormat,
+            ];
+            if ($this->compileMemoryReelMp4($frameAbsPaths, $audioAbsPath, $mp4Abs, $compileOpts)) {
+                $ffmpegCompiled = true;
+                $videoUrl = $this->maybeUploadToR2($mp4Abs, 'heirloom-videos/' . $mp4Name) ?? ('/public/uploads/heirloom-videos/' . $mp4Name);
+            }
+        }
+
+        $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
+        $provider = $ffmpegCompiled ? 'memory_reel_ffmpeg' : 'deterministic_local';
+        $providerLabel = $ffmpegCompiled
+            ? 'ATG Memory Reel Engine (Ken Burns + Smooth Fade MP4)'
+            : 'Memory Reel Preview';
+
+        $meta = [
+            'mode'             => 'memory_reel',
+            'provider_label'   => $providerLabel,
+            'label'            => 'Memory Reel',
+            'neural_frames'    => 0,
+            'ffmpeg_compiled'  => $ffmpegCompiled,
+            'keyframes_reused' => false,
+            'face_tiles_used'  => 0,
+            'has_audio'        => $hasOutputAudio,
+            'music_bed'        => $musicBed,
+            'burn_captions'    => $burnCaptions && $tributeText !== '',
+            'output_format'    => $outputFormat,
+            'group_photo'      => false,
+            'aspect_ratio'     => $aspectRatioLabel,
+            'width'            => $outW,
+            'height'           => $outH,
+            'photo_count'      => $photoCount,
+            'reel_frame_urls'  => $frameUrls,
+        ];
+
+        $ins = $pdo->prepare(
+            'INSERT INTO family_living_motion_jobs
+             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, progress_percent, progress_label, video_url, poster_url, audio_url, keyframes_json, meta_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $ins->execute([
+            $jobId,
+            $userId,
+            $famCode,
+            $cacheKey,
+            $provider,
+            'memory_reel',
+            'completed',
+            100,
+            'Memory Reel ready!',
+            $videoUrl,
+            $f0Url,
+            $audioUrl,
+            json_encode($frameUrls, JSON_UNESCAPED_SLASHES),
+            json_encode($meta, JSON_UNESCAPED_SLASHES),
+        ]);
+
+        return [
+            'success'          => true,
+            'job_id'           => $jobId,
+            'status'           => 'completed',
+            'progress_percent' => 100,
+            'progress_label'   => 'Memory Reel ready!',
+            'mode'             => 'memory_reel',
+            'provider'         => $provider,
+            'provider_label'   => $providerLabel,
+            'motion_preset'    => 'memory_reel',
+            'label'            => 'Memory Reel',
+            'video_url'        => $videoUrl,
+            'poster_url'       => $f0Url,
+            'audio_url'        => $audioUrl,
+            'has_audio'        => $hasOutputAudio,
+            'music_bed'        => $musicBed,
+            'output_format'    => $outputFormat,
+            'group_photo'      => false,
+            'face_tiles_used'  => 0,
+            'aspect_ratio'     => $aspectRatioLabel,
+            'width'            => $outW,
+            'height'           => $outH,
+            'keyframes_reused' => false,
+            'keyframes'        => $frameUrls,
+            'photo_count'      => $photoCount,
+            'viseme_timeline'  => null,
+            'neural_frames'    => 0,
             'ffmpeg_compiled'  => $ffmpegCompiled,
             'cached'           => false,
         ];
@@ -2757,10 +4124,13 @@ final class LivingMotionVideoService
 
             $userId = (string)$row['user_id'];
             $famCode = (string)$row['fam_code'];
-            $preset = self::sanitisePreset((string)($row['motion_preset'] ?? 'warm_smile'));
-            $presetMeta = self::PRESETS[$preset];
+            $rawPreset = (string)($row['motion_preset'] ?? 'warm_smile');
+            $isMemoryReel = ($rawPreset === 'memory_reel') || (($meta['mode'] ?? '') === 'memory_reel');
+            $preset = $isMemoryReel ? 'memory_reel' : self::sanitisePreset($rawPreset);
+            $presetMeta = self::PRESETS[$isMemoryReel ? 'warm_smile' : $preset];
             $outputFormat = self::sanitiseOutputFormat((string)($meta['output_format'] ?? 'portrait'));
-            $groupPhoto = (bool)($meta['group_photo'] ?? ($preset === 'group_celebration'));
+            $groupPhoto = !$isMemoryReel && (bool)($meta['group_photo'] ?? ($preset === 'group_celebration'));
+            $faceBoxes = $isMemoryReel ? [] : GroupFaceTileCompositor::sanitiseFaceBoxes($meta['face_boxes'] ?? []);
             $customPrompt = (string)($meta['custom_prompt'] ?? '');
             $tributeText = (string)($meta['tribute_text'] ?? '');
             $voiceName = self::sanitiseVoice((string)($meta['voice_name'] ?? 'Kore'));
@@ -2799,6 +4169,101 @@ final class LivingMotionVideoService
                     $audioAbsPath = $candAudio;
                 }
             }
+
+            if ($isMemoryReel) {
+                $reelUrls = $meta['reel_frame_urls'] ?? json_decode((string)($row['keyframes_json'] ?? '[]'), true);
+                if (!is_array($reelUrls)) {
+                    $reelUrls = [];
+                }
+                $totalReel = max(1, count($reelUrls));
+                $this->updateJobProgress($pdo, $cleanJobId, 15, sprintf('Preparing photos (1/%d)…', $totalReel));
+
+                /** @var list<string> $cleanReelUrls */
+                $cleanReelUrls = [];
+                /** @var list<string> $reelAbsPaths */
+                $reelAbsPaths = [];
+                $stepIdx = 0;
+                foreach ($reelUrls as $rUrl) {
+                    $stepIdx++;
+                    if (!is_string($rUrl) || !str_starts_with($rUrl, '/public/uploads/heirloom-videos/') || str_contains($rUrl, '..')) {
+                        continue;
+                    }
+                    $rAbs = realpath($realStorageBase . '/' . basename($rUrl));
+                    if ($rAbs !== false && str_starts_with($rAbs, $storagePrefix) && is_file($rAbs) && filesize($rAbs) > 0) {
+                        $cleanReelUrls[] = '/public/uploads/heirloom-videos/' . basename($rAbs);
+                        $reelAbsPaths[] = $rAbs;
+                        $pct = 15 + (int)round(($stepIdx / $totalReel) * 30);
+                        $this->updateJobProgress($pdo, $cleanJobId, $pct, sprintf('Preparing photos (%d/%d)…', $stepIdx, $totalReel));
+                    }
+                }
+                if (count($reelAbsPaths) < self::MEMORY_REEL_MIN_PHOTOS) {
+                    throw new InvalidArgumentException('Memory Reel photos could not be located for processing.');
+                }
+
+                $this->updateJobProgress($pdo, $cleanJobId, 60, 'Generating voice & music…');
+                if ($audioAbsPath === null && $tributeText !== '') {
+                    $wavBytes = $this->synthesiseGeminiTts($tributeText, $voiceName);
+                    if ($wavBytes !== null) {
+                        $audName = $cleanJobId . '_tts.wav';
+                        $audioAbsPath = $realStorageBase . '/' . $audName;
+                        file_put_contents($audioAbsPath, $wavBytes);
+                        $audioUrl = '/public/uploads/heirloom-videos/' . $audName;
+                    }
+                }
+
+                $this->updateJobProgress($pdo, $cleanJobId, 78, 'Stitching final reel…');
+                $videoUrl = null;
+                $ffmpegCompiled = false;
+                if (self::resolveFfmpegBinary() !== null) {
+                    $mp4Name = $cleanJobId . '.mp4';
+                    $mp4Abs = $realStorageBase . '/' . $mp4Name;
+                    if ($this->compileMemoryReelMp4($reelAbsPaths, $audioAbsPath, $mp4Abs, [
+                        'music_bed'     => $musicBed,
+                        'caption_text'  => $tributeText,
+                        'burn_captions' => $burnCaptions && $tributeText !== '',
+                        'output_format' => $outputFormat,
+                    ])) {
+                        $ffmpegCompiled = true;
+                        $videoUrl = $this->maybeUploadToR2($mp4Abs, 'heirloom-videos/' . $mp4Name) ?? ('/public/uploads/heirloom-videos/' . $mp4Name);
+                    }
+                }
+
+                $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
+                $meta['mode'] = 'memory_reel';
+                $meta['provider_label'] = $ffmpegCompiled
+                    ? 'ATG Memory Reel Engine (Ken Burns + Smooth Fade MP4)'
+                    : 'Memory Reel Preview';
+                $meta['label'] = 'Memory Reel';
+                $meta['neural_frames'] = 0;
+                $meta['ffmpeg_compiled'] = $ffmpegCompiled;
+                $meta['keyframes_reused'] = false;
+                $meta['face_tiles_used'] = 0;
+                $meta['has_audio'] = $hasOutputAudio;
+                $meta['photo_count'] = count($reelAbsPaths);
+                $meta['queue_state'] = 'completed';
+                $meta['completed_at'] = time();
+
+                $updReel = $pdo->prepare(
+                    'UPDATE family_living_motion_jobs
+                     SET status = ?, progress_percent = 100, progress_label = ?, provider = ?, video_url = ?, audio_url = ?, keyframes_json = ?, meta_json = ?, external_job_id = NULL, error_message = NULL
+                     WHERE job_id = ? AND user_id = ? AND fam_code = ?'
+                );
+                $updReel->execute([
+                    'completed',
+                    'Memory Reel ready!',
+                    $ffmpegCompiled ? 'memory_reel_ffmpeg' : 'deterministic_local',
+                    $videoUrl,
+                    $audioUrl,
+                    json_encode($cleanReelUrls, JSON_UNESCAPED_SLASHES),
+                    json_encode($meta, JSON_UNESCAPED_SLASHES),
+                    $cleanJobId,
+                    $userId,
+                    $famCode,
+                ]);
+                return true;
+            }
+
+            $this->updateJobProgress($pdo, $cleanJobId, 15, 'Preparing portrait…');
             if ($audioAbsPath === null && $tributeText !== '') {
                 $wavBytes = $this->synthesiseGeminiTts($tributeText, $voiceName);
                 if ($wavBytes !== null) {
@@ -2814,6 +4279,8 @@ final class LivingMotionVideoService
             $keyframeUrls = [];
             $keyframeAbsPaths = [];
             $neuralCount = 0;
+            $faceTilesUsed = 0;
+            $restoreBeforeAbs = null;
 
             if (is_array($reusedSources) && count($reusedSources) >= 2) {
                 $keyframesReused = true;
@@ -2831,33 +4298,69 @@ final class LivingMotionVideoService
             }
 
             if (empty($keyframeAbsPaths)) {
+                $this->updateJobProgress($pdo, $cleanJobId, 38, 'Generating neural motion frames…');
                 $keyframesReused = false;
                 $basePortraitJpeg = $needsRestore
                     ? $this->restoreAndColourisePortrait($sourceJpeg, $groupPhoto, $sourceW, $sourceH)
                     : $sourceJpeg;
                 if ($needsRestore && $basePortraitJpeg !== $sourceJpeg) {
+                    $origCandidate = $realStorageBase . '/' . $cleanJobId . '_orig.jpg';
+                    if (@file_put_contents($origCandidate, $sourceJpeg) !== false) {
+                        $restoreBeforeAbs = $origCandidate;
+                    }
                     file_put_contents($f0Abs, $basePortraitJpeg);
                 }
 
-                $framePrompts = $presetMeta['frame_prompts'];
-                if ($groupPhoto && $preset !== 'group_celebration') {
-                    foreach ($framePrompts as $i => $fp) {
-                        $framePrompts[$i] = 'Group family photograph — apply ONLY subtle micro-expressions (soft eye crinkles, relaxed natural smile, steady head pose with NO heavy head turns and NO background face or teeth warping) across every person: ' . $fp;
-                    }
-                }
-                if ($customPrompt !== '') {
-                    foreach ($framePrompts as $i => $fp) {
-                        $framePrompts[$i] = $fp . ' User direction: ' . $customPrompt . '.';
+                $generatedBytesList = null;
+                if (
+                    $groupPhoto
+                    && count($faceBoxes) >= 2
+                    && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'vintage_heirloom'], true)
+                ) {
+                    $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH);
+                    if (count($tileOut['frames']) >= 2) {
+                        $generatedBytesList = $tileOut['frames'];
+                        $faceTilesUsed = $tileOut['face_tiles_used'];
                     }
                 }
 
-                $generatedBytesList = $this->generateKeyframesParallel($basePortraitJpeg, $framePrompts, $groupPhoto, $sourceW, $sourceH);
+                $isMultiPersonQueued = $groupPhoto || count($faceBoxes) >= 2;
+                if ($generatedBytesList === null) {
+                    $framePrompts = $presetMeta['frame_prompts'];
+                    if ($isMultiPersonQueued && $preset !== 'group_celebration') {
+                        foreach ($framePrompts as $i => $fp) {
+                            $framePrompts[$i] = 'Multi-person family photograph — keep EVERY visible person (both left and right) outer head contour, hat brim, hair outline, neck, and shoulders 100% pixel-locked to the exact same position (ZERO leaning or sideways head shift), while animating EVERY serious or closed-mouth person into a clear, unmistakable warm genuine smile with softened happy eyes (NEVER remove, crop, or freeze any individual), keeping micro-expressions natural, NO heavy head turns, and 100% intact background: ' . $fp;
+                        }
+                    }
+                    if ($customPrompt !== '') {
+                        foreach ($framePrompts as $i => $fp) {
+                            $framePrompts[$i] = $fp . ' User direction: ' . $customPrompt . '.';
+                        }
+                    }
+
+                    $generatedBytesList = $this->generateKeyframesParallel($basePortraitJpeg, $framePrompts, $isMultiPersonQueued, $sourceW, $sourceH);
+                }
                 $keyframeUrls = [$f0Url];
                 $keyframeAbsPaths = [$f0Abs];
                 $neuralCount = 0;
 
                 foreach ($generatedBytesList as $idx => $kfBytes) {
                     if (is_string($kfBytes) && $kfBytes !== '') {
+                        if ($faceTilesUsed === 0 && !GroupFaceTileCompositor::isCoherentKeyframe($basePortraitJpeg, $kfBytes, $faceBoxes)) {
+                            continue;
+                        }
+                        if ($faceTilesUsed === 0 && count($faceBoxes) >= 2 && $preset !== 'talk_tribute') {
+                            $stabMulti = GroupFaceTileCompositor::stabiliseMultiFaceKeyframe($basePortraitJpeg, $kfBytes, $faceBoxes);
+                            if (is_string($stabMulti) && $stabMulti !== '') {
+                                $kfBytes = $stabMulti;
+                            }
+                        }
+                        if ($preset === 'talk_tribute' && !$groupPhoto && count($faceBoxes) >= 1) {
+                            $stabilised = GroupFaceTileCompositor::stabiliseSpeakingKeyframe($basePortraitJpeg, $kfBytes, $faceBoxes[0]);
+                            if (is_string($stabilised) && $stabilised !== '') {
+                                $kfBytes = $stabilised;
+                            }
+                        }
                         $neuralCount++;
                         $kfName = $cleanJobId . '_f' . ($idx + 1) . '.jpg';
                         $kfAbs = $realStorageBase . '/' . $kfName;
@@ -2868,23 +4371,43 @@ final class LivingMotionVideoService
                 }
             }
 
+            $visemeAnalysis = null;
+            $visemeTimeline = null;
+            if ($audioAbsPath !== null && is_file($audioAbsPath) && filesize($audioAbsPath) > 0) {
+                $this->updateJobProgress($pdo, $cleanJobId, 65, 'Syncing voice & music…');
+                $probedDur = $this->probeAudioDurationSec($audioAbsPath);
+                $targetDurForVis = ($probedDur !== null && $probedDur > 0.1)
+                    ? max(2.5, min(30.0, round($probedDur + 0.6, 2)))
+                    : null;
+                $visemeAnalysis = $this->analyzeAudioVisemeTimeline($audioAbsPath, $targetDurForVis, PcmVisemeAnalyzer::DEFAULT_FPS);
+                if ($visemeAnalysis !== null) {
+                    $visemeTimeline = PcmVisemeAnalyzer::toCompactClientTimeline($visemeAnalysis);
+                }
+            }
+
+            $this->updateJobProgress($pdo, $cleanJobId, 82, 'Compiling final H.264 video…');
             $videoUrl = null;
             $ffmpegCompiled = false;
             if (count($keyframeAbsPaths) >= 2 && self::resolveFfmpegBinary() !== null) {
                 $mp4Name = $cleanJobId . '.mp4';
                 $mp4Abs = $realStorageBase . '/' . $mp4Name;
                 $compileOpts = [
-                    'cinematic_polish' => $cinematicPolish,
-                    'music_bed'        => $musicBed,
-                    'caption_text'     => $tributeText,
-                    'burn_captions'    => $burnCaptions,
-                    'output_format'    => $outputFormat,
-                    'group_photo'      => $groupPhoto,
+                    'cinematic_polish'     => $cinematicPolish,
+                    'music_bed'            => $musicBed,
+                    'caption_text'         => $tributeText,
+                    'burn_captions'        => $burnCaptions,
+                    'output_format'        => $outputFormat,
+                    'group_photo'          => $groupPhoto,
+                    'viseme_analysis'      => $visemeAnalysis,
+                    'restore_before_frame' => $restoreBeforeAbs,
                 ];
                 if ($this->compileOpticalFlowMp4($keyframeAbsPaths, $audioAbsPath, $mp4Abs, $preset, $compileOpts)) {
                     $ffmpegCompiled = true;
                     $videoUrl = $this->maybeUploadToR2($mp4Abs, 'heirloom-videos/' . $mp4Name) ?? ('/public/uploads/heirloom-videos/' . $mp4Name);
                 }
+            }
+            if ($restoreBeforeAbs !== null && is_file($restoreBeforeAbs)) {
+                @unlink($restoreBeforeAbs);
             }
 
             $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
@@ -2895,18 +4418,21 @@ final class LivingMotionVideoService
             $meta['neural_frames'] = $neuralCount;
             $meta['ffmpeg_compiled'] = $ffmpegCompiled;
             $meta['keyframes_reused'] = $keyframesReused;
+            $meta['face_tiles_used'] = $faceTilesUsed;
             $meta['has_audio'] = $hasOutputAudio;
+            $meta['viseme_timeline'] = $visemeTimeline;
             $meta['needs_restore'] = false;
             $meta['queue_state'] = 'completed';
             $meta['completed_at'] = time();
 
             $upd = $pdo->prepare(
                 'UPDATE family_living_motion_jobs
-                 SET status = ?, provider = ?, video_url = ?, audio_url = ?, keyframes_json = ?, meta_json = ?, external_job_id = NULL, error_message = NULL
+                 SET status = ?, progress_percent = 100, progress_label = ?, provider = ?, video_url = ?, audio_url = ?, keyframes_json = ?, meta_json = ?, external_job_id = NULL, error_message = NULL
                  WHERE job_id = ? AND user_id = ? AND fam_code = ?'
             );
             $upd->execute([
                 'completed',
+                'Living Video ready!',
                 $finalProvider,
                 $videoUrl,
                 $audioUrl,
@@ -2991,10 +4517,11 @@ final class LivingMotionVideoService
         array $meta,
         array $payload
     ): array {
+        $initialProgressLabel = $preset === 'memory_reel' ? 'Queued Memory Reel…' : 'Queued Living Motion render…';
         $ins = $pdo->prepare(
             'INSERT INTO family_living_motion_jobs
-             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, external_job_id, video_url, poster_url, audio_url, keyframes_json, meta_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)'
+             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, progress_percent, progress_label, external_job_id, video_url, poster_url, audio_url, keyframes_json, meta_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)'
         );
         $ins->execute([
             $jobId,
@@ -3004,6 +4531,8 @@ final class LivingMotionVideoService
             'gemini_neural_motion',
             $preset,
             'processing',
+            10,
+            $initialProgressLabel,
             self::LOCAL_QUEUE_PREFIX . $jobId,
             $f0Url,
             $audioUrl,
@@ -3018,6 +4547,8 @@ final class LivingMotionVideoService
             'job_id'           => $jobId,
             'status'           => 'processing',
             'queue_state'      => 'queued',
+            'progress_percent' => 10,
+            'progress_label'   => $initialProgressLabel,
             'provider'         => 'gemini_neural_motion',
             'provider_label'   => (string)($meta['provider_label'] ?? 'ATG Neural Keyframes + Optical-Flow MP4'),
             'motion_preset'    => $preset,
@@ -3108,29 +4639,52 @@ final class LivingMotionVideoService
     {
         $keyframes = json_decode((string)($row['keyframes_json'] ?? '[]'), true);
         $meta = json_decode((string)($row['meta_json'] ?? '{}'), true);
+        if (!is_array($meta)) {
+            $meta = [];
+        }
         $preset = (string)($row['motion_preset'] ?? 'warm_smile');
-        $presetMeta = self::PRESETS[$preset] ?? self::PRESETS['warm_smile'];
+        $isMemoryReel = ($preset === 'memory_reel') || (($meta['mode'] ?? '') === 'memory_reel');
+        $presetLabel = $isMemoryReel
+            ? 'Memory Reel'
+            : (self::PRESETS[$preset]['label'] ?? self::PRESETS['warm_smile']['label']);
+
+        $statusStr = (string)$row['status'];
+        $defaultPct = $statusStr === 'completed' ? 100 : ($statusStr === 'failed' ? 0 : 10);
+        $defaultProgLabel = $statusStr === 'completed'
+            ? ($isMemoryReel ? 'Memory Reel ready!' : 'Living Video ready!')
+            : ($statusStr === 'failed' ? 'Generation failed' : 'Processing…');
+        $rawPct = $row['progress_percent'] ?? null;
+        $progressPct = is_numeric($rawPct) ? max(0, min(100, (int)$rawPct)) : $defaultPct;
+        $progressLabel = is_string($row['progress_label'] ?? null) && trim((string)$row['progress_label']) !== ''
+            ? (string)$row['progress_label']
+            : $defaultProgLabel;
 
         return [
-            'success'          => ($row['status'] ?? '') !== 'failed',
+            'success'          => $statusStr !== 'failed',
             'job_id'           => (string)$row['job_id'],
-            'status'           => (string)$row['status'],
+            'status'           => $statusStr,
+            'progress_percent' => $progressPct,
+            'progress_label'   => $progressLabel,
+            'mode'             => (string)($meta['mode'] ?? ($isMemoryReel ? 'memory_reel' : 'single')),
             'provider'         => (string)$row['provider'],
             'provider_label'   => (string)($meta['provider_label'] ?? $row['provider']),
             'motion_preset'    => $preset,
-            'label'            => (string)($meta['label'] ?? $presetMeta['label']),
+            'label'            => (string)($meta['label'] ?? $presetLabel),
             'video_url'        => $row['video_url'] ?: null,
             'poster_url'       => $row['poster_url'] ?: null,
             'audio_url'        => $row['audio_url'] ?: null,
             'has_audio'        => (bool)($meta['has_audio'] ?? !empty($row['audio_url'])),
             'music_bed'        => (string)($meta['music_bed'] ?? 'none'),
             'output_format'    => (string)($meta['output_format'] ?? 'portrait'),
-            'group_photo'      => (bool)($meta['group_photo'] ?? ($preset === 'group_celebration')),
+            'group_photo'      => !$isMemoryReel && (bool)($meta['group_photo'] ?? ($preset === 'group_celebration')),
+            'face_tiles_used'  => (int)($meta['face_tiles_used'] ?? 0),
             'aspect_ratio'     => (string)($meta['aspect_ratio'] ?? '8:9'),
             'width'            => (int)($meta['width'] ?? FamilyPortraitSynthesisService::TARGET_WIDTH),
             'height'           => (int)($meta['height'] ?? FamilyPortraitSynthesisService::TARGET_HEIGHT),
             'keyframes_reused' => (bool)($meta['keyframes_reused'] ?? false),
             'keyframes'        => is_array($keyframes) ? $keyframes : [],
+            'photo_count'      => (int)($meta['photo_count'] ?? (is_array($keyframes) ? count($keyframes) : 0)),
+            'viseme_timeline'  => is_array($meta['viseme_timeline'] ?? null) ? $meta['viseme_timeline'] : null,
             'neural_frames'    => (int)($meta['neural_frames'] ?? 0),
             'ffmpeg_compiled'  => (bool)($meta['ffmpeg_compiled'] ?? false),
             'queue_state'      => (string)($meta['queue_state'] ?? ''),
@@ -3903,32 +5457,89 @@ final class LivingMotionVideoService
 
     private function probeAudioDurationSec(string $audioPath): ?float
     {
+        if (!is_file($audioPath) || filesize($audioPath) <= 0) {
+            return null;
+        }
         $ffprobe = self::resolveFfprobeBinary();
-        if ($ffprobe === null) {
+        if ($ffprobe !== null) {
+            $proc = @proc_open(
+                [$ffprobe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $audioPath],
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes
+            );
+            if (is_resource($proc)) {
+                fclose($pipes[0]);
+                $out = trim((string)stream_get_contents($pipes[1]));
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                proc_close($proc);
+                if (is_numeric($out) && (float)$out > 0.0) {
+                    return (float)$out;
+                }
+            }
+        }
+
+        // Pure-PHP RIFF/WAVE chunk-aware fallback (handles LIST/INFO/fact chunks cleanly)
+        $raw = @file_get_contents($audioPath);
+        if (!is_string($raw) || strlen($raw) < 44) {
             return null;
         }
-        $proc = @proc_open(
-            [$ffprobe, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $audioPath],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes
-        );
-        if (!is_resource($proc)) {
-            return null;
+        $parsedWav = PcmVisemeAnalyzer::parseWavToMono16BitPcm($raw);
+        if ($parsedWav !== null && $parsedWav['duration'] > 0.0) {
+            return (float)$parsedWav['duration'];
         }
-        fclose($pipes[0]);
-        $out = trim((string)stream_get_contents($pipes[1]));
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($proc);
-        return is_numeric($out) ? (float)$out : null;
+        return null;
     }
 
-    private function normaliseAudioToWav(string $audioPath, string $tmpWavPath): ?string
+    /**
+     * Studio-master user-recorded or uploaded voice audio into clean 24kHz mono WAV:
+     * removes low-frequency mic rumble (<85Hz) and hiss (>7.8kHz), reduces background room noise,
+     * levels quiet whispers with broadcast compression/dynaudnorm, and trims leading dead silence.
+     */
+    public function masterUserVoiceToWav(string $audioPath, string $destWavPath): ?string
+    {
+        return $this->normaliseAudioToWav($audioPath, $destWavPath, true);
+    }
+
+    private function normaliseAudioToWav(string $audioPath, string $tmpWavPath, bool $studioMaster = false): ?string
     {
         $ffmpeg = self::resolveFfmpegBinary();
         if ($ffmpeg === null || !is_file($audioPath) || filesize($audioPath) <= 0) {
             return null;
         }
+
+        if ($studioMaster) {
+            // Normalise voice input: strip leading dead silence, rumble (<110Hz), hiss (>7.5kHz), and EBU R128 loudness
+            $filterFull = 'silenceremove=start_periods=1:start_silence=0.10:start_threshold=-42dB,highpass=f=110,lowpass=f=7500,loudnorm=I=-16:TP=-1.5:LRA=11';
+            $argsFull = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-af', $filterFull, '-ac', '1', '-ar', '24000', $tmpWavPath];
+            $okFull = $this->runProcessWithTimeout($argsFull, 15);
+            if ($okFull && is_file($tmpWavPath) && filesize($tmpWavPath) >= 2048) {
+                $durFull = $this->probeAudioDurationSec($tmpWavPath);
+                if ($durFull !== null && $durFull >= 0.25) {
+                    return $tmpWavPath;
+                }
+            }
+            @unlink($tmpWavPath);
+
+            // Safe fallback 1 (whisper-quiet clips where silenceremove trims too aggressively)
+            $filterSafe = 'highpass=f=110,lowpass=f=7500,loudnorm=I=-16:TP=-1.5:LRA=11';
+            $argsSafe = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-af', $filterSafe, '-ac', '1', '-ar', '24000', $tmpWavPath];
+            $okSafe = $this->runProcessWithTimeout($argsSafe, 15);
+            if ($okSafe && is_file($tmpWavPath) && filesize($tmpWavPath) >= 1024) {
+                return $tmpWavPath;
+            }
+            @unlink($tmpWavPath);
+
+            // Safe fallback 2 (FFmpeg builds without loudnorm)
+            $filterDyn = 'highpass=f=110,lowpass=f=7500,acompressor=threshold=-22dB:ratio=3:attack=15:release=180:makeup=6dB,dynaudnorm=f=75:g=5:p=0.90:m=12';
+            $argsDyn = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-af', $filterDyn, '-ac', '1', '-ar', '24000', $tmpWavPath];
+            $okDyn = $this->runProcessWithTimeout($argsDyn, 15);
+            if ($okDyn && is_file($tmpWavPath) && filesize($tmpWavPath) >= 1024) {
+                return $tmpWavPath;
+            }
+            @unlink($tmpWavPath);
+        }
+
         $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', '24000', $tmpWavPath];
         $ok = $this->runProcessWithTimeout($args, 15);
         if ($ok && is_file($tmpWavPath) && filesize($tmpWavPath) >= 1024) {

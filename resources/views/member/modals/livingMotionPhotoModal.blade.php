@@ -143,11 +143,12 @@ define('LIVING_MOTION_PHOTO_MODAL_RENDERED', true);
 .lm-photo-modal #lmModalFormatSelect::picker-icon {
     display: none !important;
 }
-#livingMotionPhotoModal #lmModalGenerateBtn,
-#livingMotionPhotoModal #lmModalWaStoryBtn,
-#livingMotionPhotoModal #lmModalNativeShareBtn,
-#livingMotionPhotoModal #lmModalShareFeedBtn,
-#livingMotionPhotoModal #lmModalDownloadBtn {
+#livingMotionPhotoModal #lmModalGenerateBtn:not(.d-none),
+#livingMotionPhotoModal #lmModalWaStoryBtn:not(.d-none),
+#livingMotionPhotoModal #lmModalNativeShareBtn:not(.d-none),
+#livingMotionPhotoModal #lmModalShareFeedBtn:not(.d-none),
+#livingMotionPhotoModal #lmModalSetProfileVideoBtn:not(.d-none),
+#livingMotionPhotoModal #lmModalDownloadBtn:not(.d-none) {
     min-height: 46px !important;
     height: auto !important;
     padding: 10px 20px !important;
@@ -274,6 +275,12 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                         <div class="spinner-border text-warning" role="status" aria-hidden="true"></div>
                         <div id="lmModalOverlayTitle" class="fw-bold" style="font-size:14px;">Generating Living Video…</div>
                         <div id="lmModalOverlaySub" style="font-size:12px; color:#cbd5e1;">Creating natural motion frames &amp; audio</div>
+                        <div style="width:82%; max-width:240px;">
+                            <div style="height:8px; width:100%; background:rgba(255,255,255,0.18); border-radius:999px; overflow:hidden;">
+                                <div id="lmModalProgressBarFill" style="height:100%; width:10%; background:linear-gradient(90deg,#f59e0b,#fbbf24); border-radius:999px; transition:width 0.35s ease;"></div>
+                            </div>
+                            <div id="lmModalProgressPct" style="font-size:11px; font-weight:700; color:#fde68a; margin-top:4px;">10%</div>
+                        </div>
                     </div>
                 </div>
 
@@ -292,6 +299,10 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                             <button type="button" class="lm-modal-preset-pill" data-lm-preset="loving_blessing" aria-pressed="false">🙏 Gentle Nod</button>
                             <button type="button" class="lm-modal-preset-pill" data-lm-preset="talk_tribute" aria-pressed="false">🗣️ Speak Tribute</button>
                             <button type="button" class="lm-modal-preset-pill" data-lm-preset="group_celebration" aria-pressed="false">👨‍👩‍👧‍👦 Group Photo</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="warm_embrace" aria-pressed="false">🤗 Warm Lean-In</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="celebrate_kiss" aria-pressed="false">😘 Send Love / Celebrate</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="loving_gaze" aria-pressed="false">💛 Loving Gaze</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="vintage_heirloom" aria-pressed="false">🕰️ Vintage Portrait</button>
                         </div>
                     </div>
 
@@ -312,7 +323,13 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                                 ✕ Remove Voice
                             </button>
                         </div>
-                        <div id="lmModalVoiceName" class="small fw-semibold text-success d-none"></div>
+                        <div id="lmModalVoiceName" class="small fw-semibold d-none d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill"
+                             style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; width:fit-content;"></div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span id="lmModalRecCountdown" class="badge rounded-pill d-none" style="background:#be123c; color:#ffffff; font-size:12px; padding:6px 12px;"></span>
+                            <canvas id="lmModalMicMeter" width="220" height="30" class="d-none rounded-pill"
+                                    style="background:#0f172a; border:1px solid rgba(190,18,60,0.45); max-width:100%;"></canvas>
+                        </div>
                         <audio id="lmModalVoicePreview" controls class="w-100 d-none"></audio>
 
                         <input type="text" id="lmModalTributeInput" class="form-control" maxlength="500"
@@ -328,7 +345,8 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                             <select id="lmModalMusicBedSelect" class="form-select form-select-sm" aria-label="Optional background ambient music" style="min-height:44px; flex:1 1 150px;">
                                 <option value="none" selected>🎵 No Music</option>
                                 <option value="warm_piano">🎹 Warm Piano</option>
-                                <option value="gentle_strings">🎻 Gentle Strings</option>
+                                <option value="joyful_celebration">🎉 Joyful Celebration</option>
+                                <option value="nostalgic_acoustic">🎸 Nostalgic Acoustic</option>
                             </select>
                             <label class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0 d-inline-flex align-items-center gap-2 fw-semibold" style="min-height:44px; cursor:pointer; white-space:nowrap;">
                                 <input type="checkbox" id="lmModalGroupCheck" style="width:17px; height:17px; accent-color:#b45309;">
@@ -370,10 +388,20 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                                     style="min-height:46px; min-width:44px; white-space:nowrap; flex-shrink:0;">
                                 <span>📣 Share to Feed</span>
                             </button>
+                            <button type="button" id="lmModalSetProfileVideoBtn" class="btn fw-bold rounded-pill px-4 d-none" data-spin="true"
+                                    style="min-height:46px; min-width:44px; background:#0f172a; color:#fde68a; border:1px solid #f59e0b; white-space:nowrap; flex-shrink:0;">
+                                <span>✨ Use as Profile Picture</span>
+                            </button>
                             <a id="lmModalDownloadBtn" href="#" download="living-motion-gallery.mp4"
                                class="btn btn-outline-secondary fw-semibold rounded-pill px-4 d-none d-inline-flex align-items-center"
                                style="min-height:46px; min-width:44px; white-space:nowrap; flex-shrink:0;">
                                 <span>⬇️ Download MP4</span>
+                            </a>
+                            <a href="/family/living-heirloom?mode=memory_reel"
+                               class="btn btn-outline-secondary fw-semibold rounded-pill px-3 d-inline-flex align-items-center"
+                               style="min-height:44px; min-width:44px; white-space:nowrap; flex-shrink:0;"
+                               title="Stitch 2 to 5 family gallery photos into a cohesive Memory Reel">
+                                <span>🎞️ Memory Reel (2–5 Photos)</span>
                             </a>
                         </div>
                         <button type="button" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold" data-bs-dismiss="modal"
@@ -392,16 +420,24 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var modalEl = document.getElementById('livingMotionPhotoModal');
     if (!modalEl) return;
 
+    var modalTitleEl = document.getElementById('lmPhotoModalTitle');
+    var stageWrapEl = modalEl.querySelector('.lm-photo-modal-stage');
     var sourceImg = document.getElementById('lmModalSourceImg');
     var videoPlayer = document.getElementById('lmModalVideoPlayer');
     var unmuteBtn = document.getElementById('lmModalUnmuteBtn');
     var overlayEl = document.getElementById('lmModalGeneratingOverlay');
+    var overlayTitleEl = document.getElementById('lmModalOverlayTitle');
+    var overlaySubEl = document.getElementById('lmModalOverlaySub');
+    var progressBarFill = document.getElementById('lmModalProgressBarFill');
+    var progressPctEl = document.getElementById('lmModalProgressPct');
     var statusText = document.getElementById('lmModalStatusText');
     var presetBtns = modalEl.querySelectorAll('[data-lm-preset]');
     var recordBtn = document.getElementById('lmModalRecordVoiceBtn');
     var audioInput = document.getElementById('lmModalAudioInput');
     var clearVoiceBtn = document.getElementById('lmModalClearVoiceBtn');
     var voiceNameEl = document.getElementById('lmModalVoiceName');
+    var recCountdownEl = document.getElementById('lmModalRecCountdown');
+    var micMeterCanvas = document.getElementById('lmModalMicMeter');
     var voicePreviewEl = document.getElementById('lmModalVoicePreview');
     var tributeInput = document.getElementById('lmModalTributeInput');
     var formatSelect = document.getElementById('lmModalFormatSelect');
@@ -414,10 +450,12 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var waStoryBtn = document.getElementById('lmModalWaStoryBtn');
     var nativeShareBtn = document.getElementById('lmModalNativeShareBtn');
     var shareFeedBtn = document.getElementById('lmModalShareFeedBtn');
+    var setProfileVideoBtn = document.getElementById('lmModalSetProfileVideoBtn');
     var downloadBtn = document.getElementById('lmModalDownloadBtn');
 
     var activePhotoUrl = '';
     var activeCaption = '';
+    var canSetProfileVideo = false;
     var activePreset = 'warm_smile';
     var activeVideoResult = null;
     var activeVideoFingerprint = '';
@@ -431,6 +469,10 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var recChunks = [];
     var isGenerating = false;
     var isRequestingMic = false;
+    var recCountdownTimer = null;
+    var micMeterRaf = null;
+    var micMeterCtx = null;
+    var micMeterSrc = null;
     var recToken = 0;
     var activeGenSeq = 0;
     var activePollTimer = null;
@@ -477,11 +519,70 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         if (overlayEl) overlayEl.classList.add('d-none');
     }
 
+    function stopMicMeter() {
+        if (recCountdownTimer) {
+            clearInterval(recCountdownTimer);
+            recCountdownTimer = null;
+        }
+        if (micMeterRaf) {
+            cancelAnimationFrame(micMeterRaf);
+            micMeterRaf = null;
+        }
+        if (micMeterSrc) {
+            try { micMeterSrc.disconnect(); } catch (_) {}
+            micMeterSrc = null;
+        }
+        if (micMeterCtx && typeof micMeterCtx.close === 'function') {
+            try { micMeterCtx.close(); } catch (_) {}
+            micMeterCtx = null;
+        }
+        if (recCountdownEl) recCountdownEl.classList.add('d-none');
+        if (micMeterCanvas) micMeterCanvas.classList.add('d-none');
+    }
+
+    function startMicMeter(stream) {
+        stopMicMeter();
+        if (!micMeterCanvas || !stream) return;
+        micMeterCanvas.classList.remove('d-none');
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        try {
+            micMeterCtx = new AC();
+            var analyser = micMeterCtx.createAnalyser();
+            analyser.fftSize = 64;
+            analyser.smoothingTimeConstant = 0.65;
+            micMeterSrc = micMeterCtx.createMediaStreamSource(stream);
+            micMeterSrc.connect(analyser);
+            var bins = new Uint8Array(analyser.frequencyBinCount);
+            var ctx2d = micMeterCanvas.getContext('2d');
+            var bars = 24;
+            var w = micMeterCanvas.width;
+            var h = micMeterCanvas.height;
+            var step = w / bars;
+
+            var draw = function () {
+                if (!mediaRec || mediaRec.state !== 'recording') return;
+                analyser.getByteFrequencyData(bins);
+                ctx2d.fillStyle = '#0f172a';
+                ctx2d.fillRect(0, 0, w, h);
+                for (var b = 0; b < bars; b++) {
+                    var v = (bins[Math.min(bins.length - 1, b)] || 0) / 255;
+                    var bh = Math.max(4, Math.round(v * (h - 6)));
+                    ctx2d.fillStyle = v > 0.7 ? '#f59e0b' : '#fb7185';
+                    ctx2d.fillRect(Math.round(b * step + 2), Math.round((h - bh) / 2), Math.max(3, Math.floor(step - 4)), bh);
+                }
+                micMeterRaf = requestAnimationFrame(draw);
+            };
+            micMeterRaf = requestAnimationFrame(draw);
+        } catch (_) {}
+    }
+
     function stopRecordingOnly(discard) {
         if (discard !== false) {
             recToken += 1;
         }
         isRequestingMic = false;
+        stopMicMeter();
         if (recTimer) {
             clearInterval(recTimer);
             recTimer = null;
@@ -500,7 +601,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             mediaStream = null;
         }
         mediaRec = null;
-        if (recordBtn) recordBtn.textContent = '🎙️ Record My Voice';
+        if (recordBtn) recordBtn.textContent = ownVoiceBase64 ? '🎙️ Re-Record Voice' : '🎙️ Record My Voice';
     }
 
     function stopPlaybackOnly() {
@@ -549,19 +650,24 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             voicePreviewEl.classList.remove('d-none');
         }
         if (voiceNameEl) {
-            voiceNameEl.textContent = '🎙️ ' + label;
+            voiceNameEl.textContent = '🎙️ ' + label + ' • ✨ Studio Polished';
             voiceNameEl.classList.remove('d-none');
         }
+        if (recordBtn) recordBtn.textContent = '🎙️ Re-Record Voice';
         if (clearVoiceBtn) clearVoiceBtn.classList.remove('d-none');
         selectPreset('talk_tribute');
     }
 
-    function resetStageForNewPhoto(photoUrl, caption) {
+    function resetStageForNewPhoto(photoUrl, caption, opts) {
         cancelPendingGeneration();
         stopPlaybackOnly();
         clearOwnVoice();
         activePhotoUrl = photoUrl || '';
         activeCaption = caption || '';
+        canSetProfileVideo = Boolean(opts && opts.canSetProfileVideo);
+        if (modalTitleEl) {
+            modalTitleEl.textContent = (opts && opts.title) ? opts.title : 'Animate Gallery Photo';
+        }
         activeVideoResult = null;
         activeVideoFingerprint = '';
         cachedModalShareFile = null;
@@ -582,6 +688,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         if (overlayEl) overlayEl.classList.add('d-none');
         if (nativeShareBtn) nativeShareBtn.classList.add('d-none');
         if (shareFeedBtn) shareFeedBtn.classList.add('d-none');
+        if (setProfileVideoBtn) setProfileVideoBtn.classList.add('d-none');
         if (downloadBtn) {
             downloadBtn.classList.add('d-none');
             downloadBtn.setAttribute('href', '#');
@@ -623,6 +730,13 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         return activePhotoUrl;
     }
 
+    function updateModalProgressUi(percent, label) {
+        var pct = Math.max(0, Math.min(100, parseInt(percent || 0, 10) || 0));
+        if (progressBarFill) progressBarFill.style.width = pct + '%';
+        if (progressPctEl) progressPctEl.textContent = pct + '%';
+        if (label && overlayTitleEl) overlayTitleEl.textContent = label;
+    }
+
     function pollJob(jobId, seq, signal) {
         var tries = 0;
         return new Promise(function (resolve, reject) {
@@ -644,7 +758,11 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                         resolve(null);
                         return;
                     }
+                    if (res && typeof res.progress_percent === 'number') {
+                        updateModalProgressUi(res.progress_percent, res.progress_label || 'Generating Living Video…');
+                    }
                     if (res && res.status === 'completed') {
+                        updateModalProgressUi(100, res.progress_label || 'Ready!');
                         resolve(res);
                         return;
                     }
@@ -652,15 +770,15 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                         reject(new Error(res.error || 'Video generation failed.'));
                         return;
                     }
-                    if (tries >= 48) {
+                    if (tries >= 60) {
                         reject(new Error('Timed out waiting for Living Motion video.'));
                         return;
                     }
-                    activePollTimer = setTimeout(tick, 2500);
+                    activePollTimer = setTimeout(tick, 1500);
                 })
                 .catch(reject);
             }
-            activePollTimer = setTimeout(tick, 2500);
+            activePollTimer = setTimeout(tick, 1500);
         });
     }
 
@@ -681,6 +799,10 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
 
     if (recordBtn) {
         recordBtn.addEventListener('click', function () {
+            if (recCountdownTimer) {
+                stopRecordingOnly(true);
+                return;
+            }
             if (mediaRec && mediaRec.state === 'recording') {
                 mediaRec._lmDiscarded = false;
                 try { mediaRec.stop(); } catch (_) {}
@@ -693,58 +815,93 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             }
             isRequestingMic = true;
             var myToken = ++recToken;
-            navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+            navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+            }).then(function (stream) {
                 isRequestingMic = false;
                 if (myToken !== recToken || !modalEl.classList.contains('show')) {
                     try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {}
                     return;
                 }
                 mediaStream = stream;
-                recChunks = [];
-                recSec = 0;
-                var candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-                var mime = typeof MediaRecorder.isTypeSupported === 'function'
-                    ? (candidates.find(function (m) { return MediaRecorder.isTypeSupported(m); }) || '')
-                    : '';
-                var localRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-                localRec._lmDiscarded = false;
-                mediaRec = localRec;
-                localRec.ondataavailable = function (ev) {
-                    if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
-                };
-                localRec.onstop = function () {
-                    var capturedMime = localRec.mimeType || mime || 'audio/webm';
-                    if (recTimer) {
-                        clearInterval(recTimer);
-                        recTimer = null;
-                    }
-                    if (mediaStream) {
-                        try { mediaStream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {}
-                        mediaStream = null;
-                    }
-                    mediaRec = null;
-                    if (recordBtn) recordBtn.textContent = '🎙️ Record My Voice';
-                    if (localRec._lmDiscarded || myToken !== recToken) {
-                        recChunks = [];
+                var startCapture = function () {
+                    if (myToken !== recToken || !modalEl.classList.contains('show')) {
+                        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {}
                         return;
                     }
-                    var blob = new Blob(recChunks, { type: capturedMime });
+                    if (recCountdownEl) recCountdownEl.classList.add('d-none');
                     recChunks = [];
-                    if (blob.size > 0) assignOwnVoice('Recorded voice', blob);
+                    recSec = 0;
+                    var candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+                    var mime = typeof MediaRecorder.isTypeSupported === 'function'
+                        ? (candidates.find(function (m) { return MediaRecorder.isTypeSupported(m); }) || '')
+                        : '';
+                    var localRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+                    localRec._lmDiscarded = false;
+                    mediaRec = localRec;
+                    localRec.ondataavailable = function (ev) {
+                        if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+                    };
+                    localRec.onstop = function () {
+                        stopMicMeter();
+                        var capturedMime = localRec.mimeType || mime || 'audio/webm';
+                        if (recTimer) {
+                            clearInterval(recTimer);
+                            recTimer = null;
+                        }
+                        if (mediaStream) {
+                            try { mediaStream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) {}
+                            mediaStream = null;
+                        }
+                        mediaRec = null;
+                        var durSec = Math.max(1, recSec);
+                        if (localRec._lmDiscarded || myToken !== recToken) {
+                            recChunks = [];
+                            if (recordBtn) recordBtn.textContent = ownVoiceBase64 ? '🎙️ Re-Record Voice' : '🎙️ Record My Voice';
+                            return;
+                        }
+                        var blob = new Blob(recChunks, { type: capturedMime });
+                        recChunks = [];
+                        if (blob.size > 0) assignOwnVoice('Recorded voice • ' + durSec + 's', blob);
+                    };
+                    localRec.start(250);
+                    startMicMeter(stream);
+                    recordBtn.textContent = '⏹️ Stop (0:00 / 0:30)';
+                    recTimer = setInterval(function () {
+                        recSec += 1;
+                        var secTxt = recSec < 10 ? ('0' + recSec) : String(recSec);
+                        recordBtn.textContent = '⏹️ Stop (0:' + secTxt + ' / 0:30)';
+                        if (recSec >= 30 && mediaRec && mediaRec.state === 'recording') {
+                            mediaRec._lmDiscarded = false;
+                            try { mediaRec.stop(); } catch (_) {}
+                        }
+                    }, 1000);
                 };
-                localRec.start(250);
-                recordBtn.textContent = '⏹️ Stop (0:00 / 0:30)';
-                recTimer = setInterval(function () {
-                    recSec += 1;
-                    var secTxt = recSec < 10 ? ('0' + recSec) : String(recSec);
-                    recordBtn.textContent = '⏹️ Stop (0:' + secTxt + ' / 0:30)';
-                    if (recSec >= 30 && mediaRec && mediaRec.state === 'recording') {
-                        mediaRec._lmDiscarded = false;
-                        try { mediaRec.stop(); } catch (_) {}
+
+                var countLeft = 3;
+                if (recCountdownEl) {
+                    recCountdownEl.textContent = 'Get ready: ' + countLeft + '…';
+                    recCountdownEl.classList.remove('d-none');
+                }
+                recordBtn.textContent = '⏳ Starting (' + countLeft + ')… (Cancel)';
+                recCountdownTimer = setInterval(function () {
+                    countLeft -= 1;
+                    if (myToken !== recToken || !modalEl.classList.contains('show')) {
+                        stopRecordingOnly(true);
+                        return;
                     }
-                }, 1000);
+                    if (countLeft <= 0) {
+                        clearInterval(recCountdownTimer);
+                        recCountdownTimer = null;
+                        startCapture();
+                    } else {
+                        if (recCountdownEl) recCountdownEl.textContent = 'Get ready: ' + countLeft + '…';
+                        recordBtn.textContent = '⏳ Starting (' + countLeft + ')… (Cancel)';
+                    }
+                }, 380);
             }).catch(function () {
                 isRequestingMic = false;
+                stopMicMeter();
                 if (window.swalToast) window.swalToast('Microphone permission is required to record your voice.', 'error');
             });
         });
@@ -777,11 +934,23 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             generateBtn.disabled = true;
             if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(generateBtn);
         }
+        if (waStoryBtn) waStoryBtn.disabled = true;
+        updateModalProgressUi(10, 'Generating Living Video…');
+        if (overlaySubEl) {
+            overlaySubEl.textContent = 'Creating natural motion frames & studio audio';
+        }
         stopPlaybackOnly();
         var chosenFormat = overrideFormat || (formatSelect ? formatSelect.value : 'portrait');
         var isGroup = Boolean((groupCheck && groupCheck.checked) || activePreset === 'group_celebration');
         var reqFingerprint = computeModalFingerprint(chosenFormat);
         if (overlayEl) overlayEl.classList.remove('d-none');
+        if (stageWrapEl && typeof stageWrapEl.scrollIntoView === 'function') {
+            try {
+                stageWrapEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } catch (_) {
+                stageWrapEl.scrollIntoView(true);
+            }
+        }
         if (statusText) {
             statusText.textContent = chosenFormat === 'story_9_16'
                 ? 'Compiling 9:16 WhatsApp Story MP4…'
@@ -789,30 +958,41 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         }
 
         var token = getCsrfToken();
-        return fetch('/api/heirloom/generate-video', {
-            method: 'POST',
-            credentials: 'same-origin',
-            signal: ctrl ? ctrl.signal : undefined,
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': token,
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: JSON.stringify({
-                token: token,
-                csrf_token: token,
-                image_source: getNormalisedPayload(isGroup),
-                motion_preset: activePreset,
-                group_photo: isGroup,
-                output_format: chosenFormat,
-                tribute_text: tributeInput ? tributeInput.value.trim() : '',
-                audio_base64: ownVoiceBase64,
-                music_bed: musicBedSelect ? musicBedSelect.value : 'none',
-                restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
-                burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
-                cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
-            })
+        var modalFaceBoxPromise = window.AtgLivingMotionEngine
+            && typeof window.AtgLivingMotionEngine.detectFaceBoxesFromImage === 'function'
+            ? Promise.race([
+                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(sourceImg && sourceImg.src ? sourceImg : activePhotoUrl, 6),
+                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 1500); })
+            ]).catch(function () { return []; })
+            : Promise.resolve([]);
+
+        return modalFaceBoxPromise.then(function (faceBoxes) {
+            return fetch('/api/heirloom/generate-video', {
+                method: 'POST',
+                credentials: 'same-origin',
+                signal: ctrl ? ctrl.signal : undefined,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    token: token,
+                    csrf_token: token,
+                    image_source: getNormalisedPayload(isGroup),
+                    motion_preset: activePreset,
+                    group_photo: isGroup,
+                    face_boxes: Array.isArray(faceBoxes) ? faceBoxes : [],
+                    output_format: chosenFormat,
+                    tribute_text: tributeInput ? tributeInput.value.trim() : '',
+                    audio_base64: ownVoiceBase64,
+                    music_bed: musicBedSelect ? musicBedSelect.value : 'none',
+                    restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
+                    burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
+                    cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
+                })
+            });
         })
         .then(function (r) { return r.json(); })
         .then(function (res) {
@@ -878,6 +1058,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             }
             if (nativeShareBtn) nativeShareBtn.classList.remove('d-none');
             if (shareFeedBtn) shareFeedBtn.classList.remove('d-none');
+            if (setProfileVideoBtn && canSetProfileVideo) setProfileVideoBtn.classList.remove('d-none');
             if (statusText) {
                 var fastNote = res.keyframes_reused ? ' ⚡ Fast re-take (reused facial frames)' : '';
                 statusText.textContent = '✅ Living Motion video ready (' + (res.provider_label || 'ATG Neural Motion') + ')' + fastNote + '!';
@@ -898,6 +1079,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                 generateBtn.disabled = false;
                 if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(generateBtn);
             }
+            if (waStoryBtn) waStoryBtn.disabled = false;
             if (overlayEl) overlayEl.classList.add('d-none');
         });
     }
@@ -973,7 +1155,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     if (nativeShareBtn) {
         nativeShareBtn.addEventListener('click', function () {
             if (!activeVideoResult || !activeVideoResult.video_url) return;
-            var cap = (tributeInput && tributeInput.value.trim()) || activeCaption || 'Made by myfamilyplatform.com';
+            var cap = (tributeInput && tributeInput.value.trim()) || activeCaption || 'myfamilyplatform.com';
             var fmtPrefix = (activeVideoResult.output_format === 'story_9_16') ? 'story-9x16-' : '';
             var fname = 'living-motion-' + fmtPrefix + activePreset + '.mp4';
             if (cachedModalShareFile && navigator.share && navigator.canShare && navigator.canShare({ files: [cachedModalShareFile] })) {
@@ -1044,14 +1226,98 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         });
     }
 
+    function applyLivingAvatarVideoToDom(videoUrl, posterUrl) {
+        if (!videoUrl) return;
+        var pairs = [
+            { vidId: 'leftColProfileLivingVideo', imgId: 'leftColProfileAvatar', border: '4px solid #f59e0b' },
+            { vidId: 'seeProfileLivingVideo', imgSelector: '.profile-avatar-wrapper img.profile-avatar', border: '3px solid #f59e0b' }
+        ];
+        pairs.forEach(function (cfg) {
+            var existingVid = document.getElementById(cfg.vidId);
+            var imgEl = cfg.imgId ? document.getElementById(cfg.imgId) : document.querySelector(cfg.imgSelector);
+            if (!existingVid && imgEl && imgEl.parentElement) {
+                var v = document.createElement('video');
+                v.id = cfg.vidId;
+                v.className = imgEl.className;
+                v.autoplay = true;
+                v.muted = true;
+                v.loop = true;
+                v.playsInline = true;
+                v.setAttribute('playsinline', '');
+                v.setAttribute('webkit-playsinline', '');
+                v.setAttribute('preload', 'auto');
+                v.style.cssText = 'object-fit: cover; background: #0f172a; border: ' + cfg.border + '; display: block;';
+                if (imgEl.id === 'leftColProfileAvatar') {
+                    v.style.width = '105px';
+                    v.style.height = '105px';
+                    v.style.borderRadius = '50%';
+                    v.style.margin = '0 auto';
+                }
+                imgEl.parentElement.insertBefore(v, imgEl);
+                existingVid = v;
+            }
+            if (existingVid) {
+                existingVid.src = videoUrl;
+                if (posterUrl) existingVid.poster = posterUrl;
+                existingVid.style.display = 'block';
+                if (typeof existingVid.play === 'function') existingVid.play().catch(function () {});
+            }
+            if (imgEl) imgEl.style.display = 'none';
+        });
+    }
+
+    if (setProfileVideoBtn) {
+        setProfileVideoBtn.addEventListener('click', function () {
+            if (!activeVideoResult || !activeVideoResult.video_url) return;
+            setProfileVideoBtn.disabled = true;
+            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.start(setProfileVideoBtn);
+
+            var token = getCsrfToken();
+            fetch('/api/heirloom/set-profile-video', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    token: token,
+                    csrf_token: token,
+                    video_url: activeVideoResult.video_url,
+                    poster_url: activeVideoResult.poster_url || '',
+                    motion_preset: activePreset
+                })
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || res.success === false) {
+                    throw new Error((res && (res.error || res.message)) || 'Unable to set Living Profile Picture.');
+                }
+                applyLivingAvatarVideoToDom(res.living_avatar_url || activeVideoResult.video_url, res.poster_url || activeVideoResult.poster_url || '');
+                if (window.swalToast) window.swalToast('Your Living Motion profile picture is now live!', 'success');
+                if (statusText) statusText.textContent = '✅ Saved as your Living Profile Picture!';
+            })
+            .catch(function (err) {
+                var msg = (err && err.message) || 'Could not update your Living Profile Picture.';
+                if (window.swalToast) window.swalToast(msg, 'error');
+            })
+            .finally(function () {
+                setProfileVideoBtn.disabled = false;
+                if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(setProfileVideoBtn);
+            });
+        });
+    }
+
     modalEl.addEventListener('hidden.bs.modal', function () {
         cancelPendingGeneration();
         stopPlaybackOnly();
         stopRecordingOnly(true);
     });
 
-    window.openLivingMotionPhotoModal = function (photoUrl, caption) {
-        resetStageForNewPhoto(photoUrl, caption);
+    window.openLivingMotionPhotoModal = function (photoUrl, caption, opts) {
+        resetStageForNewPhoto(photoUrl, caption, opts);
         if (window.bootstrap && window.bootstrap.Modal) {
             window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }

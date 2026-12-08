@@ -235,6 +235,7 @@
   @includeIf('member.modals.editProfile')
   @includeIf('member.modals.inviteFamilyModal')
   @includeIf('components.profilePhotoViewer')
+  @includeIf('member.modals.livingMotionPhotoModal')
   @includeIf('components.omniSearchModal')
 
   <!-- Mobile PWA Bottom Tab Navigation (Native App Parity) -->
@@ -264,6 +265,7 @@
   <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/pwa-notifications.js?v={{ assetVersion('js/pwa-notifications.js') }}" defer></script>
   <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/family-timezone.js?v={{ assetVersion('js/family-timezone.js') }}" defer></script>
   <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/profilePhotoViewer.js?v={{ assetVersion('js/profilePhotoViewer.js') }}" defer></script>
+  <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-living-motion-engine.js?v={{ assetVersion('js/atg-living-motion-engine.js') }}" defer></script>
   <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/family-tooltip.js?v={{ assetVersion('js/family-tooltip.js') }}" defer></script>
   <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-emoji-engine.js?v={{ assetVersion('js/atg-emoji-engine.js') }}" defer></script>
   <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/smart-nav-scroll.js?v={{ assetVersion('js/smart-nav-scroll.js') }}" defer></script>

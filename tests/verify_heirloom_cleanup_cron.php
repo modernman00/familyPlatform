@@ -50,6 +50,14 @@ try {
         )'
     );
     $pdo->exec(
+        'CREATE TABLE member_living_avatars (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            video_url TEXT NULL,
+            poster_url TEXT NULL
+        )'
+    );
+    $pdo->exec(
         'CREATE TABLE post (
             post_no INTEGER PRIMARY KEY AUTOINCREMENT,
             postMessage TEXT NULL,
@@ -107,25 +115,48 @@ try {
     $makeFile('lm_ffff7777_seq_001.jpg', $olderThan2h, 256);
     $makeFile('lm_ffff7777_bgm.wav', $olderThan2h, 256);
     $makeFile('lm_ffff7777_cap.png', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_voice_raw.webm', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_voice_norm.wav', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_reel_voice_norm.wav', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_reel_bgm.wav', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_reel_cap.png', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_vis_open.jpg', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_visemes.ffconcat', $olderThan2h, 256);
+    $makeFile('lm_ffff7777_orig.jpg', $olderThan2h, 256);
 
-    // 7. Unrelated files -> MUST be ignored
+    // 7. Living Profile Picture (member_living_avatars) -> MUST be protected even > 14d
+    $makeFile('lm_1111aaaa.mp4', $olderThan14d, 1024);
+    $makeFile('lm_1111aaaa_poster.jpg', $olderThan14d, 512);
+    $pdo->prepare('INSERT INTO member_living_avatars (user_id, video_url, poster_url) VALUES (?, ?, ?)')
+        ->execute([
+            'u2',
+            '/public/uploads/heirloom-videos/lm_1111aaaa.mp4',
+            '/public/uploads/heirloom-videos/lm_1111aaaa_poster.jpg',
+        ]);
+
+    // 8. Active status=processing job -> MUST protect both output and in-flight scratch files
+    $makeFile('lm_9999bbbb.mp4', $olderThan14d, 1024);
+    $makeFile('lm_9999bbbb_seq_001.jpg', $olderThan2h, 256);
+    $insJ->execute(['lm_9999bbbb', 'u1', 'FAM1', 'processing', null]);
+
+    // 9. Unrelated files -> MUST be ignored
     $makeFile('.htaccess', $olderThan14d, 64);
     $makeFile('keep_me.jpg', $olderThan14d, 64);
 
     $service = new HeirloomMediaCleanupService($pdo, $tmpDir);
 
-    // Dry run check: deletes zero files and reports expected candidates (3 + 1 + 1 + 3 = 8)
+    // Dry run check: deletes zero files and reports expected candidates (11 scratch + 1 r2 + 4 expired = 16)
     $dryStats = $service->prune(14, true, $now);
     $assert($dryStats['status'] === 'ok', 'Dry run completes cleanly');
     $assert($dryStats['dry_run'] === true, 'Dry run flag preserved');
     $assert($dryStats['deleted'] === 0, 'Dry run deletes 0 files');
-    $assert($dryStats['would_delete'] === 8, 'Dry run identifies all 8 eligible files (got ' . $dryStats['would_delete'] . ')');
+    $assert($dryStats['would_delete'] === 16, 'Dry run identifies all 16 eligible files (got ' . $dryStats['would_delete'] . ')');
     $assert(is_file($tmpDir . '/lm_aaaa1111.mp4'), 'Dry run leaves files untouched on disk');
 
     // Live prune execution
     $liveStats = $service->prune(14, false, $now);
-    $assert($liveStats['deleted'] === 8, 'Live run deletes 8 eligible files (got ' . $liveStats['deleted'] . ')');
-    $assert($liveStats['scratch_pruned'] === 3, 'Live run prunes 3 orphaned scratch files');
+    $assert($liveStats['deleted'] === 16, 'Live run deletes 16 eligible files (got ' . $liveStats['deleted'] . ')');
+    $assert($liveStats['scratch_pruned'] === 11, 'Live run prunes 11 orphaned scratch files');
     $assert($liveStats['r2_local_pruned'] === 1, 'Live run prunes 1 R2-offloaded local MP4 copy');
     $assert($liveStats['expired_pruned'] === 4, 'Live run prunes 4 expired unreferenced assets (3 lm_aaaa1111 + 1 deleted-post lm_cccc4444)');
     $assert($liveStats['ignored'] === 2, 'Live run ignores 2 unrelated files (.htaccess, keep_me.jpg)');
@@ -133,12 +164,38 @@ try {
 
     $assert(!is_file($tmpDir . '/lm_aaaa1111.mp4') && !is_file($tmpDir . '/lm_aaaa1111_f0.jpg') && !is_file($tmpDir . '/lm_aaaa1111_tts.wav'), 'Unreferenced expired assets deleted');
     $assert(is_file($tmpDir . '/lm_bbbb2222.mp4') && is_file($tmpDir . '/lm_bbbb2222_f0.jpg'), 'Saved heirloom video & image protected');
+    $assert(is_file($tmpDir . '/lm_1111aaaa.mp4') && is_file($tmpDir . '/lm_1111aaaa_poster.jpg'), 'Saved member_living_avatars video & poster protected');
+    $assert(is_file($tmpDir . '/lm_9999bbbb.mp4') && is_file($tmpDir . '/lm_9999bbbb_seq_001.jpg'), 'Active processing job output & scratch protected');
     $assert(is_file($tmpDir . '/lm_cccc3333.mp4'), 'Active Feed post video protected');
     $assert(!is_file($tmpDir . '/lm_cccc4444.mp4'), 'Deleted Feed post expired video pruned');
     $assert(is_file($tmpDir . '/lm_dddd5555.mp4') && is_file($tmpDir . '/lm_dddd5555_f1.jpg'), 'Recent (< 14d) assets preserved');
     $assert(!is_file($tmpDir . '/lm_eeee6666.mp4') && is_file($tmpDir . '/lm_eeee6666_f0.jpg'), 'R2 local MP4 duplicate pruned while recent keyframe preserved');
-    $assert(!is_file($tmpDir . '/lm_ffff7777_seq_001.jpg') && !is_file($tmpDir . '/lm_ffff7777_bgm.wav') && !is_file($tmpDir . '/lm_ffff7777_cap.png'), 'Orphaned scratch files pruned');
+    $assert(
+        !is_file($tmpDir . '/lm_ffff7777_seq_001.jpg')
+            && !is_file($tmpDir . '/lm_ffff7777_bgm.wav')
+            && !is_file($tmpDir . '/lm_ffff7777_cap.png')
+            && !is_file($tmpDir . '/lm_ffff7777_voice_raw.webm')
+            && !is_file($tmpDir . '/lm_ffff7777_voice_norm.wav')
+            && !is_file($tmpDir . '/lm_ffff7777_reel_voice_norm.wav')
+            && !is_file($tmpDir . '/lm_ffff7777_reel_bgm.wav')
+            && !is_file($tmpDir . '/lm_ffff7777_reel_cap.png')
+            && !is_file($tmpDir . '/lm_ffff7777_vis_open.jpg')
+            && !is_file($tmpDir . '/lm_ffff7777_visemes.ffconcat')
+            && !is_file($tmpDir . '/lm_ffff7777_orig.jpg'),
+        'All 11 orphaned Living Motion & Memory Reel scratch files pruned'
+    );
     $assert(is_file($tmpDir . '/.htaccess') && is_file($tmpDir . '/keep_me.jpg'), 'Unrelated files left intact');
+
+    // 10. Optional --hours=24 TTL mode
+    $makeFile('lm_8888cccc.mp4', $now - (26 * 3600), 512);
+    $makeFile('lm_8888dddd.mp4', $now - (6 * 3600), 512);
+    $hourlyStats = $service->prune(HeirloomMediaCleanupService::DEFAULT_TTL_DAYS, false, $now, 24);
+    $assert(
+        $hourlyStats['ttl_hours'] === 24
+            && !is_file($tmpDir . '/lm_8888cccc.mp4')
+            && is_file($tmpDir . '/lm_8888dddd.mp4'),
+        'Hourly TTL (--hours=24) prunes >24h unpinned preview while preserving <24h preview'
+    );
 } finally {
     if (is_dir($tmpDir)) {
         $items = scandir($tmpDir) ?: [];

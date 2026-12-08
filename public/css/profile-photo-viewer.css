@@ -369,6 +369,38 @@
     transform: scale(0.97);
 }
 
+.pf-btn-animate-photo {
+    min-height: var(--pf-tap-min);
+    min-width: var(--pf-tap-min);
+    padding: 8px 18px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #b45309, #d97706);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #ffffff !important;
+    font-size: var(--text-sm, 0.875rem);
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(217, 119, 6, 0.4);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    white-space: nowrap;
+    flex-shrink: 0;
+    text-decoration: none;
+}
+
+.pf-btn-animate-photo:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(217, 119, 6, 0.55);
+    filter: brightness(1.06);
+    color: #ffffff !important;
+}
+
+.pf-btn-animate-photo:active {
+    transform: scale(0.97);
+}
+
 .pf-btn-share {
     min-height: var(--pf-tap-min);
     padding: 8px 14px;
@@ -451,7 +483,8 @@
         border-radius: 14px;
     }
 
-    .pf-btn-edit-photo {
+    .pf-btn-edit-photo,
+    .pf-btn-animate-photo {
         flex: 1 1 auto;
         justify-content: center;
     }

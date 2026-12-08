@@ -82,8 +82,18 @@
                     class="pf-btn-edit-photo" 
                     style="display: none;" 
                     aria-label="Update profile picture">
-                <i class="bi bi-camera-fill"></i>
+                <i class="bi bi-camera-fill" aria-hidden="true"></i>
                 <span>Update Profile Picture</span>
+            </button>
+
+            <!-- Animate Photo (Living Motion Studio) Button -->
+            <button type="button"
+                    id="pfViewerAnimateBtn"
+                    class="pf-btn-animate-photo"
+                    title="Animate this photo with Living Motion"
+                    aria-label="Animate photo with Living Motion">
+                <i class="bi bi-stars" aria-hidden="true"></i>
+                <span>Animate Photo</span>
             </button>
 
             <!-- Share / Copy Link Button -->
