@@ -467,9 +467,11 @@ final class LivingHeirloomController extends BaseController
     {
         header('Content-Type: application/json; charset=utf-8');
         try {
-            $raw = file_get_contents('php://input');
-            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
-            self::validateCsrf(is_array($json) ? $json : []);
+            $json = $this->readJsonPayloadOrRespond();
+            if ($json === null) {
+                return;
+            }
+            self::validateCsrf($json);
 
             if (class_exists(Limiter::class)) {
                 Limiter::limit($this->userId, 'heirloom_photo_to_video');
@@ -480,7 +482,7 @@ final class LivingHeirloomController extends BaseController
             }
 
             $pdo = Db::connect2();
-            if (is_array($json) && (($json['mode'] ?? '') === 'memory_reel')) {
+            if (($json['mode'] ?? '') === 'memory_reel') {
                 $this->processGenerateReelPayload($pdo, $json);
                 return;
             }
@@ -490,7 +492,7 @@ final class LivingHeirloomController extends BaseController
                 throw new \Src\Exceptions\UnauthorisedException('Unauthorised image reference.');
             }
 
-            $payload = is_array($json) ? $json : [];
+            $payload = $json;
             $rawFaces = !empty($payload['detected_faces_json'])
                 ? $payload['detected_faces_json']
                 : ($payload['face_boxes'] ?? []);
@@ -501,10 +503,10 @@ final class LivingHeirloomController extends BaseController
             }
 
             $service = new LivingMotionVideoService();
-            if (!$this->enforceDailyQuotaOrRespond429($pdo, $service)) {
-                return;
-            }
+            $quota = $this->applyDailyQuotaFallbackIfNeeded($pdo, $service, $payload);
             $result = $service->startGeneration($pdo, $this->userId, $this->famCode, $payload);
+            $result['quota'] = $quota;
+            $result['quota_fallback'] = !empty($payload['quota_fallback']);
 
             if (class_exists(AuditLogger::class)) {
                 AuditLogger::log('living_motion.video_generated', [
@@ -543,9 +545,10 @@ final class LivingHeirloomController extends BaseController
     {
         header('Content-Type: application/json; charset=utf-8');
         try {
-            $raw = file_get_contents('php://input');
-            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
-            $payload = is_array($json) ? $json : [];
+            $payload = $this->readJsonPayloadOrRespond();
+            if ($payload === null) {
+                return;
+            }
             self::validateCsrf($payload);
 
             if (class_exists(Limiter::class)) {
@@ -766,9 +769,11 @@ final class LivingHeirloomController extends BaseController
     {
         header('Content-Type: application/json; charset=utf-8');
         try {
-            $raw = file_get_contents('php://input');
-            $json = is_string($raw) ? (json_decode($raw, true) ?: []) : [];
-            self::validateCsrf(is_array($json) ? $json : []);
+            $json = $this->readJsonPayloadOrRespond();
+            if ($json === null) {
+                return;
+            }
+            self::validateCsrf($json);
 
             if (class_exists(Limiter::class)) {
                 Limiter::limit($this->userId, 'heirloom_photo_to_video');
@@ -779,7 +784,7 @@ final class LivingHeirloomController extends BaseController
             }
 
             $pdo = Db::connect2();
-            $this->processGenerateReelPayload($pdo, is_array($json) ? $json : []);
+            $this->processGenerateReelPayload($pdo, $json);
         } catch (InvalidArgumentException $e) {
             http_response_code(400);
             echo json_encode(['success' => false, 'error' => $e->getMessage()]);
@@ -826,10 +831,10 @@ final class LivingHeirloomController extends BaseController
 
         $json['image_sources'] = $cleanSources;
         $service = new LivingMotionVideoService();
-        if (!$this->enforceDailyQuotaOrRespond429($pdo, $service)) {
-            return;
-        }
+        $quota = $this->applyDailyQuotaFallbackIfNeeded($pdo, $service, $json);
         $result = $service->startMemoryReelGeneration($pdo, $this->userId, $this->famCode, $json);
+        $result['quota'] = $quota;
+        $result['quota_fallback'] = !empty($json['quota_fallback']);
 
         if (class_exists(AuditLogger::class)) {
             AuditLogger::log('living_motion.memory_reel_generated', [
@@ -843,6 +848,38 @@ final class LivingHeirloomController extends BaseController
         }
 
         echo json_encode($result);
+    }
+
+    /**
+     * Parse JSON request body safely, responding HTTP 413 if truncated/oversized or HTTP 400 on malformed JSON.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function readJsonPayloadOrRespond(): ?array
+    {
+        $raw = file_get_contents('php://input');
+        $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if (($raw === false || $raw === '') && $contentLength > 0) {
+            http_response_code(413);
+            echo json_encode([
+                'success' => false,
+                'error'   => 'This photograph upload is too large for the server limit. Please choose a smaller photograph or resize it first.',
+            ]);
+            return null;
+        }
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'error'   => 'Invalid JSON request payload.',
+            ]);
+            return null;
+        }
+        return $decoded;
     }
 
     /**
@@ -888,28 +925,22 @@ final class LivingHeirloomController extends BaseController
     }
 
     /**
-     * Enforce daily per-user generation quota and emit HTTP 429 JSON if exceeded.
+     * Check daily per-user generation quota and fall back gracefully to the $0.00 in-house local engine
+     * when exceeded, mirroring restorePhoto() so Living Motion & Memory Reels never dead-end at 10/day.
+     *
+     * @param array<string, mixed> $payload
+     * @return array{allowed: bool, used: int, limit: ?int, remaining: ?int, reset_at_utc: string}
      */
-    private function enforceDailyQuotaOrRespond429(\PDO $pdo, LivingMotionVideoService $service): bool
+    private function applyDailyQuotaFallbackIfNeeded(\PDO $pdo, LivingMotionVideoService $service, array &$payload): array
     {
         $priv = $this->resolveCallerQuotaPrivilege($pdo);
         $quota = $service->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
-        if ($quota['allowed']) {
-            return true;
+        if (!$quota['allowed']) {
+            $payload['force_local'] = true;
+            $payload['quota_fallback'] = true;
         }
 
-        http_response_code(429);
-        echo json_encode([
-            'success'        => false,
-            'quota_exceeded' => true,
-            'daily_used'     => $quota['used'],
-            'daily_limit'    => $quota['limit'],
-            'error'          => sprintf(
-                'You have reached your daily limit of %d Living Motion renders. Please try again tomorrow or upgrade your membership for a higher daily allowance.',
-                (int)($quota['limit'] ?? LivingMotionVideoService::DEFAULT_DAILY_QUOTA_STANDARD)
-            ),
-        ]);
-        return false;
+        return $quota;
     }
 
     /**
@@ -1441,7 +1472,16 @@ final class LivingHeirloomController extends BaseController
             }
             $jobStmt = $pdo->prepare('SELECT 1 FROM family_living_motion_jobs WHERE job_id = ? AND fam_code = ? LIMIT 1');
             $jobStmt->execute([$m[1], $famCode]);
-            return $jobStmt->fetchColumn() !== false;
+            if ($jobStmt->fetchColumn() !== false) {
+                return true;
+            }
+            try {
+                $archStmt = $pdo->prepare('SELECT 1 FROM family_living_heirlooms WHERE fam_code = ? AND image_url = ? LIMIT 1');
+                $archStmt->execute([$famCode, $canonicalPath]);
+                return $archStmt->fetchColumn() !== false;
+            } catch (Throwable) {
+                return false;
+            }
         }
 
         if (str_starts_with($canonicalPath, '/resources/images/profile/')) {

@@ -36,6 +36,10 @@
         const limitEdge = Number(maxEdge) > 0 ? Number(maxEdge) : 2048;
         const jpegQuality = Number(quality) > 0 ? Number(quality) : 0.92;
         const readRawDataUrl = () => new Promise((resolve, reject) => {
+            if (file && file.size > 10 * 1024 * 1024) {
+                reject(new Error('This photograph exceeds the 10 MB upload limit. Please choose a smaller photo.'));
+                return;
+            }
             const reader = new FileReader();
             reader.onload = () => {
                 if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0) {
@@ -86,7 +90,10 @@
                         return;
                     }
                     ctx.drawImage(img, 0, 0, outW, outH);
-                    const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+                    let dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+                    if (typeof dataUrl === 'string' && dataUrl.length > 5500000) {
+                        dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+                    }
                     if (typeof dataUrl === 'string' && dataUrl.indexOf('data:image/') === 0) {
                         resolve(dataUrl);
                     } else {
@@ -102,6 +109,80 @@
             };
             img.src = objectUrl;
         });
+    }
+
+    function downscaleDataUrlIfNeeded(dataUrl, maxEdge, quality) {
+        if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:image/') !== 0) {
+            return Promise.resolve(dataUrl);
+        }
+        if (/^data:image\/(heic|heif)/i.test(dataUrl)) {
+            return Promise.resolve(dataUrl);
+        }
+        const limitEdge = Number(maxEdge) > 0 ? Number(maxEdge) : 2048;
+        const jpegQuality = Number(quality) > 0 ? Number(quality) : 0.92;
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const w = img.naturalWidth || 0;
+                const h = img.naturalHeight || 0;
+                const longEdge = Math.max(w, h);
+                if (w <= 0 || h <= 0 || (longEdge <= limitEdge && dataUrl.length <= 4500000)) {
+                    resolve(dataUrl);
+                    return;
+                }
+                const scale = longEdge > limitEdge ? (limitEdge / longEdge) : 1;
+                const outW = Math.max(16, Math.round(w * scale));
+                const outH = Math.max(16, Math.round(h * scale));
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = outW;
+                    canvas.height = outH;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) { resolve(dataUrl); return; }
+                    ctx.drawImage(img, 0, 0, outW, outH);
+                    let scaled = canvas.toDataURL('image/jpeg', jpegQuality);
+                    if (typeof scaled === 'string' && scaled.length > 5500000) {
+                        scaled = canvas.toDataURL('image/jpeg', 0.84);
+                    }
+                    resolve((typeof scaled === 'string' && scaled.indexOf('data:image/') === 0) ? scaled : dataUrl);
+                } catch (_) {
+                    resolve(dataUrl);
+                }
+            };
+            img.onerror = () => resolve(dataUrl);
+            img.src = dataUrl;
+        });
+    }
+
+    async function readJsonSafely(resp, actionLabel) {
+        const label = actionLabel || 'Request';
+        let rawText = '';
+        try {
+            rawText = await resp.text();
+        } catch (_) {
+            rawText = '';
+        }
+        let body = null;
+        if (rawText) {
+            try {
+                body = JSON.parse(rawText);
+            } catch (_) {
+                body = null;
+            }
+        }
+        if (body && typeof body === 'object') {
+            return body;
+        }
+        if (resp.status === 413) {
+            return { success: false, error: 'This photograph is too large to upload. Please choose a smaller photo or resize it first.' };
+        }
+        if (resp.status === 401) {
+            return { success: false, error: 'Your session expired. Please refresh the page and sign in again.' };
+        }
+        if (!resp.ok) {
+            return { success: false, error: label + ' failed (HTTP ' + resp.status + '). Please try again.' };
+        }
+        return {};
     }
 
     const GROUP_ACTION_PRESETS = [
@@ -171,7 +252,7 @@
         try {
             const detected = await Promise.race([
                 Engine.detectFaceBoxesFromImage(src, 10),
-                new Promise((resolve) => setTimeout(() => resolve([]), 2500))
+                new Promise((resolve) => setTimeout(() => resolve([]), 5500))
             ]);
             return sanitiseFaceBoxes(detected);
         } catch (_) {
@@ -257,6 +338,10 @@
             sourceLabel: '',
             restoredResult: null,
             faceBoxes: [],
+            preDetectedBoxes: null,
+            preDetectedForSrc: '',
+            pendingSourcePromise: null,
+            sourceReadToken: 0,
             splitPct: 50,
             lastVideoUrl: '',
             lastPosterUrl: '',
@@ -357,19 +442,48 @@
             compareStage.classList.remove('is-matched-cover');
         };
 
-        const setSourceImage = (src, label) => {
-            state.sourceImage = src || '';
-            state.sourceLabel = label || (src ? 'Selected Photo' : '');
+        const clearResultViews = () => {
             state.restoredResult = null;
             state.faceBoxes = [];
             state.lastVideoUrl = '';
             state.lastPosterUrl = '';
+            if (compareWrap) compareWrap.classList.add('d-none');
+            if (beforeImg) beforeImg.src = blankGif;
+            if (afterImg) afterImg.src = blankGif;
+            setCompareSplit(50);
+            if (videoPlayer) {
+                try { videoPlayer.pause(); } catch (_) {}
+                videoPlayer.removeAttribute('src');
+                videoPlayer.removeAttribute('poster');
+                try { videoPlayer.load(); } catch (_) {}
+            }
+            if (videoResultWrap) videoResultWrap.classList.add('d-none');
+        };
+
+        const warmDetectFacesForSource = (src) => {
+            if (!src || /^data:image\/(heic|heif)/i.test(src)) return;
+            const targetSrc = src;
+            detectFaceBoxesSafe(targetSrc).then((boxes) => {
+                if (state.sourceImage === targetSrc && Array.isArray(boxes) && boxes.length > 0) {
+                    state.preDetectedBoxes = boxes;
+                    state.preDetectedForSrc = targetSrc;
+                }
+            }).catch(() => {});
+        };
+
+        const setSourceImage = (src, label) => {
+            state.sourceImage = src || '';
+            state.sourceLabel = label || (src ? 'Selected Photo' : '');
+            state.preDetectedBoxes = null;
+            state.preDetectedForSrc = '';
+            clearResultViews();
             showError('');
             showStatus('');
-            if (compareWrap) compareWrap.classList.add('d-none');
-            if (videoResultWrap) videoResultWrap.classList.add('d-none');
             if (sourceBadge) {
                 sourceBadge.textContent = state.sourceLabel || 'Choose a photo below';
+            }
+            if (state.sourceImage) {
+                warmDetectFacesForSource(state.sourceImage);
             }
         };
 
@@ -411,23 +525,47 @@
             fileInput.addEventListener('change', () => {
                 const file = fileInput.files && fileInput.files[0];
                 if (!file) return;
-                readAndDownscalePhotoFile(file, 2048, 0.92).then((dataUrl) => {
+                const readToken = ++state.sourceReadToken;
+                state.sourceImage = '';
+                state.sourceLabel = '';
+                state.preDetectedBoxes = null;
+                state.preDetectedForSrc = '';
+                clearResultViews();
+                showError('');
+                showStatus('');
+                if (sourceBadge) {
+                    sourceBadge.textContent = 'Preparing photo…';
+                }
+                const pRead = readAndDownscalePhotoFile(file, 2048, 0.92).then((dataUrl) => {
+                    if (readToken !== state.sourceReadToken) return;
                     setSourceImage(dataUrl, file.name || 'Uploaded Photo');
-                }).catch(() => {
-                    showError('Could not read the selected image file.');
+                }).catch((err) => {
+                    if (readToken !== state.sourceReadToken) return;
+                    setSourceImage('', '');
+                    showError((err && err.message) || 'Could not read the selected image file.');
+                }).finally(() => {
+                    if (readToken === state.sourceReadToken) {
+                        state.pendingSourcePromise = null;
+                    }
                 });
+                state.pendingSourcePromise = pRead;
             });
         }
 
         if (useContextBtn && typeof opts.getContextImageSource === 'function') {
             useContextBtn.addEventListener('click', async () => {
                 try {
+                    const readToken = ++state.sourceReadToken;
+                    state.pendingSourcePromise = null;
                     const res = await Promise.resolve(opts.getContextImageSource());
+                    if (readToken !== state.sourceReadToken) return;
                     if (!res || !res.source) {
                         showError('No attached or active portrait photo was found to load.');
                         return;
                     }
-                    setSourceImage(res.source, res.label || 'Current Portrait');
+                    const preparedSrc = await downscaleDataUrlIfNeeded(res.source, 2048, 0.92);
+                    if (readToken !== state.sourceReadToken) return;
+                    setSourceImage(preparedSrc, res.label || 'Current Portrait');
                     if (fileInput) fileInput.value = '';
                     toast('Loaded photo for restoration.', 'info');
                 } catch (err) {
@@ -490,7 +628,13 @@
                         credentials: 'same-origin',
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                     })
-                    .then((r) => r.json())
+                    .then(async (r) => {
+                        const data = await readJsonSafely(r, 'Restoration status');
+                        if (!r.ok) {
+                            throw new Error((data && (data.error || data.message)) || ('Restoration status failed (HTTP ' + r.status + ').'));
+                        }
+                        return data;
+                    })
                     .then((data) => {
                         if (data && typeof data.progress_percent === 'number') {
                             if (state.progressTimer) { clearInterval(state.progressTimer); state.progressTimer = null; }
@@ -523,8 +667,18 @@
                         credentials: 'same-origin',
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                     })
-                    .then((r) => r.json())
+                    .then(async (r) => {
+                        const data = await readJsonSafely(r, 'Video status');
+                        if (!r.ok) {
+                            throw new Error((data && (data.error || data.message)) || ('Video status failed (HTTP ' + r.status + ').'));
+                        }
+                        return data;
+                    })
                     .then((data) => {
+                        if (data && data.progress_label && data.status === 'processing') {
+                            const pct = typeof data.progress_percent === 'number' ? (' (' + data.progress_percent + '%)') : '';
+                            showStatus('🎬 ' + data.progress_label + pct);
+                        }
                         if (data && data.status === 'completed') {
                             resolve(data);
                         } else if (data && data.status === 'failed') {
@@ -544,18 +698,27 @@
         if (runBtn) {
             runBtn.addEventListener('click', async () => {
                 if (state.isRestoring) return;
+                if (state.pendingSourcePromise) {
+                    setRestoringBusy(true, 'Preparing photo…');
+                    try {
+                        await state.pendingSourcePromise;
+                    } catch (_) {
+                    } finally {
+                        setRestoringBusy(false);
+                    }
+                }
                 let imgSrc = state.sourceImage;
                 if (!imgSrc && typeof opts.getContextImageSource === 'function') {
                     const ctxRes = await Promise.resolve(opts.getContextImageSource()).catch(() => null);
                     if (ctxRes && ctxRes.source) {
-                        imgSrc = ctxRes.source;
-                        state.sourceImage = imgSrc;
-                        state.sourceLabel = ctxRes.label || 'Current Photo';
-                        if (sourceBadge) sourceBadge.textContent = state.sourceLabel;
+                        imgSrc = await downscaleDataUrlIfNeeded(ctxRes.source, 2048, 0.92);
+                        setSourceImage(imgSrc, ctxRes.label || 'Current Photo');
                     }
                 }
                 if (!imgSrc) {
-                    showError('Please upload or choose a family photo to restore first.');
+                    if (!errorBox || errorBox.classList.contains('d-none')) {
+                        showError('Please upload or choose a family photo to restore first.');
+                    }
                     return;
                 }
 
@@ -567,7 +730,9 @@
                 setRestoringBusy(true, 'Analysing photograph & framing borders…');
 
                 try {
-                    const detectedBoxes = await detectFaceBoxesSafe(imgSrc);
+                    const detectedBoxes = (state.preDetectedForSrc === imgSrc && Array.isArray(state.preDetectedBoxes) && state.preDetectedBoxes.length > 0)
+                        ? state.preDetectedBoxes
+                        : await detectFaceBoxesSafe(imgSrc);
                     const resp = await fetch('/api/heirloom/restore-photo', {
                         method: 'POST',
                         credentials: 'same-origin',
@@ -587,7 +752,7 @@
                             detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
                         })
                     });
-                    const body = await resp.json().catch(() => ({}));
+                    const body = await readJsonSafely(resp, 'Photo restoration');
                     if (resp.status === 429 || (body && body.quota_exceeded)) {
                         let qMsg = (body && (body.error || body.message))
                             || 'You have reached today’s photo restoration limit. Please try again tomorrow.';
@@ -706,7 +871,7 @@
                             story_note: 'Archival heritage photo restored in Heritage Studio.'
                         })
                     });
-                    const body = await resp.json().catch(() => ({}));
+                    const body = await readJsonSafely(resp, 'Save to gallery');
                     if (!resp.ok || !body || body.success === false) {
                         throw new Error((body && (body.error || body.message)) || 'Could not save restored photo to gallery.');
                     }
@@ -774,39 +939,43 @@
                     return;
                 }
                 const restoredUrl = state.restoredResult.restored_url;
-                let finalBoxes = sanitiseFaceBoxes(state.faceBoxes);
-                if (finalBoxes.length < 2 || state.restoredResult?.restoration_metrics?.border_trimmed) {
-                    const postCropBoxes = await detectFaceBoxesSafe(restoredUrl);
-                    if (postCropBoxes.length >= finalBoxes.length && postCropBoxes.length > 0) {
-                        finalBoxes = postCropBoxes;
-                        state.faceBoxes = postCropBoxes;
-                    }
-                }
-                const faceCount = Math.max(parseInt(state.restoredResult.face_count || 0, 10) || 0, finalBoxes.length, 1);
-                const chosenPreset = presetSelect
-                    ? (faceCount >= 2 && !isGroupPresetKey(presetSelect.value) ? 'group_warm_smiles' : presetSelect.value)
-                    : (faceCount >= 2 ? 'group_warm_smiles' : (state.restoredResult.recommended_preset || 'vintage_heirloom'));
-
-                if (typeof opts.onMakeItMove === 'function') {
-                    opts.onMakeItMove({
-                        restoredUrl: restoredUrl,
-                        originalUrl: state.restoredResult.original_url || state.sourceImage,
-                        faceBoxes: finalBoxes,
-                        detectedFacesJson: serialiseDetectedFacesJson(finalBoxes),
-                        faceCount: faceCount,
-                        recommendedPreset: chosenPreset
-                    });
-                    return;
-                }
-
-                // Inline Create Post Living Motion generation from the restored high-res PNG
-                const csrf = readCsrfToken();
                 state.isMoving = true;
                 setBtnBusy(makeItMoveBtn, true, 'Animating…');
                 showError('');
                 showStatus('🎬 Bringing your restored photo to life (usually 10–25s)…');
 
                 try {
+                    let finalBoxes = sanitiseFaceBoxes(state.faceBoxes);
+                    if (finalBoxes.length < 2 || state.restoredResult?.restoration_metrics?.border_trimmed) {
+                        const postCropBoxes = await detectFaceBoxesSafe(restoredUrl);
+                        if (postCropBoxes.length >= finalBoxes.length && postCropBoxes.length > 0) {
+                            finalBoxes = postCropBoxes;
+                            state.faceBoxes = postCropBoxes;
+                        }
+                    }
+                    const faceCount = Math.max(parseInt(state.restoredResult.face_count || 0, 10) || 0, finalBoxes.length, 1);
+                    const rawRec = state.restoredResult.recommended_preset || 'vintage_heirloom';
+                    const normRec = rawRec === 'vintage_portrait'
+                        ? 'vintage_heirloom'
+                        : (rawRec === 'group_photo' ? 'group_warm_smiles' : rawRec);
+                    const chosenPreset = presetSelect
+                        ? (faceCount >= 2 && !isGroupPresetKey(presetSelect.value) ? 'group_warm_smiles' : presetSelect.value)
+                        : (faceCount >= 2 ? 'group_warm_smiles' : normRec);
+
+                    if (typeof opts.onMakeItMove === 'function') {
+                        await Promise.resolve(opts.onMakeItMove({
+                            restoredUrl: restoredUrl,
+                            originalUrl: state.restoredResult.original_url || state.sourceImage,
+                            faceBoxes: finalBoxes,
+                            detectedFacesJson: serialiseDetectedFacesJson(finalBoxes),
+                            faceCount: faceCount,
+                            recommendedPreset: chosenPreset
+                        }));
+                        return;
+                    }
+
+                    // Inline Create Post Living Motion generation from the restored high-res PNG
+                    const csrf = readCsrfToken();
                     const isGroup = Boolean(faceCount >= 2 || isGroupPresetKey(chosenPreset));
                     const resp = await fetch('/api/heirloom/generate-video', {
                         method: 'POST',
@@ -830,7 +999,7 @@
                             cinematic_polish: true
                         })
                     });
-                    const body = await resp.json().catch(() => ({}));
+                    const body = await readJsonSafely(resp, 'Living Motion video');
                     if (resp.status === 429 || (body && body.quota_exceeded)) {
                         throw new Error((body && (body.error || body.message)) || 'Daily Living Motion limit reached. Please try again tomorrow.');
                     }
@@ -889,10 +1058,10 @@
             refreshContextButton: refreshContextButton,
             getState: function () { return state; },
             reset: function () {
+                state.sourceReadToken++;
+                state.pendingSourcePromise = null;
                 setSourceImage('', '');
                 if (fileInput) fileInput.value = '';
-                if (beforeImg) beforeImg.src = blankGif;
-                if (afterImg) afterImg.src = blankGif;
                 syncColourMode(true);
                 if (autoFrameToggle) {
                     autoFrameToggle.checked = true;

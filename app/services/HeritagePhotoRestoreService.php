@@ -41,6 +41,8 @@ final class HeritagePhotoRestoreService
     /** @var string|false|null */
     private static string|false|null $resolvedFfmpegBin = null;
 
+    private static ?string $resolvedPhpCliBin = null;
+
     private ?string $lastNeuralFallbackReason = null;
 
     private ?string $lastNeuralError = null;
@@ -731,6 +733,7 @@ final class HeritagePhotoRestoreService
         $this->assertPreDecodeSafety($rawBytes);
         if (LivingMotionMediaPrimitives::isHeifBytes($rawBytes)) {
             $rawBytes = LivingMotionMediaPrimitives::transcodeHeicToJpegIfNeeded($rawBytes);
+            $rawBytes = self::downscaleOversizedCameraPhotoIfSafe($rawBytes);
             $this->assertPreDecodeSafety($rawBytes);
         }
 
@@ -861,7 +864,7 @@ final class HeritagePhotoRestoreService
             $faceBoxes = $this->detectPortraitFaceBoxes($r, $g, $b, $y, $w, $h, $meanSatBefore >= 0.14);
         }
         if (!$hadClientBoxes && count($faceBoxes) <= 1 && $originalJpeg !== '') {
-            $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 10);
+            $detBoxes = self::detectUpperBodyGroupFaceBoxes($originalJpeg);
             if (count($detBoxes) >= 2) {
                 $faceBoxes = $detBoxes;
             }
@@ -1043,8 +1046,8 @@ final class HeritagePhotoRestoreService
     }
 
     /**
-     * Out-of-process safe auto-downscale for real high-res camera JPEGs/WebPs (> 4096px, >= 64 KB, <= 12000px).
-     * Never decodes synthetic decompression bombs (< 64 KB, PNG/GIF, or > 12000px) so assertPreDecodeSafety() rejects them in < 15ms.
+     * Out-of-process safe auto-downscale for real high-res camera photos (> 4096px or > 4 MB PNG, >= 64 KB, <= 12000px).
+     * Never decodes synthetic decompression bombs (< 64 KB, GIF, or > 12000px) so assertPreDecodeSafety() rejects them in < 15ms.
      */
     public static function downscaleOversizedCameraPhotoIfSafe(string $rawBytes): string
     {
@@ -1060,13 +1063,15 @@ final class HeritagePhotoRestoreService
         $w = (int)$info[0];
         $h = (int)$info[1];
         $imgType = (int)$info[2];
-        if (!in_array($imgType, [IMAGETYPE_JPEG, IMAGETYPE_WEBP], true)) {
-            return $rawBytes;
-        }
-        if ($w <= 4096 && $h <= 4096) {
+        if (!in_array($imgType, [IMAGETYPE_JPEG, IMAGETYPE_WEBP, IMAGETYPE_PNG], true)) {
             return $rawBytes;
         }
         if ($w > 12000 || $h > 12000) {
+            return $rawBytes;
+        }
+        $isOversizedPng = ($imgType === IMAGETYPE_PNG && ($w > 4096 || $h > 4096 || $len > 4 * 1024 * 1024));
+        $isOversizedLossy = ($imgType !== IMAGETYPE_PNG && ($w > 4096 || $h > 4096));
+        if (!$isOversizedPng && !$isOversizedLossy) {
             return $rawBytes;
         }
 
@@ -1080,7 +1085,11 @@ final class HeritagePhotoRestoreService
         if (!@mkdir($workDir, 0700, true) && !is_dir($workDir)) {
             return $rawBytes;
         }
-        $inExt = $imgType === IMAGETYPE_WEBP ? 'webp' : 'jpg';
+        $inExt = match ($imgType) {
+            IMAGETYPE_WEBP => 'webp',
+            IMAGETYPE_PNG  => 'png',
+            default        => 'jpg',
+        };
         $inPath = $workDir . '/in.' . $inExt;
         $outPath = $workDir . '/out.jpg';
 
@@ -1254,12 +1263,60 @@ final class HeritagePhotoRestoreService
         if (PHP_SAPI === 'cli' && is_executable(PHP_BINARY)) {
             return PHP_BINARY;
         }
-        foreach (['/opt/homebrew/bin/php', '/usr/local/bin/php', '/usr/bin/php'] as $candidate) {
-            if (is_file($candidate) && is_executable($candidate)) {
+        if (self::$resolvedPhpCliBin !== null) {
+            return self::$resolvedPhpCliBin;
+        }
+
+        $candidates = [
+            rtrim(PHP_BINDIR, '/') . '/php',
+            '/opt/alt/php85/usr/bin/php',
+            '/opt/alt/php84/usr/bin/php',
+            '/opt/alt/php83/usr/bin/php',
+            '/opt/cpanel/ea-php85/root/usr/bin/php',
+            '/opt/cpanel/ea-php84/root/usr/bin/php',
+            '/opt/homebrew/bin/php',
+            '/usr/local/bin/php',
+            '/usr/bin/php',
+        ];
+
+        $fallbackExecutable = null;
+        foreach (array_values(array_unique($candidates)) as $candidate) {
+            if (!is_file($candidate) || !is_executable($candidate)) {
+                continue;
+            }
+            $fallbackExecutable ??= $candidate;
+            if (!function_exists('proc_open')) {
+                self::$resolvedPhpCliBin = $candidate;
+                return $candidate;
+            }
+            $probe = self::runStaticProcessWithTimeout([$candidate, '-v'], 3);
+            if ($probe !== null && $probe['code'] === 0 && str_contains($probe['stdout'], '(cli)')) {
+                self::$resolvedPhpCliBin = $candidate;
                 return $candidate;
             }
         }
-        return 'php';
+
+        self::$resolvedPhpCliBin = $fallbackExecutable ?? 'php';
+        return self::$resolvedPhpCliBin;
+    }
+
+    /**
+     * Filter deterministic fallback face regions so lower-body fabric/trousers (y > 0.68) are never mistaken for faces.
+     *
+     * @return list<array{x: float, y: float, w: float, h: float}>
+     */
+    private static function detectUpperBodyGroupFaceBoxes(string $jpegBytes): array
+    {
+        $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($jpegBytes, 10);
+        $filtered = [];
+        foreach ($detBoxes as $box) {
+            $centerY = $box['y'] + ($box['h'] * 0.5);
+            if ($box['y'] > 0.68 || $centerY > 0.74) {
+                continue;
+            }
+            $filtered[] = $box;
+        }
+        return $filtered;
     }
 
     private function resolvePythonAcceleratorBinary(): ?string
@@ -1626,7 +1683,7 @@ final class HeritagePhotoRestoreService
 
             $faceBoxesOut = self::sanitiseFaceBoxes($preMeta['face_boxes'] ?? []);
             if ($providedFaceBoxes === [] && count($faceBoxesOut) <= 1) {
-                $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 10);
+                $detBoxes = self::detectUpperBodyGroupFaceBoxes($originalJpeg);
                 if (count($detBoxes) >= 2) {
                     $faceBoxesOut = $detBoxes;
                 }
@@ -1664,7 +1721,7 @@ final class HeritagePhotoRestoreService
                     $preMeta = $repairedMeta;
                     $faceBoxesOut = self::sanitiseFaceBoxes($preMeta['face_boxes'] ?? []);
                     if ($providedFaceBoxes === [] && count($faceBoxesOut) <= 1) {
-                        $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 10);
+                        $detBoxes = self::detectUpperBodyGroupFaceBoxes($originalJpeg);
                         if (count($detBoxes) >= 2) {
                             $faceBoxesOut = $detBoxes;
                         }
@@ -2317,7 +2374,7 @@ final class HeritagePhotoRestoreService
                 ? 'hqdn3d=1.2:1.2:4:4,eq=contrast=1.04:saturation=1.05,unsharp=3:3:0.42:3:3:0.0'
                 : 'hqdn3d=1.2:1.2:4:4,format=gray,eq=contrast=1.05,unsharp=3:3:0.42:3:3:0.0';
             $res = $this->runProcessWithTimeout([
-                $ffmpegBin, '-y', '-v', 'error', '-threads', '2', '-filter_threads', '1', '-i', $inPath, '-vf', $vf, '-frames:v', '1', $outPath,
+                $ffmpegBin, '-y', '-v', 'error', '-threads', '2', '-filter_threads', '1', '-i', $inPath, '-vf', $vf, '-frames:v', '1', '-compression_level', '6', $outPath,
             ], 8);
             if ($res === null || $res['code'] !== 0 || !is_file($outPath)) {
                 return null;
