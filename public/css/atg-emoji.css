@@ -228,7 +228,7 @@
 
 .atg-tabs {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     border-bottom: none;
     margin-bottom: 24px;
@@ -1337,7 +1337,7 @@ button.atg-trait-pill {
     }
     .atg-tabs {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
         overflow: visible;
         margin-bottom: 16px;
@@ -1345,9 +1345,19 @@ button.atg-trait-pill {
     .atg-tab-btn {
         white-space: normal;
         line-height: 1.2;
-        padding: 10px 12px;
-        font-size: 0.9rem;
+        padding: 10px 10px;
+        gap: 8px;
+        font-size: 0.85rem;
         text-align: left;
+    }
+    .atg-tab-title {
+        white-space: normal;
+        font-size: 0.85rem;
+    }
+    @media (max-width: 340px) {
+        .atg-tabs {
+            grid-template-columns: 1fr;
+        }
     }
     .atg-btn-primary,
     .atg-btn-secondary {

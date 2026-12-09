@@ -1559,7 +1559,7 @@
             "version": "v2.12.34",
             "source": {
                 "type": "git",
-                "url": "git@github.com:modernman00/shared-lib.git",
+                "url": "https://github.com/modernman00/shared-lib.git",
                 "reference": "e2098f3e8e77f747aa551f86bcf4633c6daa62fb"
             },
             "dist": {
@@ -1626,6 +1626,10 @@
                 }
             ],
             "description": "Shared library for common functions and classes across projects",
+            "support": {
+                "source": "https://github.com/modernman00/shared-lib/tree/v2.12.34",
+                "issues": "https://github.com/modernman00/shared-lib/issues"
+            },
             "time": "2026-12-08T19:10:42+00:00"
         },
         {

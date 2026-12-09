@@ -584,7 +584,7 @@ final class LivingHeirloomController extends BaseController
                 $payload['face_boxes'] = HeritagePhotoRestoreService::sanitiseFaceBoxes($payload['face_boxes']);
             }
 
-            $result = $restoreService->restorePhoto($pdo, $this->userId, $this->famCode, $payload);
+            $result = $restoreService->startRestoreAsync($pdo, $this->userId, $this->famCode, $payload);
             $updatedQuota = $restoreService->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
             $result['quota'] = $updatedQuota;
 

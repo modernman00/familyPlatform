@@ -28,7 +28,12 @@ final class HeritagePhotoRestoreService
     public const MAX_RAW_BYTES = 10 * 1024 * 1024; // 10 MB high-res phone snapshot limit
     public const MAX_WORKING_DIMENSION = 1024;
     public const STORAGE_SUBDIR = 'public/uploads/heirloom-videos';
+    public const TMP_STAGE_SUBDIR = 'storage/tmp/heirloom-restore';
     public const MOTION_PRESET_KEY = 'heritage_restore';
+    private const STALE_PROCESSING_TIMEOUT_SEC = 120;
+
+    /** @var string|false|null */
+    private static string|false|null $resolvedPythonBin = null;
 
     /**
      * Optional injectable HTTP transport for deterministic testing.
@@ -154,6 +159,7 @@ final class HeritagePhotoRestoreService
             : true;
         $faceBoxes = self::sanitiseFaceBoxes($payload['face_boxes'] ?? []);
         $forceLocal = (bool)($payload['force_local'] ?? false);
+        $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
 
         $rawBytes = $this->resolveSafeImageBytes($imageSource);
 
@@ -191,11 +197,12 @@ final class HeritagePhotoRestoreService
             };
 
             $restored = $this->restoreBytes($rawBytes, [
-                'colourise'   => $colourise,
-                'auto_frame'  => $autoFrame,
-                'face_boxes'  => $faceBoxes,
-                'force_local' => $forceLocal,
-                'on_progress' => $progressFn,
+                'colourise'    => $colourise,
+                'auto_frame'   => $autoFrame,
+                'face_boxes'   => $faceBoxes,
+                'force_local'  => $forceLocal,
+                'force_php_gd' => $forcePhpGd,
+                'on_progress'  => $progressFn,
             ]);
 
             $this->ensureStorageDirectory();
@@ -290,7 +297,7 @@ final class HeritagePhotoRestoreService
         }
 
         $stmt = $pdo->prepare(
-            'SELECT job_id, status, progress_percent, progress_label, poster_url, provider, meta_json, error_message
+            'SELECT job_id, status, progress_percent, progress_label, poster_url, provider, meta_json, error_message, created_at, updated_at
              FROM family_living_motion_jobs
              WHERE job_id = ? AND fam_code = ? AND motion_preset = ?
              LIMIT 1'
@@ -299,6 +306,26 @@ final class HeritagePhotoRestoreService
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return null;
+        }
+
+        if (($row['status'] ?? '') === 'processing') {
+            $tsRaw = is_string($row['updated_at'] ?? null) && $row['updated_at'] !== ''
+                ? $row['updated_at']
+                : (is_string($row['created_at'] ?? null) ? $row['created_at'] : '');
+            $lastTs = $tsRaw !== '' ? strtotime($tsRaw) : false;
+            if ($lastTs !== false && (time() - $lastTs) > self::STALE_PROCESSING_TIMEOUT_SEC) {
+                $timeoutMsg = 'Photo restoration timed out on the server. Please try again.';
+                try {
+                    $failStmt = $pdo->prepare(
+                        'UPDATE family_living_motion_jobs SET status = ?, progress_label = ?, error_message = ? WHERE job_id = ? AND fam_code = ? AND status = ?'
+                    );
+                    $failStmt->execute(['failed', 'Restoration timed out', $timeoutMsg, $cleanJobId, $famCode, 'processing']);
+                } catch (Throwable) {
+                    // Best-effort status cleanup
+                }
+                $row['status'] = 'failed';
+                $row['error_message'] = $timeoutMsg;
+            }
         }
 
         $meta = [];
@@ -333,6 +360,272 @@ final class HeritagePhotoRestoreService
     }
 
     /**
+     * Dispatch a web photo restoration job asynchronously via detached CLI worker
+     * so PHP-FPM / Nginx gateways never hit HTTP 504 on large images or slow Gemini calls.
+     * Falls back cleanly to synchronous restorePhoto() when worker dispatch is unavailable.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function startRestoreAsync(PDO $pdo, string $userId, string $famCode, array $payload): array
+    {
+        (new LivingMotionVideoService())->ensureSchema($pdo);
+
+        $imageSource = trim((string)($payload['image_source'] ?? ''));
+        if ($imageSource === '') {
+            throw new InvalidArgumentException('Please choose or upload a family photograph to restore.');
+        }
+
+        $colourise = array_key_exists('colourise', $payload)
+            ? filter_var($payload['colourise'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
+            : true;
+        $autoFrame = array_key_exists('auto_frame', $payload)
+            ? filter_var($payload['auto_frame'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
+            : true;
+        $faceBoxes = self::sanitiseFaceBoxes($payload['face_boxes'] ?? []);
+        $forceLocal = (bool)($payload['force_local'] ?? false);
+        $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
+        $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
+
+        $rawBytes = $this->resolveSafeImageBytes($imageSource);
+        $this->assertPreDecodeSafety($rawBytes);
+
+        $workerMode = strtolower(LivingMotionMediaPrimitives::readEnv('LIVING_MOTION_WORKER_MODE'));
+        $isTestingEnv = strtolower(LivingMotionMediaPrimitives::readEnv('APP_ENV')) === 'testing';
+        $allowWorkerSpawn = !empty($payload['allow_worker_spawn']);
+        $workerScript = realpath(dirname(__DIR__, 2) . '/scripts/living_motion_worker.php');
+
+        if (
+            !function_exists('exec')
+            || $workerMode === 'sync'
+            || ($isTestingEnv && !$allowWorkerSpawn)
+            || $workerScript === false
+            || !is_file($workerScript)
+        ) {
+            return $this->restorePhoto($pdo, $userId, $famCode, $payload);
+        }
+
+        $stageDir = dirname(__DIR__, 2) . '/' . self::TMP_STAGE_SUBDIR;
+        if (!is_dir($stageDir) && !@mkdir($stageDir, 0750, true) && !is_dir($stageDir)) {
+            return $this->restorePhoto($pdo, $userId, $famCode, $payload);
+        }
+        $this->pruneStaleStageFiles($stageDir, 3600);
+
+        $jobId = 'lm_' . bin2hex(random_bytes(8));
+        $srcFileName = $jobId . '.src';
+        $srcPath = $stageDir . '/' . $srcFileName;
+        if (@file_put_contents($srcPath, $rawBytes) === false) {
+            return $this->restorePhoto($pdo, $userId, $famCode, $payload);
+        }
+        @chmod($srcPath, 0600);
+
+        $cacheKey = hash('sha256', 'restore_v1|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
+        $jobMeta = [
+            'colourise'    => $colourise,
+            'auto_frame'   => $autoFrame,
+            'face_boxes'   => $faceBoxes,
+            'force_local'  => $forceLocal,
+            'force_php_gd' => $forcePhpGd,
+            'src_file'     => $srcFileName,
+        ];
+
+        try {
+            $ins = $pdo->prepare(
+                'INSERT INTO family_living_motion_jobs
+                 (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, progress_percent, progress_label, video_url, poster_url, audio_url, keyframes_json, meta_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $ins->execute([
+                $jobId,
+                $userId,
+                $famCode,
+                $cacheKey,
+                'heritage_restore_queued',
+                self::MOTION_PRESET_KEY,
+                'processing',
+                12,
+                'Queued for archival restoration…',
+                null,
+                null,
+                null,
+                null,
+                json_encode($jobMeta, JSON_UNESCAPED_SLASHES),
+            ]);
+        } catch (Throwable $e) {
+            @unlink($srcPath);
+            throw $e;
+        }
+
+        $phpCli = self::resolvePhpCliBinary();
+        $cmd = sprintf(
+            '%s %s --restore-job=%s > /dev/null 2>&1 &',
+            escapeshellarg($phpCli),
+            escapeshellarg($workerScript),
+            escapeshellarg($jobId)
+        );
+        @exec($cmd);
+
+        return [
+            'success'          => true,
+            'job_id'           => $jobId,
+            'status'           => 'processing',
+            'progress_percent' => 12,
+            'progress_label'   => 'Analysing archival photo and checking orientation…',
+            'colourise'        => $colourise,
+            'auto_frame'       => $autoFrame,
+        ];
+    }
+
+    /**
+     * Claim and process a queued heritage photo restoration job inside the detached CLI worker.
+     */
+    public function processQueuedRestoreJob(PDO $pdo, string $jobId): bool
+    {
+        $cleanJobId = trim($jobId);
+        if (preg_match('/^lm_[a-f0-9]+$/i', $cleanJobId) !== 1) {
+            return false;
+        }
+
+        (new LivingMotionVideoService())->ensureSchema($pdo);
+
+        $claim = $pdo->prepare(
+            'UPDATE family_living_motion_jobs
+             SET provider = ?, progress_percent = ?, progress_label = ?
+             WHERE job_id = ? AND motion_preset = ? AND status = ? AND provider = ?'
+        );
+        $claim->execute([
+            'heritage_restore',
+            18,
+            'Analysing archival photo and checking orientation…',
+            $cleanJobId,
+            self::MOTION_PRESET_KEY,
+            'processing',
+            'heritage_restore_queued',
+        ]);
+        if ($claim->rowCount() !== 1) {
+            return false;
+        }
+
+        $sel = $pdo->prepare(
+            'SELECT fam_code, meta_json FROM family_living_motion_jobs WHERE job_id = ? AND motion_preset = ? LIMIT 1'
+        );
+        $sel->execute([$cleanJobId, self::MOTION_PRESET_KEY]);
+        $row = $sel->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return false;
+        }
+
+        $famCode = (string)($row['fam_code'] ?? '');
+        $meta = [];
+        if (is_string($row['meta_json'] ?? null) && $row['meta_json'] !== '') {
+            $decoded = json_decode($row['meta_json'], true);
+            if (is_array($decoded)) {
+                $meta = $decoded;
+            }
+        }
+
+        $stageDirReal = realpath(dirname(__DIR__, 2) . '/' . self::TMP_STAGE_SUBDIR);
+        $srcFile = basename((string)($meta['src_file'] ?? ($cleanJobId . '.src')));
+        $realSrc = ($stageDirReal !== false && $srcFile !== '')
+            ? realpath($stageDirReal . '/' . $srcFile)
+            : false;
+
+        try {
+            if (
+                $stageDirReal === false
+                || $realSrc === false
+                || !str_starts_with($realSrc, $stageDirReal . DIRECTORY_SEPARATOR)
+                || !is_file($realSrc)
+            ) {
+                throw new RuntimeException('Queued photograph payload could not be located.');
+            }
+
+            $rawBytes = @file_get_contents($realSrc);
+            if (!is_string($rawBytes) || $rawBytes === '') {
+                throw new RuntimeException('Queued photograph payload was empty.');
+            }
+
+            $progressFn = function (int $percent, string $label) use ($pdo, $cleanJobId): void {
+                $this->updateJobProgress($pdo, $cleanJobId, $percent, $label);
+            };
+
+            $restored = $this->restoreBytes($rawBytes, [
+                'colourise'    => array_key_exists('colourise', $meta) ? (bool)$meta['colourise'] : true,
+                'auto_frame'   => array_key_exists('auto_frame', $meta) ? (bool)$meta['auto_frame'] : true,
+                'face_boxes'   => self::sanitiseFaceBoxes($meta['face_boxes'] ?? []),
+                'force_local'  => (bool)($meta['force_local'] ?? false),
+                'force_php_gd' => (bool)($meta['force_php_gd'] ?? false),
+                'on_progress'  => $progressFn,
+            ]);
+
+            $this->ensureStorageDirectory();
+
+            $origFilename = $cleanJobId . '_orig.jpg';
+            $restoredFilename = $cleanJobId . '_restored.png';
+            $origPath = $this->storageDir . '/' . $origFilename;
+            $restoredPath = $this->storageDir . '/' . $restoredFilename;
+
+            if (@file_put_contents($origPath, $restored['original_jpeg']) === false) {
+                throw new RuntimeException('Unable to persist normalised original snapshot.');
+            }
+            if (@file_put_contents($restoredPath, $restored['restored_png']) === false) {
+                @unlink($origPath);
+                throw new RuntimeException('Unable to persist restored heritage PNG.');
+            }
+
+            $originalUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $origFilename;
+            $restoredUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $restoredFilename;
+
+            $finalMeta = [
+                'original_url'        => $originalUrl,
+                'restored_url'        => $restoredUrl,
+                'colourise'           => $restored['colourise'],
+                'auto_frame'          => $restored['auto_frame'],
+                'width'               => $restored['width'],
+                'height'              => $restored['height'],
+                'face_count'          => $restored['face_count'],
+                'face_boxes'          => $restored['face_boxes'],
+                'recommended_preset'  => $restored['recommended_preset'],
+                'tier'                => $restored['tier'],
+                'restoration_metrics' => $restored['restoration_metrics'],
+            ];
+
+            $upd = $pdo->prepare(
+                'UPDATE family_living_motion_jobs
+                 SET provider = ?, status = ?, progress_percent = ?, progress_label = ?, poster_url = ?, meta_json = ?, error_message = NULL
+                 WHERE job_id = ? AND fam_code = ?'
+            );
+            $upd->execute([
+                $restored['tier'],
+                'completed',
+                100,
+                'Heritage restoration complete',
+                $restoredUrl,
+                json_encode($finalMeta, JSON_UNESCAPED_SLASHES),
+                $cleanJobId,
+                $famCode,
+            ]);
+
+            return true;
+        } catch (Throwable $e) {
+            error_log('[HeritagePhotoRestoreService::processQueuedRestoreJob] ' . $e->getMessage());
+            try {
+                $fail = $pdo->prepare(
+                    'UPDATE family_living_motion_jobs SET status = ?, progress_label = ?, error_message = ? WHERE job_id = ?'
+                );
+                $fail->execute(['failed', 'Restoration could not be completed', mb_substr($e->getMessage(), 0, 400), $cleanJobId]);
+            } catch (Throwable) {
+                // Best-effort failure update
+            }
+            return false;
+        } finally {
+            if (is_string($realSrc) && is_file($realSrc)) {
+                @unlink($realSrc);
+            }
+        }
+    }
+
+    /**
      * Core pure byte-in / byte-out archival photo restoration & colourisation pipeline.
      *
      * @param array<string, mixed> $options
@@ -361,6 +654,7 @@ final class HeritagePhotoRestoreService
         $autoFrame = array_key_exists('auto_frame', $options) ? (bool)$options['auto_frame'] : true;
         $providedFaceBoxes = self::sanitiseFaceBoxes($options['face_boxes'] ?? []);
         $forceLocal = (bool)($options['force_local'] ?? false);
+        $forcePhpGd = (bool)($options['force_php_gd'] ?? false);
         $onProgress = is_callable($options['on_progress'] ?? null) ? $options['on_progress'] : null;
 
         // 1. Pre-decode bomb guard & HEIC transcode
@@ -368,6 +662,14 @@ final class HeritagePhotoRestoreService
         if (LivingMotionMediaPrimitives::isHeifBytes($rawBytes)) {
             $rawBytes = LivingMotionMediaPrimitives::transcodeHeicToJpegIfNeeded($rawBytes);
             $this->assertPreDecodeSafety($rawBytes);
+        }
+
+        // Fast-path Hybrid Python + NumPy / OpenCV accelerator (falls back seamlessly to PHP GD below)
+        if (!$forcePhpGd) {
+            $pyRes = $this->restoreBytesWithPython($rawBytes, $colourise, $autoFrame, $providedFaceBoxes, $forceLocal, $onProgress);
+            if ($pyRes !== null) {
+                return $pyRes;
+            }
         }
 
         // 2. Decode + EXIF orientation auto-rotation
@@ -439,40 +741,42 @@ final class HeritagePhotoRestoreService
         $meanSatBefore = $buffers['mean_sat'];
 
         // Estimate portrait face ROI(s) if client didn't provide boxes
-        if ($faceBoxes === []) {
+        $hadClientBoxes = ($faceBoxes !== []);
+        if (!$hadClientBoxes) {
             $faceBoxes = $this->detectPortraitFaceBoxes($r, $g, $b, $y, $w, $h, $meanSatBefore >= 0.14);
         }
+        if (!$hadClientBoxes && count($faceBoxes) <= 1 && $originalJpeg !== '') {
+            $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 8);
+            if (count($detBoxes) >= 2) {
+                $faceBoxes = $detBoxes;
+            }
+        }
         $faceCount = max(1, count($faceBoxes));
-        $recommendedPreset = $faceCount >= 2 ? 'group_celebration' : 'vintage_portrait';
+        $recommendedPreset = $faceCount >= 2 ? 'group_warm_smiles' : 'vintage_portrait';
 
         if ($onProgress !== null) {
             $onProgress(52, 'Eradicating scratches, creases and water stains…');
         }
 
-        // 4. Gentle specular de-glare (only broad clipped white highlights)
+        // 4. Gentle specular de-glare + Optional Live Gemini Neural Restoration FIRST on untouched original (prevents stain heuristic from blurring hands/faces)
         $this->applyGentleDeGlare($r, $g, $b, $y, $w, $h);
-
-        // 5. Deterministic High-Precision Scratch, Crease, Dust & Dark Stain Eradication (KPI 3)
-        $repairStats = $this->eradicateScratchesAndStains($r, $g, $b, $y, $w, $h, $faceBoxes);
-
-        // Snapshot of pixel-locked pre-cleaned buffers (for SSIM safety verification & chroma transfer)
         $cleanY = $y;
         $cleanR = $r;
         $cleanG = $g;
         $cleanB = $b;
-        $defectMask = $repairStats['defect_mask'];
-
+        $nPixels = $w * $h;
+        $emptyDefectMask = array_fill(0, $nPixels, false);
+        $repairStats = ['scratches_repaired' => 0, 'stains_repaired' => 0, 'defect_mask' => $emptyDefectMask];
         $tier = 'sovereign_gd';
-
-        if ($onProgress !== null) {
-            $onProgress(74, $colourise ? 'Restoring lifelike natural colours…' : 'Refining archival monochrome tones…');
-        }
-
-        // 6. Optional Live Gemini 2.5 Flash Image Neural Restoration + Geometry/SSIM Safety Gate
         $usedGemini = false;
-        if (!$forceLocal) {
+
+        $canTryGemini = !$forceLocal && ($this->httpTransport !== null || $this->hasGeminiApiKey());
+        if ($canTryGemini) {
+            if ($onProgress !== null) {
+                $onProgress(64, $colourise ? 'Restoring crisp details & lifelike natural colours…' : 'Refining archival monochrome clarity…');
+            }
             $preCleanImg = $this->buildGdFromRgb($cleanR, $cleanG, $cleanB, $w, $h);
-            $preCleanJpeg = $this->encodeGdToJpeg($preCleanImg, 92);
+            $preCleanJpeg = $this->encodeGdToJpeg($preCleanImg, 95);
             imagedestroy($preCleanImg);
 
             $geminiRaw = $this->callGeminiArchivalRestore($preCleanJpeg, $colourise);
@@ -491,25 +795,47 @@ final class HeritagePhotoRestoreService
                     $gemBuf = $this->extractRgbBuffers($gemImg);
                     imagedestroy($gemImg);
 
-                    // Measure structural alignment on undamaged pixels so Gemini can NEVER drift facial geometry
-                    $ssimVsPreClean = $this->computeUndamagedLuminanceSsim($cleanY, $gemBuf['y'], $defectMask, $w, $h);
+                    [$ssim0, $corr0] = $this->computeUndamagedStructuralMetrics($cleanY, $gemBuf['y'], $emptyDefectMask, $w, $h);
+                    $bestSsim = $ssim0;
+                    $bestCorr = $corr0;
+                    $gemResizedImg = $this->buildGdFromRgb($cleanR, $cleanG, $cleanB, $w, $h);
+                    foreach ([0.05, 0.09, 0.13] as $margin) {
+                        $mx = (int)round($w * $margin);
+                        $my = (int)round($h * $margin);
+                        $cw = $w - (2 * $mx);
+                        $ch = $h - (2 * $my);
+                        if ($cw < 32 || $ch < 32) {
+                            continue;
+                        }
+                        $cropCanvas = imagecreatetruecolor($w, $h);
+                        if ($cropCanvas instanceof GdImage) {
+                            imagecopyresampled($cropCanvas, $gemResizedImg, 0, 0, $mx, $my, $w, $h, $cw, $ch);
+                            $cropBuf = $this->extractRgbBuffers($cropCanvas);
+                            imagedestroy($cropCanvas);
+                            [$mSsim, $mCorr] = $this->computeUndamagedStructuralMetrics($cropBuf['y'], $gemBuf['y'], $emptyDefectMask, $w, $h);
+                            if ($mCorr > $bestCorr) {
+                                $bestCorr = $mCorr;
+                                $bestSsim = max($bestSsim, $mSsim);
+                            }
+                        }
+                    }
+                    imagedestroy($gemResizedImg);
 
                     if ($colourise) {
-                        if ($ssimVsPreClean >= 0.88) {
+                        if ($bestSsim >= 0.70 || $bestCorr >= 0.66) {
                             $r = $gemBuf['r'];
                             $g = $gemBuf['g'];
                             $b = $gemBuf['b'];
                             $y = $gemBuf['y'];
                             $tier = 'neural_gemini';
                             $usedGemini = true;
-                        } elseif ($ssimVsPreClean >= 0.62) {
-                            // Pixel-locked luminance Y + Gemini neural chroma CbCr: guarantees SSIM >= 0.95 AND rich neural colour!
+                        } elseif ($meanSatBefore < 0.14 && $corr0 >= 0.65) {
                             $this->applyChromaTransfer($cleanY, $gemBuf['r'], $gemBuf['g'], $gemBuf['b'], $r, $g, $b, $y, $w, $h);
                             $tier = 'neural_gemini_chroma_locked';
                             $usedGemini = true;
                         }
                     } else {
-                        if ($ssimVsPreClean >= 0.88) {
+                        if ($bestSsim >= 0.70 || $bestCorr >= 0.66) {
                             $r = $gemBuf['r'];
                             $g = $gemBuf['g'];
                             $b = $gemBuf['b'];
@@ -522,6 +848,18 @@ final class HeritagePhotoRestoreService
             }
         }
 
+        // 5. Deterministic High-Precision Scratch, Crease, Dust & Dark Stain Eradication when Gemini unavailable/rejected
+        if (!$usedGemini) {
+            if ($onProgress !== null) {
+                $onProgress(52, 'Eradicating scratches, creases and water stains…');
+            }
+            $repairStats = $this->eradicateScratchesAndStains($r, $g, $b, $y, $w, $h, $faceBoxes, $meanSatBefore >= 0.14);
+        }
+
+        if ($onProgress !== null) {
+            $onProgress(74, $colourise ? 'Restoring lifelike natural colours…' : 'Refining archival monochrome tones…');
+        }
+
         // 7. Colourisation / Classic B&W Enforcement & Calibration Guard (KPI 4)
         if ($colourise) {
             if (!$usedGemini) {
@@ -529,12 +867,15 @@ final class HeritagePhotoRestoreService
                     // Monochrome / sepia archival input -> deterministic lifelike portrait colourisation
                     $this->applyDeterministicPortraitColourisation($r, $g, $b, $y, $w, $h, $faceBoxes);
                 } else {
-                    // Existing colour photo -> gentle archival colour balance & fade revival
+                    // Existing colour photo -> adaptive white balance, dehaze & micro-detail sharpen + fade revival
+                    $this->applyInHouseArchivalPolish($r, $g, $b, $y, $w, $h, true);
                     $this->applyArchivalColourRevival($r, $g, $b, $y, $w, $h);
                 }
             }
-            // Calibrate skin ROI chroma/hue so B&W inputs never pass through grey and never turn neon orange
-            $this->calibrateNaturalSkinColourisation($r, $g, $b, $y, $w, $h, $faceBoxes, $meanSatBefore < 0.14);
+            // Calibrate per-face skin ROI chroma/hue so edges & children match centre face parity
+            if (!$usedGemini || $meanSatBefore < 0.14) {
+                $this->calibrateNaturalSkinColourisation($r, $g, $b, $y, $w, $h, $faceBoxes, $meanSatBefore < 0.14);
+            }
         } else {
             // Strict Rec.709 neutral monochrome luminance (S = 0.00 <= 0.06)
             $this->applyStrictClassicMonochrome($r, $g, $b, $y, $w, $h);
@@ -661,7 +1002,7 @@ final class HeritagePhotoRestoreService
                 ]);
                 $bytes = curl_exec($ch);
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                curl_close($ch);
+                unset($ch);
                 if (is_string($bytes) && $code >= 200 && $code < 300 && $bytes !== '') {
                     return $bytes;
                 }
@@ -669,6 +1010,449 @@ final class HeritagePhotoRestoreService
         }
 
         throw new InvalidArgumentException('Photograph source could not be safely loaded.');
+    }
+
+    private function pruneStaleStageFiles(string $stageDir, int $maxAgeSec): void
+    {
+        $files = @glob($stageDir . '/*.src');
+        if (!is_array($files)) {
+            return;
+        }
+        $cutoff = time() - max(60, $maxAgeSec);
+        foreach ($files as $file) {
+            if (is_file($file)) {
+                $mtime = @filemtime($file);
+                if (is_int($mtime) && $mtime < $cutoff) {
+                    @unlink($file);
+                }
+            }
+        }
+    }
+
+    private static function resolvePhpCliBinary(): string
+    {
+        if (PHP_SAPI === 'cli' && is_executable(PHP_BINARY)) {
+            return PHP_BINARY;
+        }
+        foreach (['/opt/homebrew/bin/php', '/usr/local/bin/php', '/usr/bin/php'] as $candidate) {
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+        return 'php';
+    }
+
+    private function resolvePythonAcceleratorBinary(): ?string
+    {
+        if (!function_exists('proc_open')) {
+            return null;
+        }
+
+        $envOverride = trim(LivingMotionMediaPrimitives::readEnv('HERITAGE_PYTHON_BIN'));
+        if (strtolower($envOverride) === 'disabled') {
+            return null;
+        }
+
+        $scriptPath = dirname(__DIR__, 2) . '/scripts/heritage_restore_accel.py';
+        if (!is_file($scriptPath)) {
+            return null;
+        }
+
+        if ($envOverride !== '') {
+            if (is_file($envOverride) && is_executable($envOverride) && $this->probePythonLibs($envOverride)) {
+                return $envOverride;
+            }
+            return null;
+        }
+
+        if (self::$resolvedPythonBin !== null) {
+            return self::$resolvedPythonBin === false ? null : self::$resolvedPythonBin;
+        }
+
+        $rootDir = dirname(__DIR__, 2);
+        $candidates = [
+            $rootDir . '/.venv-media/bin/python',
+            $rootDir . '/.venv-media/bin/python3',
+            '/opt/homebrew/bin/python3.14',
+            '/opt/homebrew/bin/python3',
+            '/usr/local/bin/python3',
+            '/usr/bin/python3',
+        ];
+
+        foreach ($candidates as $cand) {
+            if (is_file($cand) && is_executable($cand) && $this->probePythonLibs($cand)) {
+                self::$resolvedPythonBin = $cand;
+                return $cand;
+            }
+        }
+
+        self::$resolvedPythonBin = false;
+        return null;
+    }
+
+    private function probePythonLibs(string $pythonBin): bool
+    {
+        $res = $this->runProcessWithTimeout([$pythonBin, '-c', 'import PIL, numpy; print("OK")'], 4);
+        return $res !== null && $res['code'] === 0 && str_contains($res['stdout'], 'OK');
+    }
+
+    /**
+     * @param list<string> $args
+     * @return array<string, mixed>|null
+     */
+    private function runPythonAccelerator(string $pythonBin, array $args, int $timeoutSec = 15): ?array
+    {
+        $scriptPath = realpath(dirname(__DIR__, 2) . '/scripts/heritage_restore_accel.py');
+        if ($scriptPath === false || !is_file($scriptPath)) {
+            return null;
+        }
+
+        $cmd = array_merge([$pythonBin, $scriptPath], $args);
+        $res = $this->runProcessWithTimeout($cmd, $timeoutSec);
+        if ($res === null || $res['code'] !== 0 || $res['stdout'] === '') {
+            return null;
+        }
+
+        $lines = preg_split('/\r?\n/', trim($res['stdout'])) ?: [];
+        for ($i = count($lines) - 1; $i >= 0; $i--) {
+            $line = trim((string)$lines[$i]);
+            if ($line === '' || !str_starts_with($line, '{')) {
+                continue;
+            }
+            $decoded = json_decode($line, true);
+            if (is_array($decoded) && !empty($decoded['ok'])) {
+                return $decoded;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<string> $cmd
+     * @return array{code: int, stdout: string, stderr: string}|null
+     */
+    private function runProcessWithTimeout(array $cmd, int $timeoutSec): ?array
+    {
+        if (!function_exists('proc_open')) {
+            return null;
+        }
+
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+
+        $proc = @proc_open($cmd, $descriptors, $pipes);
+        if (!is_resource($proc)) {
+            return null;
+        }
+
+        if (isset($pipes[0]) && is_resource($pipes[0])) {
+            @fclose($pipes[0]);
+        }
+        if (isset($pipes[1]) && is_resource($pipes[1])) {
+            @stream_set_blocking($pipes[1], false);
+        }
+        if (isset($pipes[2]) && is_resource($pipes[2])) {
+            @stream_set_blocking($pipes[2], false);
+        }
+
+        $stdout = '';
+        $stderr = '';
+        $deadline = microtime(true) + max(1, $timeoutSec);
+        $timedOut = false;
+
+        while (true) {
+            if (isset($pipes[1]) && is_resource($pipes[1])) {
+                $chunk = @fread($pipes[1], 65536);
+                if (is_string($chunk) && $chunk !== '') {
+                    $stdout .= $chunk;
+                }
+            }
+            if (isset($pipes[2]) && is_resource($pipes[2])) {
+                $chunkErr = @fread($pipes[2], 65536);
+                if (is_string($chunkErr) && $chunkErr !== '') {
+                    $stderr .= $chunkErr;
+                }
+            }
+
+            $status = @proc_get_status($proc);
+            if (empty($status['running'])) {
+                break;
+            }
+            if (microtime(true) >= $deadline) {
+                $timedOut = true;
+                @proc_terminate($proc, 9);
+                break;
+            }
+            usleep(10000);
+        }
+
+        if (isset($pipes[1]) && is_resource($pipes[1])) {
+            $rem = @stream_get_contents($pipes[1]);
+            if (is_string($rem)) {
+                $stdout .= $rem;
+            }
+            @fclose($pipes[1]);
+        }
+        if (isset($pipes[2]) && is_resource($pipes[2])) {
+            $remErr = @stream_get_contents($pipes[2]);
+            if (is_string($remErr)) {
+                $stderr .= $remErr;
+            }
+            @fclose($pipes[2]);
+        }
+
+        $exitCode = @proc_close($proc);
+        if ($timedOut) {
+            return null;
+        }
+
+        return [
+            'code'   => (int)$exitCode,
+            'stdout' => $stdout,
+            'stderr' => $stderr,
+        ];
+    }
+
+    /**
+     * Hybrid Python + PHP pipeline: offloads CPU-bound framing, defect detection, inpainting,
+     * SSIM comparison, and colourisation to NumPy/OpenCV while preserving PHP Gemini transport.
+     *
+     * @param list<array{x: float, y: float, w: float, h: float}> $providedFaceBoxes
+     * @param (callable(int, string): void)|null $onProgress
+     * @return array{
+     *     original_jpeg: string,
+     *     restored_png: string,
+     *     width: int,
+     *     height: int,
+     *     colourise: bool,
+     *     auto_frame: bool,
+     *     face_count: int,
+     *     face_boxes: list<array{x: float, y: float, w: float, h: float}>,
+     *     recommended_preset: string,
+     *     tier: string,
+     *     restoration_metrics: array{
+     *         scratches_repaired: int,
+     *         stains_repaired: int,
+     *         border_trimmed: bool,
+     *         exif_rotated: bool
+     *     }
+     * }|null
+     */
+    private function restoreBytesWithPython(
+        string $rawBytes,
+        bool $colourise,
+        bool $autoFrame,
+        array $providedFaceBoxes,
+        bool $forceLocal,
+        ?callable $onProgress
+    ): ?array {
+        $pythonBin = $this->resolvePythonAcceleratorBinary();
+        if ($pythonBin === null) {
+            return null;
+        }
+
+        $workDir = sys_get_temp_dir() . '/fp_hrw_' . bin2hex(random_bytes(8));
+        if (!@mkdir($workDir, 0700, true) && !is_dir($workDir)) {
+            return null;
+        }
+
+        $cleanup = static function (string $dir): void {
+            $entries = @glob($dir . '/*');
+            if (is_array($entries)) {
+                foreach ($entries as $entry) {
+                    if (is_file($entry)) {
+                        @unlink($entry);
+                    }
+                }
+            }
+            @rmdir($dir);
+        };
+
+        try {
+            $inputPath = $workDir . '/input.bin';
+            $origPath = $workDir . '/orig.jpg';
+            $precleanJpgPath = $workDir . '/preclean.jpg';
+            $cleanPngPath = $workDir . '/clean.png';
+            $maskPath = $workDir . '/mask.png';
+            $geminiPath = $workDir . '/gemini.bin';
+            $outputPath = $workDir . '/restored.png';
+
+            if (@file_put_contents($inputPath, $rawBytes) === false) {
+                return null;
+            }
+
+            $canTryGemini = !$forceLocal && ($this->httpTransport !== null || $this->hasGeminiApiKey());
+            $runPreclean = function (bool $skipInpaint) use ($pythonBin, $inputPath, $origPath, $precleanJpgPath, $cleanPngPath, $maskPath, $autoFrame, $providedFaceBoxes): ?array {
+                $preOpts = json_encode([
+                    'auto_frame' => $autoFrame,
+                    'max_dim'    => self::MAX_WORKING_DIMENSION,
+                    'face_boxes' => $providedFaceBoxes,
+                ], JSON_UNESCAPED_SLASHES);
+
+                $args = [
+                    '--mode=preclean',
+                    '--input=' . $inputPath,
+                    '--orig-out=' . $origPath,
+                    '--preclean-out=' . $precleanJpgPath,
+                    '--clean-png-out=' . $cleanPngPath,
+                    '--mask-out=' . $maskPath,
+                    '--options-json=' . ($preOpts ?: '{}'),
+                ];
+                if ($skipInpaint) {
+                    $args[] = '--skip-inpaint';
+                }
+                return $this->runPythonAccelerator($pythonBin, $args, 18);
+            };
+
+            if ($canTryGemini) {
+                if ($onProgress !== null) {
+                    $onProgress(42, 'Framing photograph & preparing high-clarity restoration…');
+                }
+                $preMeta = $runPreclean(true);
+                if ($preMeta === null || !is_file($origPath) || !is_file($precleanJpgPath) || !is_file($cleanPngPath) || !is_file($maskPath)) {
+                    return null;
+                }
+
+                $originalJpeg = @file_get_contents($origPath);
+                $preCleanJpeg = @file_get_contents($precleanJpgPath);
+                if (!is_string($originalJpeg) || $originalJpeg === '' || !is_string($preCleanJpeg) || $preCleanJpeg === '') {
+                    return null;
+                }
+
+                if ($onProgress !== null) {
+                    $onProgress(68, $colourise ? 'Restoring crisp details & lifelike natural colours…' : 'Refining archival monochrome clarity…');
+                }
+
+                $geminiArgs = [];
+                $geminiRaw = $this->callGeminiArchivalRestore($preCleanJpeg, $colourise);
+                if ($geminiRaw !== null && @file_put_contents($geminiPath, $geminiRaw) !== false) {
+                    $geminiArgs[] = '--gemini-in=' . $geminiPath;
+                } else {
+                    // Gemini offline / failed -> run deterministic Python scratch & stain eradication pass
+                    if ($onProgress !== null) {
+                        $onProgress(52, 'Eradicating scratches, creases and water stains…');
+                    }
+                    $repairedMeta = $runPreclean(false);
+                    if ($repairedMeta !== null) {
+                        $preMeta = $repairedMeta;
+                    }
+                }
+            } else {
+                if ($onProgress !== null) {
+                    $onProgress(42, 'Framing photograph & scanning for creases and stains…');
+                }
+                $preMeta = $runPreclean(false);
+                if ($preMeta === null || !is_file($origPath) || !is_file($precleanJpgPath) || !is_file($cleanPngPath) || !is_file($maskPath)) {
+                    return null;
+                }
+
+                $originalJpeg = @file_get_contents($origPath);
+                if (!is_string($originalJpeg) || $originalJpeg === '') {
+                    return null;
+                }
+
+                if ($onProgress !== null) {
+                    $onProgress(74, $colourise ? 'Restoring lifelike natural colours…' : 'Refining archival monochrome tones…');
+                }
+                $geminiArgs = [];
+            }
+
+            $faceBoxesOut = self::sanitiseFaceBoxes($preMeta['face_boxes'] ?? []);
+            if ($providedFaceBoxes === [] && count($faceBoxesOut) <= 1) {
+                $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 8);
+                if (count($detBoxes) >= 2) {
+                    $faceBoxesOut = $detBoxes;
+                }
+            }
+            $finalOpts = json_encode([
+                'colourise'       => $colourise,
+                'mean_sat_before' => (float)($preMeta['mean_sat_before'] ?? 0.0),
+                'face_boxes'      => $faceBoxesOut,
+            ], JSON_UNESCAPED_SLASHES);
+
+            if ($onProgress !== null) {
+                $onProgress(92, 'Encoding lossless archival PNG…');
+            }
+
+            $finalMeta = $this->runPythonAccelerator($pythonBin, array_merge([
+                '--mode=finalise',
+                '--preclean-in=' . $cleanPngPath,
+                '--mask-in=' . $maskPath,
+                '--output=' . $outputPath,
+                '--options-json=' . ($finalOpts ?: '{}'),
+            ], $geminiArgs), 15);
+
+            if ($finalMeta === null || !is_file($outputPath)) {
+                return null;
+            }
+
+            // If Gemini was supplied (after --skip-inpaint preclean) but rejected by structural alignment,
+            // run full deterministic scratch/stain/glare/border preclean before finalising so defects are repaired.
+            if ($canTryGemini && $geminiArgs !== [] && (string)($finalMeta['tier'] ?? '') === 'sovereign_python_numpy') {
+                if ($onProgress !== null) {
+                    $onProgress(78, 'Eradicating scratches, creases and water stains…');
+                }
+                $repairedMeta = $runPreclean(false);
+                if ($repairedMeta !== null) {
+                    $preMeta = $repairedMeta;
+                    $faceBoxesOut = self::sanitiseFaceBoxes($preMeta['face_boxes'] ?? []);
+                    if ($providedFaceBoxes === [] && count($faceBoxesOut) <= 1) {
+                        $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 8);
+                        if (count($detBoxes) >= 2) {
+                            $faceBoxesOut = $detBoxes;
+                        }
+                    }
+                    $retryFinalOpts = json_encode([
+                        'colourise'       => $colourise,
+                        'mean_sat_before' => (float)($preMeta['mean_sat_before'] ?? 0.0),
+                        'face_boxes'      => $faceBoxesOut,
+                    ], JSON_UNESCAPED_SLASHES);
+                    $retryFinalMeta = $this->runPythonAccelerator($pythonBin, [
+                        '--mode=finalise',
+                        '--preclean-in=' . $cleanPngPath,
+                        '--mask-in=' . $maskPath,
+                        '--output=' . $outputPath,
+                        '--options-json=' . ($retryFinalOpts ?: '{}'),
+                    ], 15);
+                    if ($retryFinalMeta !== null) {
+                        $finalMeta = $retryFinalMeta;
+                    }
+                }
+            }
+
+            $restoredPng = @file_get_contents($outputPath);
+            if (!is_string($restoredPng) || $restoredPng === '') {
+                return null;
+            }
+
+            $faceCount = max(1, count($faceBoxesOut), (int)($preMeta['face_count'] ?? 0));
+            $recommendedPreset = $faceCount >= 2 ? 'group_warm_smiles' : (string)($preMeta['recommended_preset'] ?? 'vintage_portrait');
+
+            return [
+                'original_jpeg'       => $originalJpeg,
+                'restored_png'        => $restoredPng,
+                'width'               => max(1, (int)($preMeta['width'] ?? 1)),
+                'height'              => max(1, (int)($preMeta['height'] ?? 1)),
+                'colourise'           => $colourise,
+                'auto_frame'          => $autoFrame,
+                'face_count'          => $faceCount,
+                'face_boxes'          => $faceBoxesOut,
+                'recommended_preset'  => $recommendedPreset,
+                'tier'                => (string)($finalMeta['tier'] ?? 'sovereign_python_numpy'),
+                'restoration_metrics' => [
+                    'scratches_repaired' => (int)($preMeta['scratches_repaired'] ?? 0),
+                    'stains_repaired'    => (int)($preMeta['stains_repaired'] ?? 0),
+                    'border_trimmed'     => !empty($preMeta['border_trimmed']),
+                    'exif_rotated'       => !empty($preMeta['exif_rotated']),
+                ],
+            ];
+        } finally {
+            $cleanup($workDir);
+        }
     }
 
     private function ensureStorageDirectory(): void
@@ -996,6 +1780,11 @@ final class HeritagePhotoRestoreService
             if ($localMean < 236.0) {
                 continue;
             }
+            $ringY = $this->ringMean($integral, $w, $h, $px, $py, 14, 34);
+            if ($ringY < 210.0) {
+                // Handled cleanly by broad flash-glare inpainting inside eradicateScratchesAndStains()
+                continue;
+            }
             // Soft-knee glare compression 246..255 -> 242..247
             $targetY = 242.0 + (($lum - 246.0) / 9.0) * 5.0;
             $scale = $targetY / max(1.0, $lum);
@@ -1121,7 +1910,8 @@ final class HeritagePhotoRestoreService
         array &$y,
         int $w,
         int $h,
-        array $faceBoxes
+        array $faceBoxes,
+        bool $isColour = false
     ): array {
         $n = $w * $h;
         $integral = $this->buildIntegralImage($y, $w, $h);
@@ -1166,6 +1956,51 @@ final class HeritagePhotoRestoreService
             }
         }
 
+        // Thin-structure gate: genuine scratches/creases/specks are <= ~4px wide, so their 9x9 bright density
+        // stays low. Wide bright regions (white lace, agbada, cream garments) must never be inpainted.
+        if ($scratchSeeds !== []) {
+            $rawMaskF = array_fill(0, $n, 0.0);
+            foreach ($scratchSeeds as $sIdx) {
+                $rawMaskF[$sIdx] = 1.0;
+            }
+            $rawMaskInt = $this->buildIntegralImage($rawMaskF, $w, $h);
+            unset($rawMaskF);
+            $thinSeeds = [];
+            foreach ($scratchSeeds as $sIdx) {
+                $sx = $sIdx % $w;
+                $sy = intdiv($sIdx, $w);
+                $bx1 = max(0, $sx - 4);
+                $by1 = max(0, $sy - 4);
+                $bx2 = min($w - 1, $sx + 4);
+                $by2 = min($h - 1, $sy + 4);
+                $bArea = (float)(($bx2 - $bx1 + 1) * ($by2 - $by1 + 1));
+                $isThin = ($this->boxSum($rawMaskInt, $w, $h, $bx1, $by1, $bx2, $by2) / $bArea) <= 0.45;
+                // Ridge gate: a scratch/speck is darker on BOTH sides along at least one axis (4px probe);
+                // the one-sided boundary of a bright garment or lace swatch is an edge, not a defect.
+                $isRidge = false;
+                if ($isThin) {
+                    $sLum = $y[$sIdx];
+                    foreach ([[4, 0], [0, 4], [4, 4], [-4, 4]] as [$rdx, $rdy]) {
+                        $ax = max(0, min($w - 1, $sx + $rdx));
+                        $ay = max(0, min($h - 1, $sy + $rdy));
+                        $bxr = max(0, min($w - 1, $sx - $rdx));
+                        $byr = max(0, min($h - 1, $sy - $rdy));
+                        if (($sLum - $y[$ay * $w + $ax]) >= 12.0 && ($sLum - $y[$byr * $w + $bxr]) >= 12.0) {
+                            $isRidge = true;
+                            break;
+                        }
+                    }
+                }
+                if ($isThin && $isRidge) {
+                    $thinSeeds[] = $sIdx;
+                } else {
+                    $scratchMask[$sIdx] = false;
+                }
+            }
+            unset($rawMaskInt);
+            $scratchSeeds = $thinSeeds;
+        }
+
         // Dilate bright scratches by 1px where anti-aliased / JPEG halo remains noticeably brighter than surround
         $scratchHalo = [];
         foreach ($scratchSeeds as $sIdx) {
@@ -1205,15 +2040,20 @@ final class HeritagePhotoRestoreService
             [1, 1], [-1, 1], [1, -1], [-1, -1],
         ];
         $maxRayDist = min(44, max(24, (int)round(min($w, $h) * 0.10)));
+        $stepGrid = ($n > 350000) ? 2 : 1;
+        $pass2Deadline = microtime(true) + 2.5;
 
         /** @var array<int, bool> $rawStainCand */
         $rawStainCand = array_fill(0, $n, false);
         /** @var list<int> $rawStainList */
         $rawStainList = [];
 
-        for ($py = 2; $py < $h - 2; $py++) {
+        for ($py = 2; $py < $h - 2; $py += $stepGrid) {
+            if ((($py - 2) & 31) === 0 && microtime(true) >= $pass2Deadline) {
+                break;
+            }
             $rowOff = $py * $w;
-            for ($px = 2; $px < $w - 2; $px++) {
+            for ($px = 2; $px < $w - 2; $px += $stepGrid) {
                 $idx = $rowOff + $px;
                 if ($scratchMask[$idx]) {
                     continue;
@@ -1222,11 +2062,27 @@ final class HeritagePhotoRestoreService
                 if ($lum > 172.0) {
                     continue;
                 }
+                if ($isColour) {
+                    $rv = $r[$idx];
+                    $gv = $g[$idx];
+                    $bv = $b[$idx];
+                    $maxC = max($rv, $gv, $bv);
+                    $minC = min($rv, $gv, $bv);
+                    $satC = $maxC > 0 ? (($maxC - $minC) / $maxC) : 0.0;
+                    if ($rv >= 55 && $rv > $gv && $gv >= ($bv - 6) && ($rv - $bv) >= 16 && $satC >= 0.14) {
+                        continue;
+                    }
+                }
 
                 $rm14 = $this->ringMean($integral, $w, $h, $px, $py, 5, 14);
                 $rm34 = $this->ringMean($integral, $w, $h, $px, $py, 14, 34);
                 $surround = max($rm14, $rm34);
                 if (($surround - $lum) < 20.0) {
+                    continue;
+                }
+
+                $local3 = $this->boxMean($integral, $w, $h, $px - 1, $py - 1, $px + 1, $py + 1);
+                if (($surround - $local3) < 14.0) {
                     continue;
                 }
 
@@ -1260,6 +2116,12 @@ final class HeritagePhotoRestoreService
                             break;
                         }
                     }
+                    if ($dIdx === 3 && $cardinalExits === 0) {
+                        break;
+                    }
+                    if ($dIdx >= 3 && $exitRays >= 5 && $cardinalExits >= 3) {
+                        break;
+                    }
                 }
 
                 if ($exitRays < 5 && $cardinalExits < 3) {
@@ -1271,14 +2133,29 @@ final class HeritagePhotoRestoreService
                     continue;
                 }
 
-                $rawStainCand[$idx] = true;
-                $rawStainList[] = $idx;
+                if ($stepGrid === 2) {
+                    $maxCy = min($h - 3, $py + 1);
+                    $maxCx = min($w - 3, $px + 1);
+                    for ($cy = $py; $cy <= $maxCy; $cy++) {
+                        $cRow = $cy * $w;
+                        for ($cx = $px; $cx <= $maxCx; $cx++) {
+                            $cIdx = $cRow + $cx;
+                            if (!$rawStainCand[$cIdx] && !$scratchMask[$cIdx] && $y[$cIdx] <= 172.0 && ($surround - $y[$cIdx]) >= 18.0) {
+                                $rawStainCand[$cIdx] = true;
+                                $rawStainList[] = $cIdx;
+                            }
+                        }
+                    }
+                } else {
+                    $rawStainCand[$idx] = true;
+                    $rawStainList[] = $idx;
+                }
             }
         }
 
         // Connected-component dark-object verification: reject large hair masses, dark suits/clothing, and giant shadows.
         // Bridges thin bright scratches (up to 4px) so a scratch cutting across dark hair never fragments hair into fake stains.
-        $maxStainArea = max(1800, (int)floor($n * 0.025));
+        $maxStainArea = min(2200, max(900, (int)floor($n * 0.012)));
         $maxStainSpanX = max(48, (int)floor($w * 0.28));
         $maxStainSpanY = max(48, (int)floor($h * 0.28));
 
@@ -1288,6 +2165,8 @@ final class HeritagePhotoRestoreService
         $visitedCand = array_fill(0, $n, false);
         /** @var list<int> $stainSeeds */
         $stainSeeds = [];
+        $totalObjPops = 0;
+        $maxTotalObjPops = 150000;
 
         foreach ($rawStainList as $seedIdx) {
             if ($visitedCand[$seedIdx]) {
@@ -1372,10 +2251,12 @@ final class HeritagePhotoRestoreService
             $objMinY = $minY;
             $objMaxY = $maxY;
             $isLargeDarkObject = false;
+            $darkThresh = min(125.0, $meanCompLum + 16.0);
 
             while ($objHead < count($objQueue)) {
                 $cur = $objQueue[$objHead++];
-                if ($objHead > $maxStainArea) {
+                $totalObjPops++;
+                if ($objHead > $maxStainArea || $totalObjPops >= $maxTotalObjPops) {
                     $isLargeDarkObject = true;
                     break;
                 }
@@ -1405,6 +2286,11 @@ final class HeritagePhotoRestoreService
                         continue;
                     }
                     $nIdx = $ny * $w + $nx;
+                    // Only a DARK neighbour (part of this object) can link it to a protected large object
+                    if ($protectedDarkObj[$nIdx] && $y[$nIdx] <= $darkThresh) {
+                        $isLargeDarkObject = true;
+                        break 2;
+                    }
                     if (isset($objVisited[$nIdx])) {
                         continue;
                     }
@@ -1417,6 +2303,10 @@ final class HeritagePhotoRestoreService
                                 break;
                             }
                             $jIdx = $jy * $w + $jx;
+                            if ($protectedDarkObj[$jIdx] && $y[$jIdx] <= $darkThresh) {
+                                $isLargeDarkObject = true;
+                                break 3;
+                            }
                             if ($scratchMask[$jIdx]) {
                                 continue;
                             }
@@ -1436,8 +2326,15 @@ final class HeritagePhotoRestoreService
             }
 
             if ($isLargeDarkObject) {
+                // Never let a large mid-tone object poison a distinctly darker blob it brushed against
+                $distinctFloor = $meanCompLum - 18.0;
                 foreach ($objVisited as $vIdx => $_) {
-                    $protectedDarkObj[$vIdx] = true;
+                    if ($y[$vIdx] >= $distinctFloor) {
+                        $protectedDarkObj[$vIdx] = true;
+                    }
+                }
+                if ($totalObjPops >= $maxTotalObjPops) {
+                    break;
                 }
                 continue;
             }
@@ -1491,11 +2388,103 @@ final class HeritagePhotoRestoreService
         $stainsRepaired = count($stainSeeds) + $stainRimCount;
 
         // Combine masks with safety cap (never mask > 35% of the entire photograph)
+        // Also capture solid clipped phone-flash specular glare ovals (distinct from thin scratches)
+        /** @var array<int, bool> $glareMask */
+        $glareMask = array_fill(0, $n, false);
+        $glareFrontier = [];
+        for ($py = 2; $py < $h - 2; $py++) {
+            $rowOff = $py * $w;
+            for ($px = 2; $px < $w - 2; $px++) {
+                $idx = $rowOff + $px;
+                $lum = $y[$idx];
+                if ($lum < 236.0) {
+                    continue;
+                }
+                $maxC = max($r[$idx], $g[$idx], $b[$idx]);
+                $minC = min($r[$idx], $g[$idx], $b[$idx]);
+                $satC = $maxC > 0 ? (($maxC - $minC) / $maxC) : 0.0;
+                if ($satC > 0.10) {
+                    continue;
+                }
+                if ($this->boxMean($integral, $w, $h, $px - 5, $py - 5, $px + 5, $py + 5) < 230.0) {
+                    continue;
+                }
+                if ($this->ringMean($integral, $w, $h, $px, $py, 14, 34) >= 210.0) {
+                    continue;
+                }
+                $glareMask[$idx] = true;
+                $glareFrontier[] = $idx;
+            }
+        }
+        $hadGlareSeeds = ($glareFrontier !== []);
+        for ($gRing = 0; $gRing < 12 && $glareFrontier !== []; $gRing++) {
+            $nextG = [];
+            foreach ($glareFrontier as $gIdx) {
+                $gx = $gIdx % $w;
+                $gy = intdiv($gIdx, $w);
+                for ($dy = -1; $dy <= 1; $dy++) {
+                    $ny = $gy + $dy;
+                    if ($ny < 1 || $ny >= $h - 1) {
+                        continue;
+                    }
+                    $nRow = $ny * $w;
+                    for ($dx = -1; $dx <= 1; $dx++) {
+                        $nx = $gx + $dx;
+                        if ($nx < 1 || $nx >= $w - 1) {
+                            continue;
+                        }
+                        $nIdx = $nRow + $nx;
+                        if ($glareMask[$nIdx]) {
+                            continue;
+                        }
+                        if ($y[$nIdx] >= 220.0) {
+                            $maxC = max($r[$nIdx], $g[$nIdx], $b[$nIdx]);
+                            $minC = min($r[$nIdx], $g[$nIdx], $b[$nIdx]);
+                            $satC = $maxC > 0 ? (($maxC - $minC) / $maxC) : 0.0;
+                            if ($satC <= 0.14) {
+                                $glareMask[$nIdx] = true;
+                                $nextG[] = $nIdx;
+                            }
+                        }
+                    }
+                }
+            }
+            $glareFrontier = $nextG;
+        }
+        // 1-pixel anti-alias glare fringe ring so boundary samples clean backdrop rather than glare rim
+        if ($hadGlareSeeds) {
+            $fringeCandidates = [];
+            for ($py = 1; $py < $h - 1; $py++) {
+                $rowOff = $py * $w;
+                for ($px = 1; $px < $w - 1; $px++) {
+                    $idx = $rowOff + $px;
+                    if ($glareMask[$idx] || $y[$idx] < 130.0) {
+                        continue;
+                    }
+                    $adjGlare = false;
+                    for ($dy = -1; $dy <= 1; $dy++) {
+                        for ($dx = -1; $dx <= 1; $dx++) {
+                            if ($glareMask[($py + $dy) * $w + ($px + $dx)]) {
+                                $adjGlare = true;
+                                break 2;
+                            }
+                        }
+                    }
+                    if ($adjGlare && ($y[$idx] - $this->ringMean($integral, $w, $h, $px, $py, 14, 34)) >= 20.0) {
+                        $fringeCandidates[] = $idx;
+                    }
+                }
+            }
+            foreach ($fringeCandidates as $fIdx) {
+                $glareMask[$fIdx] = true;
+            }
+        }
+
         /** @var array<int, bool> $defectMask */
         $defectMask = array_fill(0, $n, false);
         $totalMasked = 0;
         for ($i = 0; $i < $n; $i++) {
-            if ($scratchMask[$i] || $stainMask[$i]) {
+            if ($scratchMask[$i] || $stainMask[$i] || $glareMask[$i]) {
                 $defectMask[$i] = true;
                 $totalMasked++;
             }
@@ -1514,26 +2503,48 @@ final class HeritagePhotoRestoreService
             }
         }
 
-        // Pass 3: Multi-Ring Onion-Peel Distance-Weighted Inpainting (100% leaves unmasked pixels untouched!)
+        // Pass 3: Multi-Ring Onion-Peel Distance-Weighted Inpainting (true O(|masked|) frontier BFS, 100% leaves unmasked pixels untouched!)
         $valid = [];
-        $pending = [];
         $maskedList = [];
         for ($i = 0; $i < $n; $i++) {
             if ($defectMask[$i]) {
                 $valid[$i] = false;
-                $pending[] = $i;
                 $maskedList[] = $i;
             } else {
                 $valid[$i] = true;
             }
         }
 
-        for ($layer = 0; $layer < 64 && $pending !== []; $layer++) {
-            $nextPending = [];
+        $frontier = [];
+        $inFrontier = [];
+        foreach ($maskedList as $idx) {
+            $px = $idx % $w;
+            $py = intdiv($idx, $w);
+            for ($dy = -2; $dy <= 2; $dy++) {
+                $ny = $py + $dy;
+                if ($ny < 0 || $ny >= $h) {
+                    continue;
+                }
+                $nRow = $ny * $w;
+                for ($dx = -2; $dx <= 2; $dx++) {
+                    $nx = $px + $dx;
+                    if ($nx >= 0 && $nx < $w && $valid[$nRow + $nx]) {
+                        $frontier[] = $idx;
+                        $inFrontier[$idx] = true;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        for ($layer = 0; $layer < 64 && $frontier !== []; $layer++) {
             /** @var list<array{int, int, int, int}> $updates */
             $updates = [];
 
-            foreach ($pending as $idx) {
+            foreach ($frontier as $idx) {
+                if ($valid[$idx]) {
+                    continue;
+                }
                 $px = $idx % $w;
                 $py = intdiv($idx, $w);
 
@@ -1575,8 +2586,6 @@ final class HeritagePhotoRestoreService
                         max(0, min(255, (int)round($sumG / $sumW))),
                         max(0, min(255, (int)round($sumB / $sumW))),
                     ];
-                } else {
-                    $nextPending[] = $idx;
                 }
             }
 
@@ -1584,6 +2593,8 @@ final class HeritagePhotoRestoreService
                 break;
             }
 
+            $nextFrontier = [];
+            $inNextFrontier = [];
             foreach ($updates as [$uIdx, $ur, $ug, $ub]) {
                 $r[$uIdx] = $ur;
                 $g[$uIdx] = $ug;
@@ -1591,8 +2602,31 @@ final class HeritagePhotoRestoreService
                 $y[$uIdx] = 0.2126 * $ur + 0.7152 * $ug + 0.0722 * $ub;
                 $valid[$uIdx] = true;
             }
+            foreach ($updates as [$uIdx, $_ur, $_ug, $_ub]) {
+                $ux = $uIdx % $w;
+                $uy = intdiv($uIdx, $w);
+                for ($dy = -2; $dy <= 2; $dy++) {
+                    $ny = $uy + $dy;
+                    if ($ny < 0 || $ny >= $h) {
+                        continue;
+                    }
+                    $nRow = $ny * $w;
+                    for ($dx = -2; $dx <= 2; $dx++) {
+                        $nx = $ux + $dx;
+                        if ($nx < 0 || $nx >= $w) {
+                            continue;
+                        }
+                        $nIdx = $nRow + $nx;
+                        if (!$valid[$nIdx] && !isset($inFrontier[$nIdx]) && !isset($inNextFrontier[$nIdx])) {
+                            $inNextFrontier[$nIdx] = true;
+                            $nextFrontier[] = $nIdx;
+                        }
+                    }
+                }
+            }
 
-            $pending = $nextPending;
+            $frontier = $nextFrontier;
+            $inFrontier = $inNextFrontier;
         }
 
         // Pass 4: 2 harmonic relaxation passes STRICTLY on originally-masked pixels (seamless gradient fill)
@@ -1925,8 +2959,141 @@ final class HeritagePhotoRestoreService
     }
 
     /**
-     * Post-colourisation calibration guard: ensures skin ROI stays in lifelike natural bounds
-     * (0.18 <= S <= 0.58, 10 deg <= H <= 42 deg; zero grey pass-through and zero neon orange).
+     * Adaptive white-balance on neutral highlights, gentle black-point dehaze,
+     * and halo-free 3x3 micro-detail unsharp mask for hazy/faded vintage scans.
+     *
+     * @param array<int, int>   $r
+     * @param array<int, int>   $g
+     * @param array<int, int>   $b
+     * @param array<int, float> $y
+     */
+    private function applyInHouseArchivalPolish(
+        array &$r,
+        array &$g,
+        array &$b,
+        array &$y,
+        int $w,
+        int $h,
+        bool $isColour
+    ): void {
+        $lumaSamples = [];
+        $bnR = 0.0;
+        $bnG = 0.0;
+        $bnB = 0.0;
+        $bnCnt = 0;
+
+        for ($py = 0; $py < $h; $py += 2) {
+            $rowOff = $py * $w;
+            for ($px = 0; $px < $w; $px += 2) {
+                $idx = $rowOff + $px;
+                $lum = $y[$idx];
+                $lumaSamples[] = $lum;
+                if ($isColour && $lum >= 165.0) {
+                    $rv = $r[$idx];
+                    $gv = $g[$idx];
+                    $bv = $b[$idx];
+                    $maxC = max($rv, $gv, $bv);
+                    $minC = min($rv, $gv, $bv);
+                    $sat = $maxC > 0 ? (($maxC - $minC) / $maxC) : 0.0;
+                    if ($sat <= 0.30) {
+                        $bnR += $rv;
+                        $bnG += $gv;
+                        $bnB += $bv;
+                        $bnCnt++;
+                    }
+                }
+            }
+        }
+
+        if (count($lumaSamples) < 64) {
+            return;
+        }
+        sort($lumaSamples);
+        $cntS = count($lumaSamples);
+        $p2 = $lumaSamples[max(0, (int)floor($cntS * 0.02))];
+        $p98 = $lumaSamples[min($cntS - 1, (int)floor($cntS * 0.98))];
+
+        $neutralCast = 0.0;
+        $mR = 0.0;
+        $mG = 0.0;
+        $mB = 0.0;
+        $mGray = 0.0;
+        if ($bnCnt >= 48) {
+            $mR = $bnR / $bnCnt;
+            $mG = $bnG / $bnCnt;
+            $mB = $bnB / $bnCnt;
+            $mGray = 0.2126 * $mR + 0.7152 * $mG + 0.0722 * $mB;
+            $neutralCast = max(abs($mR - $mGray), abs($mG - $mGray), abs($mB - $mGray));
+        }
+
+        $needsWb = $isColour && $neutralCast >= 7.0 && $mR > 1.0 && $mG > 1.0 && $mB > 1.0;
+        $needsDehaze = ($p2 >= 42.0) && (($p98 - $p2) < 168.0);
+        if (!$needsWb && !$needsDehaze) {
+            return;
+        }
+
+        $n = $w * $h;
+        $wfR = [];
+        $wfG = [];
+        $wfB = [];
+
+        $gainR = $needsWb ? (1.0 + 0.85 * (min(1.18, max(0.84, $mGray / max(1.0, $mR))) - 1.0)) : 1.0;
+        $gainG = $needsWb ? (1.0 + 0.85 * (min(1.18, max(0.84, $mGray / max(1.0, $mG))) - 1.0)) : 1.0;
+        $gainB = $needsWb ? (1.0 + 0.85 * (min(1.18, max(0.84, $mGray / max(1.0, $mB))) - 1.0)) : 1.0;
+
+        $shift = $needsDehaze ? min(28.0, max(0.0, ($p2 - 12.0) * 0.60)) : 0.0;
+        $scale = $needsDehaze ? (246.0 / max(40.0, $p98 - $shift)) : 1.0;
+
+        for ($i = 0; $i < $n; $i++) {
+            $cr = min(255.0, $r[$i] * $gainR);
+            $cg = min(255.0, $g[$i] * $gainG);
+            $cb = min(255.0, $b[$i] * $gainB);
+            if ($needsDehaze) {
+                $sr = max(0.0, min(255.0, ($cr - $shift) * $scale));
+                $sg = max(0.0, min(255.0, ($cg - $shift) * $scale));
+                $sb = max(0.0, min(255.0, ($cb - $shift) * $scale));
+                $cr = $cr * 0.52 + $sr * 0.48;
+                $cg = $cg * 0.52 + $sg * 0.48;
+                $cb = $cb * 0.52 + $sb * 0.48;
+            }
+            $wfR[$i] = $cr;
+            $wfG[$i] = $cg;
+            $wfB[$i] = $cb;
+        }
+
+        // Halo-free 3x3 unsharp mask using integral tables on wb/dehazed RGB channels
+        $satR = $this->buildIntegralImage($wfR, $w, $h);
+        $satG = $this->buildIntegralImage($wfG, $w, $h);
+        $satB = $this->buildIntegralImage($wfB, $w, $h);
+
+        for ($py = 0; $py < $h; $py++) {
+            $rowOff = $py * $w;
+            $y1 = max(0, $py - 1);
+            $y2 = min($h - 1, $py + 1);
+            for ($px = 0; $px < $w; $px++) {
+                $idx = $rowOff + $px;
+                $x1 = max(0, $px - 1);
+                $x2 = min($w - 1, $px + 1);
+                $area = (float)(($x2 - $x1 + 1) * ($y2 - $y1 + 1));
+                $bR = $this->boxSum($satR, $w, $h, $x1, $y1, $x2, $y2) / $area;
+                $bG = $this->boxSum($satG, $w, $h, $x1, $y1, $x2, $y2) / $area;
+                $bB = $this->boxSum($satB, $w, $h, $x1, $y1, $x2, $y2) / $area;
+
+                $dR = max(-22.0, min(22.0, $wfR[$idx] - $bR));
+                $dG = max(-22.0, min(22.0, $wfG[$idx] - $bG));
+                $dB = max(-22.0, min(22.0, $wfB[$idx] - $bB));
+
+                $r[$idx] = max(0, min(255, (int)round($wfR[$idx] + 0.55 * $dR)));
+                $g[$idx] = max(0, min(255, (int)round($wfG[$idx] + 0.55 * $dG)));
+                $b[$idx] = max(0, min(255, (int)round($wfB[$idx] + 0.55 * $dB)));
+                $y[$idx] = 0.2126 * $r[$idx] + 0.7152 * $g[$idx] + 0.0722 * $b[$idx];
+            }
+        }
+    }
+
+    /**
+     * Post-colourisation calibration guard (per-face): ensures every face's skin ROI stays in lifelike
+     * natural warm bounds (0.20 <= S <= 0.52, 12 deg <= H <= 38 deg) without tinting white/cream lace.
      *
      * @param array<int, int>   $r
      * @param array<int, int>   $g
@@ -1944,93 +3111,152 @@ final class HeritagePhotoRestoreService
         array $faceBoxes,
         bool $wasMonochrome
     ): void {
-        // Sample skin ROI inside primary face box(es)
-        $satSum = 0.0;
-        $hueCos = 0.0;
-        $hueSin = 0.0;
-        $samples = 0;
+        if ($faceBoxes === []) {
+            return;
+        }
 
+        if ($wasMonochrome) {
+            $satSum = 0.0;
+            $samples = 0;
+            foreach ($faceBoxes as $fb) {
+                $x1 = max(0, (int)floor(($fb['x'] + $fb['w'] * 0.22) * $w));
+                $x2 = min($w - 1, (int)ceil(($fb['x'] + $fb['w'] * 0.78) * $w));
+                $y1 = max(0, (int)floor(($fb['y'] + $fb['h'] * 0.22) * $h));
+                $y2 = min($h - 1, (int)ceil(($fb['y'] + $fb['h'] * 0.78) * $h));
+                for ($py = $y1; $py <= $y2; $py += 2) {
+                    $rowOff = $py * $w;
+                    for ($px = $x1; $px <= $x2; $px += 2) {
+                        $idx = $rowOff + $px;
+                        if ($y[$idx] < 35.0 || $y[$idx] > 235.0) {
+                            continue;
+                        }
+                        [, $sat] = $this->rgbToHueSat($r[$idx], $g[$idx], $b[$idx]);
+                        $satSum += $sat;
+                        $samples++;
+                    }
+                }
+            }
+            if ($samples > 0) {
+                $meanSatAll = $satSum / $samples;
+                if ($meanSatAll < 0.19) {
+                    $fallbackR = $r;
+                    $fallbackG = $g;
+                    $fallbackB = $b;
+                    $fallbackY = $y;
+                    $this->applyDeterministicPortraitColourisation($fallbackR, $fallbackG, $fallbackB, $fallbackY, $w, $h, $faceBoxes);
+
+                    $blend = min(1.0, max(0.55, (0.32 - $meanSatAll) / 0.30));
+                    $n = $w * $h;
+                    for ($i = 0; $i < $n; $i++) {
+                        $r[$i] = max(0, min(255, (int)round($r[$i] * (1.0 - $blend) + $fallbackR[$i] * $blend)));
+                        $g[$i] = max(0, min(255, (int)round($g[$i] * (1.0 - $blend) + $fallbackG[$i] * $blend)));
+                        $b[$i] = max(0, min(255, (int)round($b[$i] * (1.0 - $blend) + $fallbackB[$i] * $blend)));
+                        $y[$i] = 0.2126 * $r[$i] + 0.7152 * $g[$i] + 0.0722 * $b[$i];
+                    }
+                }
+            }
+        }
+
+        // Per-face warm melanin skin calibration
         foreach ($faceBoxes as $fb) {
             $x1 = max(0, (int)floor(($fb['x'] + $fb['w'] * 0.22) * $w));
             $x2 = min($w - 1, (int)ceil(($fb['x'] + $fb['w'] * 0.78) * $w));
             $y1 = max(0, (int)floor(($fb['y'] + $fb['h'] * 0.22) * $h));
             $y2 = min($h - 1, (int)ceil(($fb['y'] + $fb['h'] * 0.78) * $h));
 
+            $fSatSum = 0.0;
+            $fCos = 0.0;
+            $fSin = 0.0;
+            $fCnt = 0;
+            $warmCnt = 0;
             for ($py = $y1; $py <= $y2; $py += 2) {
                 $rowOff = $py * $w;
                 for ($px = $x1; $px <= $x2; $px += 2) {
                     $idx = $rowOff + $px;
-                    $lum = $y[$idx];
-                    if ($lum < 35.0 || $lum > 235.0) {
+                    if ($y[$idx] < 35.0 || $y[$idx] > 230.0) {
                         continue;
                     }
+                    if ($r[$idx] >= ($g[$idx] - 6) && $r[$idx] >= ($b[$idx] + 8)) {
+                        $warmCnt++;
+                    }
                     [$hue, $sat] = $this->rgbToHueSat($r[$idx], $g[$idx], $b[$idx]);
-                    $satSum += $sat;
+                    $fSatSum += $sat;
                     if ($sat > 0.03) {
                         $rad = deg2rad($hue);
-                        $hueCos += cos($rad);
-                        $hueSin += sin($rad);
+                        $fCos += cos($rad);
+                        $fSin += sin($rad);
                     }
-                    $samples++;
+                    $fCnt++;
                 }
             }
-        }
-
-        if ($samples === 0) {
-            return;
-        }
-
-        $meanSat = $satSum / $samples;
-        $meanHue = rad2deg(atan2($hueSin, $hueCos));
-        if ($meanHue < 0.0) {
-            $meanHue += 360.0;
-        }
-
-        // If Gemini returned an under-saturated greyscale pass-through on a B&W input, inject natural colourisation
-        if ($wasMonochrome && $meanSat < 0.19) {
-            $fallbackR = $r;
-            $fallbackG = $g;
-            $fallbackB = $b;
-            $fallbackY = $y;
-            $this->applyDeterministicPortraitColourisation($fallbackR, $fallbackG, $fallbackB, $fallbackY, $w, $h, $faceBoxes);
-
-            $blend = min(1.0, max(0.55, (0.32 - $meanSat) / 0.30));
-            $n = $w * $h;
-            for ($i = 0; $i < $n; $i++) {
-                $r[$i] = max(0, min(255, (int)round($r[$i] * (1.0 - $blend) + $fallbackR[$i] * $blend)));
-                $g[$i] = max(0, min(255, (int)round($g[$i] * (1.0 - $blend) + $fallbackG[$i] * $blend)));
-                $b[$i] = max(0, min(255, (int)round($b[$i] * (1.0 - $blend) + $fallbackB[$i] * $blend)));
-                $y[$i] = 0.2126 * $r[$i] + 0.7152 * $g[$i] + 0.0722 * $b[$i];
+            if ($fCnt === 0) {
+                continue;
             }
-            return;
-        }
-
-        // If oversaturated (neon orange/red cast), softly damp saturation back into natural archival range
-        if ($meanSat > 0.52) {
-            $factor = 0.42 / $meanSat;
-            $n = $w * $h;
-            for ($i = 0; $i < $n; $i++) {
-                $lum = $y[$i];
-                $r[$i] = max(0, min(255, (int)round($lum + ($r[$i] - $lum) * $factor)));
-                $g[$i] = max(0, min(255, (int)round($lum + ($g[$i] - $lum) * $factor)));
-                $b[$i] = max(0, min(255, (int)round($lum + ($b[$i] - $lum) * $factor)));
+            $faceSat = $fSatSum / $fCnt;
+            $faceHue = ($fCos !== 0.0 || $fSin !== 0.0) ? rad2deg(atan2($fSin, $fCos)) : 24.0;
+            if ($faceHue < 0.0) {
+                $faceHue += 360.0;
             }
-        }
 
-        // If monochrome input drifted to a cool/green/purple cast in skin ROI, steer chroma gently toward warm skin hue
-        if ($wasMonochrome && $meanSat >= 0.19 && ($meanHue < 10.0 || $meanHue > 42.0)) {
-            $fallbackR = $r;
-            $fallbackG = $g;
-            $fallbackB = $b;
-            $fallbackY = $y;
-            $this->applyDeterministicPortraitColourisation($fallbackR, $fallbackG, $fallbackB, $fallbackY, $w, $h, $faceBoxes);
+            // Guard already-colour photos: never paint warm skin chroma onto cool/navy garments or glare false-positives
+            if (!$wasMonochrome) {
+                $warmFrac = $warmCnt / $fCnt;
+                if ($warmFrac < 0.35 || ($faceHue >= 60.0 && $faceHue <= 315.0)) {
+                    continue;
+                }
+            }
 
-            $n = $w * $h;
-            for ($i = 0; $i < $n; $i++) {
-                $r[$i] = max(0, min(255, (int)round($r[$i] * 0.35 + $fallbackR[$i] * 0.65)));
-                $g[$i] = max(0, min(255, (int)round($g[$i] * 0.35 + $fallbackG[$i] * 0.65)));
-                $b[$i] = max(0, min(255, (int)round($b[$i] * 0.35 + $fallbackB[$i] * 0.65)));
-                $y[$i] = 0.2126 * $r[$i] + 0.7152 * $g[$i] + 0.0722 * $b[$i];
+            $needsSat = $faceSat < 0.22 || $faceSat > 0.48;
+            $needsHue = $faceHue < 14.0 || $faceHue > 36.0;
+            if (!$needsSat && !$needsHue) {
+                continue;
+            }
+
+            $targetHue = $needsHue ? 24.0 : max(18.0, min(30.0, $faceHue));
+            $targetSat = $faceSat < 0.22 ? 0.34 : ($faceSat > 0.48 ? 0.38 : $faceSat);
+
+            $cx = $fb['x'] + $fb['w'] * 0.5;
+            $cy = $fb['y'] + $fb['h'] * 0.5;
+            $rx = max(0.05, $fb['w'] * 0.46);
+            $ry = max(0.06, $fb['h'] * 0.46);
+
+            $ex1 = max(0, (int)floor(($cx - $rx * 1.05) * $w));
+            $ex2 = min($w - 1, (int)ceil(($cx + $rx * 1.05) * $w));
+            $ey1 = max(0, (int)floor(($cy - $ry * 1.05) * $h));
+            $ey2 = min($h - 1, (int)ceil(($cy + $ry * 1.05) * $h));
+
+            for ($py = $ey1; $py <= $ey2; $py++) {
+                $ny = $py / max(1, $h);
+                $dy = ($ny - $cy) / $ry;
+                $dy2 = $dy * $dy;
+                $rowOff = $py * $w;
+                for ($px = $ex1; $px <= $ex2; $px++) {
+                    $nx = $px / max(1, $w);
+                    $dx = ($nx - $cx) / $rx;
+                    $d2 = ($dx * $dx) + $dy2;
+                    if ($d2 > 1.05) {
+                        continue;
+                    }
+                    $idx = $rowOff + $px;
+                    $lum = $y[$idx];
+                    if ($lum < 35.0 || $lum > 228.0) {
+                        continue;
+                    }
+                    $minC = min($r[$idx], $g[$idx], $b[$idx]);
+                    $maxC = max($r[$idx], $g[$idx], $b[$idx]);
+                    if ($minC > 185 && ($maxC - $minC) < 18) {
+                        continue;
+                    }
+                    if (!$wasMonochrome && $r[$idx] < ($b[$idx] + 6)) {
+                        continue;
+                    }
+                    [$sr, $sg, $sb] = $this->colouriseLuminancePreserving($lum / 255.0, $targetHue, $targetSat);
+                    $wb = min(0.90, max(0.0, exp(-$d2 * 1.15) * 0.90));
+                    $r[$idx] = max(0, min(255, (int)round($r[$idx] * (1.0 - $wb) + $sr * $wb)));
+                    $g[$idx] = max(0, min(255, (int)round($g[$idx] * (1.0 - $wb) + $sg * $wb)));
+                    $b[$idx] = max(0, min(255, (int)round($b[$idx] * (1.0 - $wb) + $sb * $wb)));
+                    $y[$idx] = 0.2126 * $r[$idx] + 0.7152 * $g[$idx] + 0.0722 * $b[$idx];
+                }
             }
         }
     }
@@ -2177,13 +3403,14 @@ final class HeritagePhotoRestoreService
     }
 
     /**
-     * Compute global luminance SSIM on undamaged pixels to guard against Gemini framing/geometry drift.
+     * Compute global luminance SSIM and contrast-invariant structural correlation on undamaged pixels.
      *
      * @param array<int, float> $yA
      * @param array<int, float> $yB
      * @param array<int, bool>  $defectMask
+     * @return array{0: float, 1: float}
      */
-    private function computeUndamagedLuminanceSsim(array $yA, array $yB, array $defectMask, int $w, int $h): float
+    private function computeUndamagedStructuralMetrics(array $yA, array $yB, array $defectMask, int $w, int $h): array
     {
         $sumA = 0.0;
         $sumB = 0.0;
@@ -2203,7 +3430,7 @@ final class HeritagePhotoRestoreService
         }
 
         if ($cnt < 16) {
-            return 0.0;
+            return [0.0, 0.0];
         }
 
         $muA = $sumA / $cnt;
@@ -2236,12 +3463,20 @@ final class HeritagePhotoRestoreService
 
         $num = (2.0 * $muA * $muB + $c1) * (2.0 * $cov + $c2);
         $den = ($muA * $muA + $muB * $muB + $c1) * ($varA + $varB + $c2);
+        $ssim = $den > 0.0 ? ($num / $den) : 0.0;
+        $corr = ($varA > 1e-6 && $varB > 1e-6) ? ($cov / (sqrt($varA * $varB) + 1e-8)) : 0.0;
 
-        return $den > 0.0 ? ($num / $den) : 0.0;
+        return [$ssim, $corr];
+    }
+
+    private function hasGeminiApiKey(): bool
+    {
+        return LivingMotionMediaPrimitives::readEnv('GEMINI_API_KEY') !== ''
+            || LivingMotionMediaPrimitives::readEnv('GOOGLE_AI_STUDIO_API_KEY') !== '';
     }
 
     /**
-     * Call Gemini 2.5 Flash Image for archival restoration & optional natural colourisation.
+     * Call Gemini 3.1 Flash Image (with Gemini 2.5 Flash Image fallback) for museum-grade archival restoration.
      */
     private function callGeminiArchivalRestore(string $jpegBytes, bool $colourise): ?string
     {
@@ -2254,17 +3489,15 @@ final class HeritagePhotoRestoreService
         }
 
         if ($colourise) {
-            $prompt = 'Perform museum-grade archival restoration and lifelike natural colourisation on this family photograph. '
-                . 'STRICT IDENTITY & GEOMETRY LOCK: Keep 100% identical camera framing, pixel alignment, craniofacial bone structure, age, eyes, nose, lips, hair, eyewear, posture, and personal likeness — do NOT zoom, shift, crop, or invent new facial features. '
-                . 'DAMAGE ERADICATION: Completely erase any remaining white scratch lines, fold creases, paper tears, dust speckles, foxing, or dark water stains while preserving authentic photographic texture. '
-                . 'NATURAL COLOURISATION: Restore authentic, natural, melanin-accurate skin tones (never grey/ashy and never neon/oversaturated orange), realistic era-appropriate fabric colours, natural hair and eye tones, and soft balanced lighting. '
-                . 'No text, borders, frames, or watermarks.';
+            $prompt = 'Restore this faded, speckled vintage family photograph into a crystal-clear, professionally restored modern photograph while keeping 100% authentic likeness and identity of every person. '
+                . 'STRICT IDENTITY & ANATOMY PRESERVATION: Keep the exact same people, exact count of people, exact facial features, eyes, expressions, hair, hats/caps, headties, hands, fingers, poses, clothing patterns, and camera framing — do NOT crop, zoom, remove anyone, or alter anyone\'s face or hands. '
+                . 'DEEP ARCHIVAL RESTORATION: Completely remove any physical wooden/metal picture frame, photo album margin, glass reflection/haze, camera/flash glare, white spots, moire screen texture, brown foxing dots/speckles, yellowing, colour fade, dust, scratches, creases, and stains across the entire portrait. '
+                . 'CRISP DETAIL & NATURAL COLOUR: Restore rich natural blacks, balanced contrast, clean natural white balance, lifelike warm melanin-accurate skin tones (never grey/ashy and never neon orange), sharp facial and eye detail, crisp fabric texture, and clean DSLR studio clarity while keeping all subjects completely uncropped from head to hem. No text, frames, or watermarks.';
         } else {
-            $prompt = 'Perform museum-grade archival restoration on this family photograph while keeping it in classic neutral black-and-white monochrome. '
-                . 'STRICT IDENTITY & GEOMETRY LOCK: Keep 100% identical camera framing, pixel alignment, craniofacial bone structure, age, eyes, nose, lips, hair, eyewear, posture, and personal likeness — do NOT zoom, shift, crop, or alter facial features. '
-                . 'DAMAGE ERADICATION: Completely erase any remaining white scratch lines, fold creases, paper tears, dust speckles, foxing, or dark water stains with clean tonal continuity. '
-                . 'CLASSIC MONOCHROME: Maintain pure neutral black-and-white tones with zero colour tint or sepia cast, rich archival contrast, and authentic photographic grain. '
-                . 'No text, borders, frames, or watermarks.';
+            $prompt = 'Restore this vintage family photograph into a crystal-clear, museum-grade classic black-and-white photograph while keeping 100% authentic likeness and identity of every person. '
+                . 'STRICT IDENTITY & ANATOMY PRESERVATION: Keep the exact same people, exact count of people, exact facial features, eyes, expressions, hair, hats/caps, headties, hands, fingers, poses, clothing patterns, and camera framing — do NOT crop, zoom, or alter anyone\'s face or hands. '
+                . 'DEEP ARCHIVAL RESTORATION: Completely remove any physical wooden/metal picture frame, glass reflection, camera/flash glare, white spots, vintage paper grain, brown foxing dots/speckles, milky haze, dust, scratches, creases, and stains. '
+                . 'CLASSIC MONOCHROME: Maintain pure neutral black-and-white tones with zero colour tint or sepia cast, rich archival tonal contrast, deep blacks, crisp facial detail, and sharp photographic clarity. No text, frames, or watermarks.';
         }
 
         $payload = json_encode([
@@ -2291,38 +3524,75 @@ final class HeritagePhotoRestoreService
             return null;
         }
 
-        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent';
         $headers = [
             'Content-Type: application/json',
             'x-goog-api-key: ' . $apiKey,
         ];
 
-        $resp = $this->httpPostJson($endpoint, $headers, $payload, 22);
-        if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
-            return null;
-        }
+        $models = [
+            ['model' => 'gemini-3.1-flash-image', 'timeout' => 32, 'delay_ms' => 0],
+            ['model' => 'gemini-3.1-flash-image', 'timeout' => 32, 'delay_ms' => 400],
+            ['model' => 'gemini-3-pro-image',     'timeout' => 36, 'delay_ms' => 0],
+            ['model' => 'gemini-2.5-flash-image', 'timeout' => 22, 'delay_ms' => 0],
+        ];
 
-        $decoded = json_decode($resp['body'], true);
-        if (!is_array($decoded)) {
-            return null;
-        }
+        $testedMockModels = [];
+        $rateLimitHits = 0;
+        foreach ($models as $cfg) {
+            if ($this->httpTransport !== null) {
+                if (isset($testedMockModels[$cfg['model']])) {
+                    continue;
+                }
+                $testedMockModels[$cfg['model']] = true;
+            } elseif ($cfg['delay_ms'] > 0) {
+                usleep($cfg['delay_ms'] * 1000);
+            }
 
-        $parts = $decoded['candidates'][0]['content']['parts'] ?? null;
-        if (!is_array($parts)) {
-            return null;
-        }
-
-        foreach ($parts as $part) {
-            if (!is_array($part)) {
+            $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . $cfg['model'] . ':generateContent';
+            $resp = $this->httpPostJson($endpoint, $headers, $payload, $cfg['timeout']);
+            if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
+                if ($this->httpTransport === null) {
+                    error_log(sprintf('[HeritagePhotoRestoreService::callGeminiArchivalRestore] model=%s http=%d no_body', $cfg['model'], $resp['code']));
+                    if ($resp['code'] === 429) {
+                        $rateLimitHits++;
+                        usleep(($rateLimitHits === 1 ? 800 : 1200) * 1000);
+                    }
+                }
                 continue;
             }
-            $inline = $part['inlineData'] ?? $part['inline_data'] ?? null;
-            $b64 = is_array($inline) ? ($inline['data'] ?? null) : null;
-            if (is_string($b64) && $b64 !== '') {
-                $imgBytes = base64_decode($b64, true);
-                if (is_string($imgBytes) && strlen($imgBytes) >= 64) {
-                    return $imgBytes;
+
+            $decoded = json_decode($resp['body'], true);
+            if (!is_array($decoded)) {
+                if ($this->httpTransport === null) {
+                    error_log(sprintf('[HeritagePhotoRestoreService::callGeminiArchivalRestore] model=%s http=%d invalid_json', $cfg['model'], $resp['code']));
                 }
+                continue;
+            }
+
+            $parts = $decoded['candidates'][0]['content']['parts'] ?? null;
+            if (!is_array($parts)) {
+                if ($this->httpTransport === null) {
+                    error_log(sprintf('[HeritagePhotoRestoreService::callGeminiArchivalRestore] model=%s http=%d no_parts', $cfg['model'], $resp['code']));
+                }
+                continue;
+            }
+
+            foreach ($parts as $part) {
+                if (!is_array($part)) {
+                    continue;
+                }
+                $inline = $part['inlineData'] ?? $part['inline_data'] ?? null;
+                $b64 = is_array($inline) ? ($inline['data'] ?? null) : null;
+                if (is_string($b64) && $b64 !== '') {
+                    $imgBytes = base64_decode($b64, true);
+                    if (is_string($imgBytes) && strlen($imgBytes) >= 64) {
+                        return $imgBytes;
+                    }
+                }
+            }
+
+            if ($this->httpTransport === null) {
+                error_log(sprintf('[HeritagePhotoRestoreService::callGeminiArchivalRestore] model=%s http=%d no_image', $cfg['model'], $resp['code']));
             }
         }
 
@@ -2353,7 +3623,7 @@ final class HeritagePhotoRestoreService
         ]);
         $respBody = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
 
         return [
             'code' => $code,

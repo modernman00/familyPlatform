@@ -934,7 +934,7 @@
             this.loadDefaultPhotoPortrait();
             const urlParams = new URLSearchParams(window.location.search || '');
             const queryPhotoUrl = urlParams.get('photo_url') || '';
-            const isSafeLocalPhoto = /^\/(resources\/images|public\/img|storage)\/[A-Za-z0-9_./-]+\.(png|jpe?g|webp|gif|svg)(\?[A-Za-z0-9_=&-]+)?$/i.test(queryPhotoUrl)
+            const isSafeLocalPhoto = /^\/(resources\/images|public\/img|public\/uploads\/heirloom-videos|storage)\/[A-Za-z0-9_./-]+\.(png|jpe?g|webp|gif|svg)(\?[A-Za-z0-9_=&-]+)?$/i.test(queryPhotoUrl)
                 && !queryPhotoUrl.includes('..')
                 && !queryPhotoUrl.includes('//');
             const initialProfileUrl = canvas.dataset.profilePhoto || '';
@@ -1690,31 +1690,64 @@
         },
 
         /**
-         * Normalise any uploaded or profile image into a clean 480x540 high-res source canvas
-         * and immediately run the active ATG Photo-to-Avatar transformation style.
+         * Normalise any uploaded or profile image into a clean 640x720 (8:9) high-res source canvas
+         * using contain-fit over a blurred dark studio backdrop so tall portraits and wide groups
+         * never slice off heads or edges, then run the active ATG Photo-to-Avatar style.
          */
         setNormalizedPhotoImage: function (rawImg) {
             const pr = this.photoRig;
+            const targetW = 640;
+            const targetH = 720;
             const norm = document.createElement('canvas');
-            norm.width = 480;
-            norm.height = 540;
+            norm.width = targetW;
+            norm.height = targetH;
             const c = norm.getContext('2d');
-            c.fillStyle = '#1e1b18';
-            c.fillRect(0, 0, 480, 540);
+            c.fillStyle = '#141210';
+            c.fillRect(0, 0, targetW, targetH);
 
-            const iw = rawImg.naturalWidth || rawImg.width || 480;
-            const ih = rawImg.naturalHeight || rawImg.height || 540;
-            const scale = Math.max(480 / iw, 540 / ih);
-            const dw = iw * scale;
-            const dh = ih * scale;
-            const dx = (480 - dw) / 2;
-            const dy = (540 - dh) / 2;
+            const iw = rawImg.naturalWidth || rawImg.width || targetW;
+            const ih = rawImg.naturalHeight || rawImg.height || targetH;
+            const targetAspect = targetW / targetH;
+            const imgAspect = iw / Math.max(1, ih);
+
+            c.imageSmoothingEnabled = true;
+            c.imageSmoothingQuality = 'high';
+
+            if (Math.abs(imgAspect - targetAspect) > 0.02) {
+                // Soft blurred dark ambient studio backdrop fills letterbox/pillarbox margins
+                c.save();
+                const bgScale = Math.max(targetW / iw, targetH / ih);
+                const bgDw = iw * bgScale;
+                const bgDh = ih * bgScale;
+                const bgDx = (targetW - bgDw) / 2;
+                const bgDy = (targetH - bgDh) / 2;
+                try {
+                    c.filter = 'blur(20px) brightness(0.42)';
+                } catch (_) { /* legacy fallback handled by dark scrim */ }
+                c.drawImage(rawImg, bgDx, bgDy, bgDw, bgDh);
+                c.restore();
+                c.fillStyle = 'rgba(15, 23, 42, 0.42)';
+                c.fillRect(0, 0, targetW, targetH);
+            }
+
+            // Contain-fit so the full portrait (head-to-hem) and full group width are always visible
+            const containScale = Math.min(targetW / iw, targetH / ih);
+            const dw = iw * containScale;
+            const dh = ih * containScale;
+            const dx = (targetW - dw) / 2;
+            const dy = (targetH - dh) / 2;
             c.drawImage(rawImg, dx, dy, dw, dh);
 
             pr.rawImg = norm;
             pr.photoUid = (pr.photoUid || 0) + 1;
             pr.neuralCache = {};
             this.applyInstantAvatarStyle(false);
+
+            try {
+                window.dispatchEvent(new CustomEvent('atg:studio-photo-loaded', {
+                    detail: { width: iw, height: ih, photoUid: pr.photoUid }
+                }));
+            } catch (_) { /* noop */ }
         },
 
         /**
@@ -1723,7 +1756,10 @@
         loadPhotoFromUrl: function (url, notifyUser) {
             const self = this;
             const pr = this.photoRig;
-            const cleanUrl = (url || '/resources/images/profile/avatarM.png').split('?')[0] + '?v=' + Date.now();
+            const rawUrl = url || '/resources/images/profile/avatarM.png';
+            const cleanUrl = rawUrl.indexOf('data:') === 0
+                ? rawUrl
+                : rawUrl.split('?')[0] + '?v=' + Date.now();
             const img = new Image();
             img.onload = () => {
                 self.setNormalizedPhotoImage(img);

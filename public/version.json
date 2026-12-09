@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Feat(living-motion): shared-lib extraction, memory reels, music moods & clean watermark",
+    "title": "Feat(living-motion): Voronoi group photo motion, Heritage Photo Restore & UI polish",
     "notes": [
-        "Feat(living-motion): shared-lib extraction, memory reels, music moods & clean watermark",
-        "Feat(living-motion): viseme speech sync, group face compositor, heirloom cleanup & vendor sync",
-        "Fix(living-motion): bound apad/amix duration, normalise WebKit voice WAV & add fallback"
+        "Feat(living-motion): Voronoi group photo motion, Heritage Photo Restore & UI polish",
+        "Sec(auth): fix logout cookie fallback and remove unprefixed admin shadow routes",
+        "Feat(living-motion): shared-lib extraction, memory reels, music moods & clean watermark"
     ],
     "released_at": "2026-12-08",
-    "commit": "54571f8a"
+    "commit": "33b387ea"
 }

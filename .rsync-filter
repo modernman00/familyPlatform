@@ -47,6 +47,8 @@ P /bootstrap/cache/***
 + /scripts/living_motion_worker.php
 + /scripts/post_background_worker.php
 + /scripts/gpu_video_sidecar_server.py
++ /scripts/heritage_restore_accel.py
++ /scripts/requirements-media.txt
 + /vendor/***
 + /index.php
 + /service-worker.js

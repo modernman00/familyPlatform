@@ -537,8 +537,9 @@ html.dark-mode .lh-reel-gallery-tile {
     position: relative;
     width: 100%;
     max-width: 100%;
+    margin-inline: auto;
     min-height: 220px;
-    max-height: 460px;
+    max-height: min(68vh, 560px);
     border-radius: 16px;
     overflow: hidden;
     background: #0f172a;
@@ -558,7 +559,7 @@ html.dark-mode .lh-reel-gallery-tile {
     -webkit-user-drag: none;
 }
 .lh-compare-stage.is-matched-cover .lh-compare-img {
-    object-fit: cover;
+    object-fit: contain;
 }
 .lh-compare-before-clip {
     position: absolute;
@@ -2630,14 +2631,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (compareStage) {
                     var rw = parseInt(finalRes.width || 0, 10) || 0;
                     var rh = parseInt(finalRes.height || 0, 10) || 0;
-                    if (rw > 0 && rh > 0) {
-                        var ratio = Math.max(0.65, Math.min(1.75, rw / rh));
-                        compareStage.style.aspectRatio = ratio.toFixed(3);
-                        compareStage.classList.add('is-matched-cover');
-                    } else {
-                        compareStage.style.aspectRatio = '4 / 3';
-                        compareStage.classList.remove('is-matched-cover');
-                    }
+                    var ratio = (rw > 0 && rh > 0)
+                        ? Math.max(0.42, Math.min(2.25, rw / rh))
+                        : (4 / 3);
+                    compareStage.style.aspectRatio = ratio.toFixed(4);
+                    compareStage.style.maxWidth = 'min(100%, calc(min(68vh, 560px) * ' + ratio.toFixed(4) + '))';
+                    compareStage.classList.remove('is-matched-cover');
                 }
                 setCompareSplit(50);
 

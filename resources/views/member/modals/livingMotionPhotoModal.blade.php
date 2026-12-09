@@ -291,18 +291,24 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                     </div>
 
                     <div>
-                        <div class="lm-modal-section-label mb-1">1. Choose Action (Smile, Talk or Gesture)</div>
+                        <div id="lmModalActionSectionLabel" class="lm-modal-section-label mb-1">1. Choose Action (Smile, Talk or Gesture)</div>
                         <div class="d-flex flex-wrap gap-2" id="lmModalPresetGroup" role="radiogroup" aria-label="Gallery Living Motion presets">
-                            <button type="button" class="lm-modal-preset-pill is-active" data-lm-preset="warm_smile" aria-pressed="true">😊 Warm Smile</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="wave_gesture" aria-pressed="false">👋 Wave &amp; Gesture</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="joyful_laugh" aria-pressed="false">😂 Joyful Laugh</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="loving_blessing" aria-pressed="false">🙏 Gentle Nod</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="talk_tribute" aria-pressed="false">🗣️ Speak Tribute</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="group_celebration" aria-pressed="false">👨‍👩‍👧‍👦 Group Photo</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="warm_embrace" aria-pressed="false">🤗 Warm Lean-In</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="celebrate_kiss" aria-pressed="false">😘 Send Love / Celebrate</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="loving_gaze" aria-pressed="false">💛 Loving Gaze</button>
-                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="vintage_heirloom" aria-pressed="false">🕰️ Vintage Portrait</button>
+                            <button type="button" class="lm-modal-preset-pill is-active" data-lm-preset="warm_smile" role="radio" aria-checked="true" aria-pressed="true">😊 Warm Smile</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="wave_gesture" role="radio" aria-checked="false" aria-pressed="false">👋 Wave &amp; Gesture</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="joyful_laugh" role="radio" aria-checked="false" aria-pressed="false">😂 Joyful Laugh</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="loving_blessing" role="radio" aria-checked="false" aria-pressed="false">🙏 Gentle Nod</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="talk_tribute" role="radio" aria-checked="false" aria-pressed="false">🗣️ Speak Tribute</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="group_celebration" role="radio" aria-checked="false" aria-pressed="false">👨‍👩‍👧‍👦 Group Photo</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="warm_embrace" role="radio" aria-checked="false" aria-pressed="false">🤗 Warm Lean-In</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="celebrate_kiss" role="radio" aria-checked="false" aria-pressed="false">😘 Send Love / Celebrate</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="loving_gaze" role="radio" aria-checked="false" aria-pressed="false">💛 Loving Gaze</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="vintage_heirloom" role="radio" aria-checked="false" aria-pressed="false">🕰️ Vintage Portrait</button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 d-none" id="lmModalGroupPresetGroup" role="radiogroup" aria-label="Group Photo action presets">
+                            <button type="button" class="lm-modal-preset-pill is-active" data-lm-preset="group_warm_smiles" role="radio" aria-checked="true" aria-pressed="true">😊 Warm Smiles</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="group_joyful_laugh" role="radio" aria-checked="false" aria-pressed="false">😂 Joyful Laugh</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="group_loving_gaze" role="radio" aria-checked="false" aria-pressed="false">💛 Loving Gaze</button>
+                            <button type="button" class="lm-modal-preset-pill" data-lm-preset="group_lean_celebrate" role="radio" aria-checked="false" aria-pressed="false">🥂 Lean In &amp; Celebrate</button>
                         </div>
                     </div>
 
@@ -369,11 +375,11 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
 
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1">
                         <div class="d-flex flex-wrap gap-2">
-                            <button type="button" id="lmModalGenerateBtn" class="btn fw-bold rounded-pill px-4" data-spin="true"
+                            <button type="button" id="lmModalGenerateBtn" class="btn fw-bold rounded-pill px-4" data-spin="true" aria-label="Generate Living Video"
                                     style="min-height:46px; min-width:44px; background:linear-gradient(135deg,#b45309,#d97706); color:#ffffff; border:0; white-space:nowrap; flex-shrink:0;">
                                 <span>🎬 Generate Living Video</span>
                             </button>
-                            <button type="button" id="lmModalWaStoryBtn" class="btn fw-bold rounded-pill px-4" data-spin="true"
+                            <button type="button" id="lmModalWaStoryBtn" class="btn fw-bold rounded-pill px-4" data-spin="true" aria-label="Generate 9:16 WhatsApp Story"
                                     style="min-height:46px; min-width:44px; background:#15803d; color:#ffffff; border:0; white-space:nowrap; flex-shrink:0;"
                                     title="Generate &amp; share a 9:16 WhatsApp Story MP4">
                                 <span>📲 9:16 WhatsApp Story</span>
@@ -384,11 +390,11 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                                 <i class="bi bi-share-fill" aria-hidden="true"></i>
                                 <span>Share</span>
                             </button>
-                            <button type="button" id="lmModalShareFeedBtn" class="btn btn-success fw-bold rounded-pill px-4 d-none" data-spin="true"
+                            <button type="button" id="lmModalShareFeedBtn" class="btn btn-success fw-bold rounded-pill px-4 d-none" data-spin="true" aria-label="Share to Feed"
                                     style="min-height:46px; min-width:44px; white-space:nowrap; flex-shrink:0;">
                                 <span>📣 Share to Feed</span>
                             </button>
-                            <button type="button" id="lmModalSetProfileVideoBtn" class="btn fw-bold rounded-pill px-4 d-none" data-spin="true"
+                            <button type="button" id="lmModalSetProfileVideoBtn" class="btn fw-bold rounded-pill px-4 d-none" data-spin="true" aria-label="Use as Profile Picture"
                                     style="min-height:46px; min-width:44px; background:#0f172a; color:#fde68a; border:1px solid #f59e0b; white-space:nowrap; flex-shrink:0;">
                                 <span>✨ Use as Profile Picture</span>
                             </button>
@@ -431,6 +437,9 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var progressBarFill = document.getElementById('lmModalProgressBarFill');
     var progressPctEl = document.getElementById('lmModalProgressPct');
     var statusText = document.getElementById('lmModalStatusText');
+    var actionSectionLabel = document.getElementById('lmModalActionSectionLabel');
+    var soloPresetGroup = document.getElementById('lmModalPresetGroup');
+    var groupPresetGroup = document.getElementById('lmModalGroupPresetGroup');
     var presetBtns = modalEl.querySelectorAll('[data-lm-preset]');
     var recordBtn = document.getElementById('lmModalRecordVoiceBtn');
     var audioInput = document.getElementById('lmModalAudioInput');
@@ -475,8 +484,25 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     var micMeterSrc = null;
     var recToken = 0;
     var activeGenSeq = 0;
+    var activePhotoLoadSeq = 0;
     var activePollTimer = null;
     var activeAbortCtrl = null;
+
+    var GROUP_ACTION_PRESETS = [
+        'group_warm_smiles',
+        'group_joyful_laugh',
+        'group_loving_gaze',
+        'group_lean_celebrate'
+    ];
+
+    function isDedicatedGroupPreset(preset) {
+        return GROUP_ACTION_PRESETS.indexOf(String(preset || '')) !== -1;
+    }
+
+    function isGroupPresetKey(preset) {
+        var key = String(preset || '');
+        return isDedicatedGroupPreset(key) || key === 'group_celebration' || key.indexOf('group_') === 0;
+    }
 
     function getCsrfToken() {
         var meta = document.querySelector('meta[name="csrf-token"]');
@@ -485,15 +511,55 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         return inp ? inp.value : '';
     }
 
-    function selectPreset(preset) {
-        activePreset = preset || 'warm_smile';
+    function applyPresetButtonHighlight(preset) {
         presetBtns.forEach(function (btn) {
-            var isMatch = btn.getAttribute('data-lm-preset') === activePreset;
+            var isMatch = btn.getAttribute('data-lm-preset') === preset;
             btn.classList.toggle('is-active', isMatch);
             btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+            btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
         });
-        if (activePreset === 'group_celebration' && groupCheck) {
-            groupCheck.checked = true;
+    }
+
+    function syncGroupActionUi(isGroupMode) {
+        var on = Boolean(isGroupMode);
+        if (groupCheck && groupCheck.checked !== on) {
+            groupCheck.checked = on;
+        }
+        if (groupPresetGroup) {
+            groupPresetGroup.classList.toggle('d-none', !on);
+        }
+        if (soloPresetGroup) {
+            soloPresetGroup.classList.toggle('d-none', on);
+        }
+        if (actionSectionLabel) {
+            actionSectionLabel.textContent = on
+                ? '1. Choose Group Action (All Faces Staggered)'
+                : '1. Choose Action (Smile, Talk or Gesture)';
+        }
+        if (on) {
+            if (!isDedicatedGroupPreset(activePreset)) {
+                activePreset = 'group_warm_smiles';
+            }
+            applyPresetButtonHighlight(activePreset);
+        } else {
+            if (isGroupPresetKey(activePreset)) {
+                activePreset = 'warm_smile';
+            }
+            applyPresetButtonHighlight(activePreset);
+        }
+    }
+
+    function selectPreset(preset) {
+        var chosen = preset || 'warm_smile';
+        if (chosen === 'group_celebration') {
+            activePreset = 'group_warm_smiles';
+            syncGroupActionUi(true);
+            return;
+        }
+        activePreset = chosen;
+        applyPresetButtonHighlight(activePreset);
+        if (isDedicatedGroupPreset(activePreset)) {
+            syncGroupActionUi(true);
         }
     }
 
@@ -655,10 +721,43 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         }
         if (recordBtn) recordBtn.textContent = '🎙️ Re-Record Voice';
         if (clearVoiceBtn) clearVoiceBtn.classList.remove('d-none');
-        selectPreset('talk_tribute');
+        if (!(groupCheck && groupCheck.checked)) {
+            selectPreset('talk_tribute');
+        }
+    }
+
+    function detectModalGroupFaces(loadSeq, photoSrc) {
+        if (!photoSrc || !window.AtgLivingMotionEngine || typeof window.AtgLivingMotionEngine.detectFaceBoxesFromImage !== 'function') {
+            return;
+        }
+        var runDetect = function () {
+            if (loadSeq !== activePhotoLoadSeq) return;
+            var target = (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) ? sourceImg : photoSrc;
+            Promise.race([
+                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(target, 8),
+                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 2000); })
+            ]).then(function (boxes) {
+                if (loadSeq !== activePhotoLoadSeq) return;
+                if (Array.isArray(boxes) && boxes.length >= 2) {
+                    syncGroupActionUi(true);
+                }
+            }).catch(function () {});
+        };
+        if (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) {
+            runDetect();
+        } else if (sourceImg) {
+            sourceImg.addEventListener('load', function onImgLoaded() {
+                sourceImg.removeEventListener('load', onImgLoaded);
+                runDetect();
+            });
+        } else {
+            runDetect();
+        }
     }
 
     function resetStageForNewPhoto(photoUrl, caption, opts) {
+        activePhotoLoadSeq += 1;
+        var myLoadSeq = activePhotoLoadSeq;
         cancelPendingGeneration();
         stopPlaybackOnly();
         clearOwnVoice();
@@ -672,8 +771,8 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         activeVideoFingerprint = '';
         cachedModalShareFile = null;
         if (unmuteBtn) unmuteBtn.classList.add('d-none');
-        selectPreset('warm_smile');
-        if (groupCheck) groupCheck.checked = false;
+        activePreset = 'warm_smile';
+        syncGroupActionUi(false);
         if (formatSelect) formatSelect.value = 'portrait';
         if (tributeInput) tributeInput.value = '';
         if (sourceImg) {
@@ -694,6 +793,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             downloadBtn.setAttribute('href', '#');
         }
         if (statusText) statusText.textContent = 'Choose an action below to generate an MP4 clip.';
+        detectModalGroupFaces(myLoadSeq, activePhotoUrl);
     }
 
     function getNormalisedPayload(isGroup) {
@@ -787,6 +887,12 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             selectPreset(btn.getAttribute('data-lm-preset') || 'warm_smile');
         });
     });
+
+    if (groupCheck) {
+        groupCheck.addEventListener('change', function () {
+            syncGroupActionUi(Boolean(groupCheck.checked));
+        });
+    }
 
     if (clearVoiceBtn) clearVoiceBtn.addEventListener('click', clearOwnVoice);
 
@@ -908,7 +1014,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
     }
 
     function computeModalFingerprint(chosenFormat) {
-        var isGroup = Boolean((groupCheck && groupCheck.checked) || activePreset === 'group_celebration');
+        var isGroup = Boolean((groupCheck && groupCheck.checked) || isGroupPresetKey(activePreset));
         return [
             activePhotoUrl,
             activePreset,
@@ -941,7 +1047,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         }
         stopPlaybackOnly();
         var chosenFormat = overrideFormat || (formatSelect ? formatSelect.value : 'portrait');
-        var isGroup = Boolean((groupCheck && groupCheck.checked) || activePreset === 'group_celebration');
+        var isGroup = Boolean((groupCheck && groupCheck.checked) || isGroupPresetKey(activePreset));
         var reqFingerprint = computeModalFingerprint(chosenFormat);
         if (overlayEl) overlayEl.classList.remove('d-none');
         if (stageWrapEl && typeof stageWrapEl.scrollIntoView === 'function') {
@@ -961,7 +1067,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         var modalFaceBoxPromise = window.AtgLivingMotionEngine
             && typeof window.AtgLivingMotionEngine.detectFaceBoxesFromImage === 'function'
             ? Promise.race([
-                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(sourceImg && sourceImg.src ? sourceImg : activePhotoUrl, 6),
+                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(sourceImg && sourceImg.src ? sourceImg : activePhotoUrl, 8),
                 new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 1500); })
             ]).catch(function () { return []; })
             : Promise.resolve([]);

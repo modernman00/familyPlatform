@@ -89,6 +89,17 @@
       </button>
 
       <button type="button"
+              class="btn composer-pill-btn composer-pill-btn--restore"
+              data-bs-toggle="modal"
+              data-bs-target="#postModal"
+              onclick="setTimeout(function () { if (window.__openComposerRestorePhoto) window.__openComposerRestorePhoto(); }, 120)"
+              title="Restore Old Photo - Repair scratches, colourise &amp; animate vintage family prints"
+              aria-label="Restore Photo — Repair and colourise old family photos">
+        @include('member.includes.composerActionIcon', ['type' => 'restore', 'prefix' => $svgPrefix])
+        <span>Restore Photo</span>
+      </button>
+
+      <button type="button"
               class="btn composer-pill-btn composer-pill-btn--backdrop"
               data-bs-toggle="modal"
               data-bs-target="#postModal"

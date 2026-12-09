@@ -183,6 +183,50 @@ final class LivingMotionVideoService
                 'Frame 3 of a loving portrait: the exact person holds that dignified, reassuring gaze with a very gentle natural blink and peaceful, loving presence, keeping likeness, clothing, lighting, and background 100% faithful.',
             ],
         ],
+        'group_warm_smiles' => [
+            'label'        => 'Warm Smiles',
+            'icon'         => '😊',
+            'tagline'      => 'Staggered warm smiles & soft eyes across every family member',
+            'video_prompt' => 'Staggered living group portrait video: EVERY visible person across foreground, children, and outer edges smoothly animates in a natural staggered wave into a genuine warm Duchenne smile with softened crinkled eyes, while keeping headwear, gele, caps, hair outlines, clothing, shoulders, and background 100% pixel-locked.',
+            'frame_prompts' => [
+                'Keyframe A (Staggered Warm Smiles Wave) of a living group photograph: every subject begins lifting into an authentic warm smile with softened eyes while keeping headwear, hair outlines, shoulders, and background 100% pixel-locked.',
+                'Keyframe B (Group Warm Smiles Peak) of a living group photograph: every person radiates a clear warm affectionate smile with gentle crinkled eyes and exact identity/headwear lock.',
+                'Keyframe C (Peaceful Lingering Smiles) of a living group photograph: every person holds a serene warm smile with calm eyes and zero silhouette displacement.',
+            ],
+        ],
+        'group_joyful_laugh' => [
+            'label'        => 'Joyful Laugh',
+            'icon'         => '😂',
+            'tagline'      => 'Staggered crinkled-eye shared laughter & bright lifted cheeks',
+            'video_prompt' => 'Staggered joyful laughter group portrait video: EVERY visible person shares a bright, warm, crinkled-eye joyful laugh with lifted cheekbones in organic staggered waves, keeping headwear, caps, gele, collars, shoulders, and background 100% pixel-locked with zero ghosting.',
+            'frame_prompts' => [
+                'Keyframe A (Rising Shared Laughter) of a living group photograph: every subject breaks into a delighted amused grin with lifted cheeks and bright sparkling eyes while headwear and shoulders stay locked.',
+                'Keyframe B (Joyful Shared Laugh Peak) of a living group photograph: every subject radiates heartfelt crinkled-eye shared laughter with lifted cheekbones while outer head silhouettes and headwear remain 100% pixel-locked.',
+                'Keyframe C (Warm After-Laugh Glow) of a living group photograph: every person settles into a beaming after-laugh smile full of warmth with rock-steady headwear and background.',
+            ],
+        ],
+        'group_loving_gaze' => [
+            'label'        => 'Loving Gaze',
+            'icon'         => '💛',
+            'tagline'      => 'Dignified micro-smiles & gentle reassuring nods for elders & heritage portraits',
+            'video_prompt' => 'Dignified heritage group portrait video for elders and cherished family portraits: EVERY visible person offers a calm, proud micro-smile with soft affectionate eyes and a gentle reassuring nod in subtle staggered timing, keeping hats, headwraps, collars, shoulders, and archival texture 100% pixel-locked.',
+            'frame_prompts' => [
+                'Keyframe A (Serene Heritage Gaze) of a living group photograph: every subject softens their eyes with tender pride and the calm beginning of a dignified micro-smile while headwear and shoulders remain strictly locked.',
+                'Keyframe B (Reassuring Micro-Smile & Gentle Nod) of a living group photograph: every person shares a serene reassuring micro-smile and gentle affectionate nod with exact facial likeness and locked headwear.',
+                'Keyframe C (Peaceful Ancestral Warmth) of a living group photograph: every person holds a warm, dignified living gaze with a natural calm blink and zero head or clothing drift.',
+            ],
+        ],
+        'group_lean_celebrate' => [
+            'label'        => 'Lean In & Celebrate',
+            'icon'         => '🥂',
+            'tagline'      => 'Subtle 2–4° inward head tilts with bright celebratory smiles, headwear anchored',
+            'video_prompt' => 'Celebratory living group portrait video: EVERY visible person gives a subtle 2-4 degree inward head poise with bright celebratory smiles and joyful eyes in organic staggered timing, strictly keeping outer hats, headwraps, hair silhouettes, shoulders, and background anchored in place.',
+            'frame_prompts' => [
+                'Keyframe A (Celebratory Gathering Glow) of a living group photograph: every person brightens with a festive celebratory smile and a subtle 2-4 degree inward poise while keeping shoulders and headwear strictly anchored.',
+                'Keyframe B (Inward Celebration Peak) of a living group photograph: every person beams with a joyful celebratory smile and subtle 2-4 degree inward head tilt, keeping outer headwraps, hats, collars, and shoulders pixel-locked.',
+                'Keyframe C (Warm Celebratory Finish) of a living group photograph: every person holds a proud festive smile and warm eyes with steady anchored shoulders and background.',
+            ],
+        ],
         'vintage_heirloom' => [
             'label'        => 'Vintage Portrait',
             'icon'         => '🕰️',
@@ -194,6 +238,13 @@ final class LivingMotionVideoService
                 'Frame 3 of a historic family portrait preserving exact original photographic texture and tone: the exact person holds a quiet, timeless, warm micro-smile and calm living gaze with rock-steady framing.',
             ],
         ],
+    ];
+
+    public const GROUP_ACTION_PRESETS = [
+        'group_warm_smiles',
+        'group_joyful_laugh',
+        'group_loving_gaze',
+        'group_lean_celebrate',
     ];
 
     private const IDENTITY_INVARIANT = ' CRITICAL INVARIANTS: Keep the EXACT same person, ethnicity, skin tone, facial structure, age, hairstyle, eyewear, attire, lighting, camera framing, and background. MATCH THE EXACT VISUAL MEDIUM AND ART STYLE OF THE INPUT IMAGE (if photographic, keep photographic realism; if painted, comic, illustrated, 3D render, or cartoon avatar, keep that EXACT same art style, brushwork, linework, and palette). Never add text, borders, or watermarks.';
@@ -209,6 +260,8 @@ final class LivingMotionVideoService
     private $httpTransport;
 
     private FamilyPortraitSynthesisService $portraitService;
+
+    private string $lastFilterComplex = '';
 
     /**
      * @param (callable(string, array<int, string>, string, int): array{code: int, body: string})|null $httpTransport
@@ -238,11 +291,94 @@ final class LivingMotionVideoService
         return $out;
     }
 
+    /**
+     * Return group-specific action preset metadata safe for UI rendering.
+     *
+     * @return array<int, array{key: string, label: string, icon: string, tagline: string}>
+     */
+    public static function getGroupPresetsForUi(): array
+    {
+        $out = [];
+        foreach (self::GROUP_ACTION_PRESETS as $key) {
+            $meta = self::PRESETS[$key];
+            $out[] = [
+                'key'     => $key,
+                'label'   => $meta['label'],
+                'icon'    => $meta['icon'],
+                'tagline' => $meta['tagline'],
+            ];
+        }
+        return $out;
+    }
+
+    public static function isGroupPreset(string $preset): bool
+    {
+        $clean = strtolower(trim($preset));
+        return $clean === 'group_celebration'
+            || $clean === 'group_photo'
+            || in_array($clean, self::GROUP_ACTION_PRESETS, true);
+    }
+
+    public function getLastFilterComplex(): string
+    {
+        return $this->lastFilterComplex;
+    }
+
+    /**
+     * Tailored per-face tile Gemini prompt instructions keeping head/shoulders & headwear anchored.
+     */
+    public static function buildGroupTilePromptTone(string $preset, int $faceIndex = 0, int $totalFaces = 2): string
+    {
+        $leanDir = ($faceIndex < ($totalFaces * 0.5)) ? 'subtle 2-4 degree inward right tilt' : 'subtle 2-4 degree inward left tilt';
+        return match ($preset) {
+            'group_warm_smiles'    => 'keep their exact X/Y head centre, headwear/gele/cap, and shoulders 100% anchored while animating (even if starting serious or closed-mouth) into a gentle warm Duchenne smile with lifted cheeks and softened happy eyes',
+            'group_joyful_laugh'   => 'keep their exact X/Y head centre, headwear/gele/cap, and shoulders strictly anchored while beaming with a bright crinkled-eye joyful shared laugh and lifted cheekbones',
+            'group_loving_gaze'    => 'keep their exact X/Y head centre, headwear/gele/cap, and shoulders locked while offering a dignified, calm micro-smile, soft affectionate eyes, and a subtle reassuring nod ideal for elders and heritage portraits',
+            'group_lean_celebrate' => 'keep their outer hats, headwraps, hair silhouette, neck, and shoulders strictly anchored in place while showing a ' . $leanDir . ' within the head centre and a bright celebratory smile with joyful eyes',
+            'warm_embrace'         => 'keep their exact X/Y head centre and shoulder position anchored identically (zero lateral shift) while adding only a subtle 2-4 degree head tilt toward the centre with a clear warm affectionate smile, lifted cheeks, and joyful eyes',
+            'joyful_laugh'         => 'keep their exact X/Y head centre and shoulders strictly anchored while beaming with a radiant, lifted-cheek joyful smile and warm crinkled eyes',
+            'loving_gaze'          => 'keep their exact X/Y head centre and shoulders locked while softening into tender eyes and a reassuring proud warm smile',
+            'celebrate_kiss'       => 'keep head/shoulders anchored while brightening with a celebratory happy smile and warm joyful eyes',
+            'vintage_heirloom'     => 'keep vintage film grain and tone untouched with locked head/shoulders while adding a clear warm dignified smile and softened joyful eyes',
+            default                => 'keep their exact X/Y head centre and shoulders strictly anchored in place (zero sideways drift) while transitioning (even if starting serious, neutral, or closed-mouth) into a clear, warm, genuine smile with lifted cheeks, joyful crinkled eyes, and only a subtle 2-4 degree head tilt',
+        };
+    }
+
+    /**
+     * Headroom-safe zoompan Y anchor biased from the highest detected face ymin minus 18% headwear clearance.
+     *
+     * @param list<array{x: float, y: float, w: float, h: float}> $faceBoxes
+     * @return array{highest_face_y: float, headroom_top: float, anchor_y: float, expr: string}
+     */
+    public static function computeHeadroomSafeZoompanY(array $faceBoxes, float $maxZoom = 1.05): array
+    {
+        $highestY = 0.24;
+        if ($faceBoxes !== []) {
+            $highestY = 1.0;
+            foreach ($faceBoxes as $box) {
+                if ($box['y'] < $highestY) {
+                    $highestY = (float)$box['y'];
+                }
+            }
+            $highestY = max(0.0, min(0.85, $highestY));
+        }
+        $headroomTop = max(0.0, round($highestY - 0.18, 4));
+        $anchorY = max(0.18, min(0.44, round($headroomTop + (0.48 / max(1.01, $maxZoom)) - 0.02, 4)));
+        $expr = sprintf('min(ih*%.4f,max(0,ih*%.4f-(ih/zoom/2)))', $headroomTop, $anchorY);
+
+        return [
+            'highest_face_y' => round($highestY, 4),
+            'headroom_top'   => $headroomTop,
+            'anchor_y'       => $anchorY,
+            'expr'           => $expr,
+        ];
+    }
+
     public static function sanitisePreset(string $preset): string
     {
         $clean = strtolower(trim($preset));
         if ($clean === 'group_photo') {
-            return 'group_celebration';
+            return 'group_warm_smiles';
         }
         if ($clean === 'warm_lean_in') {
             return 'warm_embrace';
@@ -1241,14 +1377,6 @@ final class LivingMotionVideoService
             ];
         }
 
-        $presetTone = match ($preset) {
-            'warm_embrace'     => 'keep their exact X/Y head centre and shoulder position anchored identically (zero lateral shift) while adding only a subtle 2-4 degree head tilt toward the centre with a clear warm affectionate smile, lifted cheeks, and joyful eyes',
-            'joyful_laugh'     => 'keep their exact X/Y head centre and shoulders strictly anchored while beaming with a radiant, lifted-cheek joyful smile and warm crinkled eyes',
-            'loving_gaze'      => 'keep their exact X/Y head centre and shoulders locked while softening into tender eyes and a reassuring proud warm smile',
-            'celebrate_kiss'   => 'keep head/shoulders anchored while brightening with a celebratory happy smile and warm joyful eyes',
-            'vintage_heirloom' => 'keep vintage film grain and tone untouched with locked head/shoulders while adding a clear warm dignified smile and softened joyful eyes',
-            default            => 'keep their exact X/Y head centre and shoulders strictly anchored in place (zero sideways drift) while transitioning (even if starting serious, neutral, or closed-mouth) into a clear, warm, genuine smile with lifted cheeks, joyful crinkled eyes, and only a subtle 2-4 degree head tilt',
-        };
         $extraDir = $customPrompt !== '' ? (' Extra direction: ' . $customPrompt . '.') : '';
         $includeSecondState = count($validCrops) <= 3;
 
@@ -1264,7 +1392,9 @@ final class LivingMotionVideoService
             /** @var list<array{face_idx: int, slot: string}> $slotMeta */
             $slotMeta = [];
 
+            $totalValid = count($validCrops);
             foreach ($validCrops as $idx => $cropItem) {
+                $presetTone = self::buildGroupTilePromptTone($preset, $idx, $totalValid);
                 $jobs[] = [
                     'jpeg'      => $cropItem['crop'],
                     'prompt'    => sprintf(
@@ -1323,6 +1453,7 @@ final class LivingMotionVideoService
         /** @var list<array{x: float, y: float, w: float, h: float}> $usedFaceBoxes */
         $usedFaceBoxes = [];
 
+        $totalReady = count($validCrops);
         foreach ($validCrops as $idx => $cropItem) {
             $baseCrop = $cropItem['crop'];
             $tileFaceBox = $cropItem['tile_face_box'];
@@ -1330,19 +1461,19 @@ final class LivingMotionVideoService
 
             $tileA = $neuralByFace[$idx]['tile_a'] ?? null;
             if (!is_string($tileA) || $tileA === '') {
-                $tileA = GroupFaceTileCompositor::synthesiseWarmSmileTile($baseCrop, $tileFaceBox, 1.0, $tiltDir);
+                $tileA = GroupFaceTileCompositor::synthesiseGroupPresetTile($baseCrop, $tileFaceBox, $preset, $idx, $totalReady);
             } else {
-                // Anti-freeze parity guard: if Gemini left this face static (ΔY < 5.0), add natural warm-smile lift
+                // Anti-freeze parity guard: if Gemini left this face static (ΔY < 5.0), add natural preset-tuned lift
                 $deltaA = GroupFaceTileCompositor::measureMouthCheekLuminanceDelta($baseCrop, $tileA, $tileFaceBox);
                 if ($deltaA < 5.0) {
-                    $boostIntensity = max(0.65, min(1.05, (8.5 - $deltaA) / 7.5));
+                    $boostIntensity = max(0.65, min(1.10, (8.5 - $deltaA) / 7.5));
                     $tileA = GroupFaceTileCompositor::synthesiseWarmSmileTile($tileA, $tileFaceBox, $boostIntensity, $tiltDir);
                 }
             }
 
             $tileB = $neuralByFace[$idx]['tile_b'] ?? null;
             if (!is_string($tileB) || $tileB === '') {
-                $tileB = GroupFaceTileCompositor::synthesiseWarmSmileTile($baseCrop, $tileFaceBox, 0.84, -$tiltDir * 0.65);
+                $tileB = GroupFaceTileCompositor::synthesiseGroupPresetTile($baseCrop, $tileFaceBox, $preset, $idx, $totalReady);
             } else {
                 $deltaB = GroupFaceTileCompositor::measureMouthCheekLuminanceDelta($baseCrop, $tileB, $tileFaceBox);
                 if ($deltaB < 4.5) {
@@ -1565,6 +1696,7 @@ final class LivingMotionVideoService
      *     burn_captions?: bool,
      *     output_format?: string,
      *     group_photo?: bool,
+     *     face_boxes?: list<array{x: float, y: float, w: float, h: float}>,
      *     ffmpeg_mode?: string,
      *     viseme_analysis?: array<string, mixed>|null,
      *     restore_before_frame?: string|null
@@ -1576,6 +1708,7 @@ final class LivingMotionVideoService
         if ($ffmpeg === null || count($framePaths) < 2) {
             return false;
         }
+        $this->lastFilterComplex = '';
 
         $validFrames = array_values(array_filter($framePaths, static fn(string $p): bool => is_file($p) && filesize($p) > 0));
         if (count($validFrames) < 2) {
@@ -1587,7 +1720,8 @@ final class LivingMotionVideoService
         $burnCaptions = (bool)($options['burn_captions'] ?? false);
         $captionText = trim((string)($options['caption_text'] ?? ''));
         $outputFormat = self::sanitiseOutputFormat((string)($options['output_format'] ?? 'portrait'));
-        $groupPhoto = (bool)($options['group_photo'] ?? ($preset === 'group_celebration'));
+        $groupPhoto = (bool)($options['group_photo'] ?? self::isGroupPreset($preset));
+        $compileFaceBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes($options['face_boxes'] ?? []);
         $ffmpegMode = self::resolveFfmpegMode(is_string($options['ffmpeg_mode'] ?? null) ? $options['ffmpeg_mode'] : null);
         $ffmpegThreads = self::resolveFfmpegThreads();
         $isStory = $outputFormat === 'story_9_16';
@@ -1632,8 +1766,8 @@ final class LivingMotionVideoService
         $fadeOutStart = sprintf('%.2f', max(0.30, $targetDurationSec - 0.80));
 
         // Frame-accurate in-house PCM viseme timeline for speaking clips (30 fps = 33.33ms windows)
-        // Explicitly bypass single-face mouth ROI concat for group_photo / group_celebration so no person is skipped or cropped
-        $isGroupPreset = ($preset === 'group_celebration' || $preset === 'group_photo');
+        // Explicitly bypass single-face mouth ROI concat for group presets so no person is skipped or cropped
+        $isGroupPreset = self::isGroupPreset($preset);
         $visemeAnalysis = null;
         if ($preset === 'talk_tribute' && !$isGroupPreset && $hasAudio) {
             $passedVis = $options['viseme_analysis'] ?? null;
@@ -1651,7 +1785,9 @@ final class LivingMotionVideoService
             }
         }
 
-        $videoFps = $visemeAnalysis !== null ? (int)round((float)($visemeAnalysis['fps'] ?? PcmVisemeAnalyzer::DEFAULT_FPS)) : 24;
+        $videoFps = $visemeAnalysis !== null
+            ? (int)round((float)($visemeAnalysis['fps'] ?? PcmVisemeAnalyzer::DEFAULT_FPS))
+            : ($groupPhoto ? 30 : 24);
         $videoFps = max(15, min(60, $videoFps));
         $totalFrames = max($videoFps, (int)round($targetDurationSec * $videoFps));
 
@@ -1891,11 +2027,12 @@ final class LivingMotionVideoService
                 /** @var list<string> $args1 */
                 $args1 = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
                 $n = count($xfSeq);
-                $isSerenePreset = in_array($preset, ['group_celebration', 'group_photo', 'warm_embrace', 'loving_gaze', 'vintage_heirloom'], true);
+                $isSerenePreset = self::isGroupPreset($preset) || in_array($preset, ['warm_embrace', 'loving_gaze', 'vintage_heirloom'], true);
                 $xfadeDur = $isSerenePreset
-                    ? min(0.45, max(0.15, ($targetDurationSec / max(2, $n)) * 0.45))
+                    ? min(0.42, max(0.15, ($targetDurationSec / max(2, $n)) * 0.42))
                     : min(0.30, max(0.10, ($targetDurationSec / max(2, $n)) * 0.40));
                 $stepDur = max($xfadeDur + 0.06, ($targetDurationSec - $xfadeDur) / max(1, $n));
+                $streamFps = $groupPhoto ? 30 : 24;
                 foreach ($xfSeq as $idx => $fp) {
                     $loopDur = ($idx === $n - 1) ? ($stepDur + $xfadeDur + 0.45) : ($stepDur + $xfadeDur + 0.05);
                     array_push($args1, '-loop', '1', '-t', sprintf('%.3f', $loopDur), '-i', $fp);
@@ -1920,7 +2057,7 @@ final class LivingMotionVideoService
 
                 $filters = [];
                 for ($i = 0; $i < $n; $i++) {
-                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=24,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $i);
+                    $filters[] = sprintf('[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=%d,format=yuv420p[v%d]', $i, $srcW, $srcH, $srcW, $srcH, $streamFps, $i);
                 }
                 $prev = '[v0]';
                 for ($i = 1; $i < $n; $i++) {
@@ -1934,6 +2071,9 @@ final class LivingMotionVideoService
                 $zoompanX = $groupPhoto ? '(iw-iw/zoom)*(0.5+0.14*sin(on*0.020))' : 'iw/2-(iw/zoom/2)';
                 $zoomAmp = $preset === 'vintage_heirloom' ? '0.04' : (($isSerenePreset || $groupPhoto) ? '0.05' : '0.06');
                 $zoomExpr = sprintf("1+%s*(1-cos(min(1,on/%d)*PI))/2", $zoomAmp, $totalFrames);
+                $zoompanY = ($groupPhoto || $compileFaceBoxes !== [])
+                    ? self::computeHeadroomSafeZoompanY($compileFaceBoxes, 1.0 + (float)$zoomAmp)['expr']
+                    : 'ih*0.44-(ih/zoom/2)';
                 if ($isStory) {
                     $fgMaxW = max(240, $outW - 32);
                     $fgMaxH = max(320, $outH - 64);
@@ -1943,11 +2083,13 @@ final class LivingMotionVideoService
                     $storyCompose = "[sbg][sfg]overlay=(W-w)/2:if(gt(H-h\\,120)\\,(H-h)/2-24\\,(H-h)/2)";
                     if ($applyPushIn) {
                         $storyCompose .= sprintf(
-                            ",scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='ih*0.45-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.22",
+                            ",scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='%s':d=1:s=%dx%d:fps=%d,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.22",
                             $zoomExpr,
                             $zoompanX,
+                            $zoompanY,
                             $outW,
-                            $outH
+                            $outH,
+                            $streamFps
                         );
                     } else {
                         $storyCompose .= ',fade=t=in:st=0:d=0.22';
@@ -1963,11 +2105,13 @@ final class LivingMotionVideoService
                     $motionTag = '[vxf]';
                     if ($applyPushIn) {
                         $filters[] = sprintf(
-                            "[vxf]scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='ih*0.44-(ih/zoom/2)':d=1:s=%dx%d:fps=24,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.22[vpan]",
+                            "[vxf]scale=w=iw*2:h=ih*2:flags=bilinear,zoompan=z='%s':x='%s':y='%s':d=1:s=%dx%d:fps=%d,vignette=PI/6,eq=contrast=1.02:saturation=1.04,fade=t=in:st=0:d=0.22[vpan]",
                             $zoomExpr,
                             $zoompanX,
+                            $zoompanY,
                             $outW,
-                            $outH
+                            $outH,
+                            $streamFps
                         );
                         $motionTag = '[vpan]';
                     } else {
@@ -1996,7 +2140,8 @@ final class LivingMotionVideoService
                     $audioMap = '[aout]';
                 }
 
-                array_push($args1, '-filter_complex', implode(';', $filters), '-map', '[vout]');
+                $this->lastFilterComplex = implode(';', $filters);
+                array_push($args1, '-filter_complex', $this->lastFilterComplex, '-map', '[vout]');
                 array_push(
                     $args1,
                     '-c:v', 'libx264',
@@ -2004,7 +2149,7 @@ final class LivingMotionVideoService
                     '-level:v', '3.1',
                     '-preset', 'veryfast',
                     '-crf', '20',
-                    '-r', '24',
+                    '-r', (string)$streamFps,
                     '-color_range', 'tv',
                     '-pix_fmt', 'yuv420p'
                 );
@@ -2725,10 +2870,8 @@ final class LivingMotionVideoService
             return ['sequence' => $sequence, 'input_fps' => $inputFps];
         }
 
-        if (($preset === 'group_celebration' || $preset === 'vintage_heirloom' || ($groupPhoto && $preset !== 'talk_tribute')) && $n >= 2) {
-            $middleArc = $n >= 4
-                ? [$validFrames[1], $validFrames[2], $validFrames[3]]
-                : ($n >= 3 ? [$validFrames[1], $validFrames[2]] : [$validFrames[1]]);
+        if ((self::isGroupPreset($preset) || $preset === 'vintage_heirloom' || ($groupPhoto && $preset !== 'talk_tribute')) && $n >= 2) {
+            $middleArc = array_slice($validFrames, 1, min(7, $n - 1));
             $loops = $hasAudio && $targetDurationSec > 6.5 ? max(1, (int)ceil($targetDurationSec / 5.4)) : 1;
             $sequence = [$validFrames[0]];
             for ($l = 0; $l < $loops; $l++) {
@@ -2959,7 +3102,7 @@ final class LivingMotionVideoService
 
         $imageSource = (string)($payload['image_source'] ?? '');
         $preset = self::sanitisePreset((string)($payload['motion_preset'] ?? 'warm_smile'));
-        $groupPhoto = (bool)($payload['group_photo'] ?? false) || ($preset === 'group_celebration');
+        $groupPhoto = (bool)($payload['group_photo'] ?? false) || self::isGroupPreset($preset);
         $outputFormat = self::sanitiseOutputFormat((string)($payload['output_format'] ?? 'portrait'));
         $customPrompt = trim(strip_tags((string)($payload['custom_prompt'] ?? '')));
         $customPrompt = mb_substr(preg_replace('/\s+/', ' ', $customPrompt) ?? '', 0, 160);
@@ -3373,7 +3516,7 @@ final class LivingMotionVideoService
             $generatedBytesList = null;
             if (
                 $tilesEligible
-                && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'celebrate_kiss', 'vintage_heirloom'], true)
+                && in_array($preset, array_merge(self::GROUP_ACTION_PRESETS, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'celebrate_kiss', 'vintage_heirloom']), true)
             ) {
                 $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH, $forceLocal);
                 if (count($tileOut['frames']) >= 2) {
@@ -3386,7 +3529,7 @@ final class LivingMotionVideoService
 
             if ($generatedBytesList === null) {
                 $framePrompts = $presetMeta['frame_prompts'];
-                if ($isMultiPerson && $preset !== 'group_celebration') {
+                if ($isMultiPerson && !self::isGroupPreset($preset)) {
                     foreach ($framePrompts as $i => $fp) {
                         $framePrompts[$i] = 'Multi-person family photograph — keep EVERY visible person (both left and right) outer head contour, hat brim, hair outline, neck, and shoulders 100% pixel-locked to the exact same position (ZERO leaning or sideways head shift), while animating EVERY serious or closed-mouth person into a clear, unmistakable warm genuine smile with softened happy eyes (NEVER remove, crop, or freeze any individual), keeping micro-expressions natural, NO heavy head turns, and 100% intact background: ' . $fp;
                     }
@@ -3463,6 +3606,7 @@ final class LivingMotionVideoService
                 'burn_captions'        => $burnCaptions,
                 'output_format'        => $outputFormat,
                 'group_photo'          => $groupPhoto,
+                'face_boxes'           => $usedFaceBoxes,
                 'viseme_analysis'      => $visemeAnalysis,
                 'restore_before_frame' => $restoreBeforeAbs,
             ];
@@ -4031,7 +4175,7 @@ final class LivingMotionVideoService
             $preset = $isMemoryReel ? 'memory_reel' : self::sanitisePreset($rawPreset);
             $presetMeta = self::PRESETS[$isMemoryReel ? 'warm_smile' : $preset];
             $outputFormat = self::sanitiseOutputFormat((string)($meta['output_format'] ?? 'portrait'));
-            $groupPhoto = !$isMemoryReel && (bool)($meta['group_photo'] ?? ($preset === 'group_celebration'));
+            $groupPhoto = !$isMemoryReel && (bool)($meta['group_photo'] ?? self::isGroupPreset($preset));
             $faceBoxes = $isMemoryReel ? [] : GroupFaceTileCompositor::sanitiseFaceBoxes($meta['face_boxes'] ?? []);
             $customPrompt = (string)($meta['custom_prompt'] ?? '');
             $tributeText = (string)($meta['tribute_text'] ?? '');
@@ -4229,7 +4373,7 @@ final class LivingMotionVideoService
                 if (
                     ($groupPhoto || count($faceBoxes) >= 2)
                     && GroupFaceTileCompositor::canCompositeGroupFaceTiles($faceBoxes, $sourceW, $sourceH)
-                    && in_array($preset, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'celebrate_kiss', 'vintage_heirloom'], true)
+                    && in_array($preset, array_merge(self::GROUP_ACTION_PRESETS, ['group_celebration', 'warm_embrace', 'warm_smile', 'joyful_laugh', 'loving_blessing', 'loving_gaze', 'celebrate_kiss', 'vintage_heirloom']), true)
                 ) {
                     $tileOut = $this->generateGroupFaceTileKeyframes($basePortraitJpeg, $faceBoxes, $preset, $customPrompt, $sourceW, $sourceH, false);
                     if (count($tileOut['frames']) >= 2) {
@@ -4243,7 +4387,7 @@ final class LivingMotionVideoService
                 $isMultiPersonQueued = $groupPhoto || count($faceBoxes) >= 2;
                 if ($generatedBytesList === null) {
                     $framePrompts = $presetMeta['frame_prompts'];
-                    if ($isMultiPersonQueued && $preset !== 'group_celebration') {
+                    if ($isMultiPersonQueued && !self::isGroupPreset($preset)) {
                         foreach ($framePrompts as $i => $fp) {
                             $framePrompts[$i] = 'Multi-person family photograph — keep EVERY visible person (both left and right) outer head contour, hat brim, hair outline, neck, and shoulders 100% pixel-locked to the exact same position (ZERO leaning or sideways head shift), while animating EVERY serious or closed-mouth person into a clear, unmistakable warm genuine smile with softened happy eyes (NEVER remove, crop, or freeze any individual), keeping micro-expressions natural, NO heavy head turns, and 100% intact background: ' . $fp;
                         }
@@ -4314,6 +4458,7 @@ final class LivingMotionVideoService
                     'burn_captions'        => $burnCaptions,
                     'output_format'        => $outputFormat,
                     'group_photo'          => $groupPhoto,
+                    'face_boxes'           => $usedFaceBoxes,
                     'viseme_analysis'      => $visemeAnalysis,
                     'restore_before_frame' => $restoreBeforeAbs,
                 ];
@@ -4595,7 +4740,7 @@ final class LivingMotionVideoService
             'has_audio'        => (bool)($meta['has_audio'] ?? !empty($row['audio_url'])),
             'music_bed'        => (string)($meta['music_bed'] ?? 'none'),
             'output_format'    => (string)($meta['output_format'] ?? 'portrait'),
-            'group_photo'         => !$isMemoryReel && (bool)($meta['group_photo'] ?? ($preset === 'group_celebration')),
+            'group_photo'         => !$isMemoryReel && (bool)($meta['group_photo'] ?? self::isGroupPreset($preset)),
             'face_tiles_used'     => (int)($meta['face_tiles_used'] ?? 0),
             'face_boxes_used'     => is_array($meta['face_boxes_used'] ?? null) ? $meta['face_boxes_used'] : (is_array($meta['face_boxes'] ?? null) ? $meta['face_boxes'] : []),
             'stagger_offsets_sec' => is_array($meta['stagger_offsets_sec'] ?? null) ? $meta['stagger_offsets_sec'] : [],

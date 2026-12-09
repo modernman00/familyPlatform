@@ -25,6 +25,7 @@ require_once $baseDir . '/app/config/_env.php';
 
 $args = $_SERVER['argv'] ?? [];
 $targetJob = '';
+$targetRestoreJob = '';
 $once = in_array('--once', $args, true);
 $daemon = in_array('--daemon', $args, true);
 $sleepSec = 1;
@@ -38,6 +39,8 @@ foreach ($args as $arg) {
     }
     if (str_starts_with($arg, '--job=')) {
         $targetJob = trim(substr($arg, strlen('--job=')));
+    } elseif (str_starts_with($arg, '--restore-job=')) {
+        $targetRestoreJob = trim(substr($arg, strlen('--restore-job=')));
     } elseif (str_starts_with($arg, '--sleep=')) {
         $sleepSec = max(1, min(30, (int)substr($arg, strlen('--sleep='))));
     } elseif (str_starts_with($arg, '--max-jobs=')) {
@@ -47,7 +50,7 @@ foreach ($args as $arg) {
     }
 }
 
-if (!$daemon && !$once && $targetJob === '') {
+if (!$daemon && !$once && $targetJob === '' && $targetRestoreJob === '') {
     $once = true;
 }
 
@@ -114,6 +117,18 @@ if ($targetJob !== '') {
     try {
         $ok = $service->processQueuedJob($pdo, $targetJob, $workerId);
         echo json_encode(['status' => $ok ? 'completed' : 'skipped_or_failed', 'job_id' => $targetJob]) . PHP_EOL;
+        exit(0);
+    } finally {
+        releaseRenderSlot($slotHandle);
+    }
+}
+
+if ($targetRestoreJob !== '') {
+    $slotHandle = acquireRenderSlot($maxConcurrent);
+    try {
+        $restoreSvc = new \App\services\HeritagePhotoRestoreService();
+        $ok = $restoreSvc->processQueuedRestoreJob($pdo, $targetRestoreJob);
+        echo json_encode(['status' => $ok ? 'completed' : 'skipped_or_failed', 'job_id' => $targetRestoreJob]) . PHP_EOL;
         exit(0);
     } finally {
         releaseRenderSlot($slotHandle);

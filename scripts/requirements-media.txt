@@ -1,0 +1,4 @@
+pillow>=10.4.0
+numpy>=1.26.0
+# Optional accelerated inpainting & Haar face detection (falls back to pure NumPy if omitted):
+# opencv-python-headless>=4.10.0

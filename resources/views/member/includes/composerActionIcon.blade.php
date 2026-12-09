@@ -92,6 +92,21 @@
     </span>
     @break
 
+  @case('restore')
+    <span class="composer-pill-icon composer-pill-icon--restore" aria-hidden="true">
+      <span class="composer-pill-icon__sheen"></span>
+      <span class="composer-pill-icon__spark"></span>
+      <svg class="composer-pill-svg" width="22" height="22" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+        <rect x="4.5" y="5.5" width="19" height="17" rx="3.5" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
+        <path d="M14 5.5V22.5" stroke="#b45309" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+        <path d="M6 19L10.5 14L13.5 17V21.5H6V19Z" fill="#94a3b8"/>
+        <path d="M14.5 17L17.5 13L22 18.5V21.5H14.5V17Z" fill="#d97706"/>
+        <circle cx="18.2" cy="10.2" r="1.7" fill="#f59e0b"/>
+        <path d="M21.8 4.2L22.3 5.7L23.8 6.2L22.3 6.7L21.8 8.2L21.3 6.7L19.8 6.2L21.3 5.7L21.8 4.2Z" fill="#fef08a"/>
+      </svg>
+    </span>
+    @break
+
   @case('thennow')
     <span class="composer-pill-icon composer-pill-icon--thennow" aria-hidden="true">
       <span class="composer-pill-icon__sheen"></span>

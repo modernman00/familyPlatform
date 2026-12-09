@@ -816,6 +816,15 @@
 
                         <input type="hidden" name="ar_emoji" id="attachedArEmojiInput" value="">
 
+                        <!-- 8. Heritage Photo Restore, Colourise & Living Motion Drawer -->
+                        <div id="restorePhotoDrawer" class="composer-drawer d-none mb-3">
+                            @include('components.heritage_restore_panel', [
+                                'prefix' => 'cpRestore',
+                                'context' => 'composer',
+                                'showHeaderClose' => true,
+                            ])
+                        </div>
+
                         <!-- Attached 3D AR Emoji Preview Strip -->
                         <div id="attachedArEmojiPreview" class="d-none mb-3 p-2.5 rounded-3 d-flex align-items-center justify-content-between" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.16) 100%); border: 1.5px solid rgba(245, 158, 11, 0.45); box-shadow: 0 2px 8px rgba(245, 158, 11, 0.1);">
                             <div class="d-flex align-items-center gap-2.5">
@@ -908,6 +917,10 @@
 
                             <button type="button" class="btn-composer-action composer-tool action-thennow" id="addThenNowBtn" title="Then &amp; Now - Showcase your journey with side-by-side milestone photos" aria-label="Then and Now photo comparison">
                                 <i class="bi bi-hourglass-split"></i>
+                            </button>
+
+                            <button type="button" class="btn-composer-action composer-tool action-restore" id="addRestorePhotoBtn" title="Restore Old Photo - Repair scratches, colourise &amp; make vintage photos move" aria-label="Restore old photo" aria-expanded="false">
+                                <i class="bi bi-magic"></i>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-clipboard" id="pasteClipboardBtn" title="Paste Photo - 1-Tap attach copied photo from Apple Photos or phone gallery" aria-label="Paste copied photo from camera roll" onclick="if(typeof window.pastePhotoFromClipboard==='function'){window.pastePhotoFromClipboard();}" style="color: #0284c7;">
@@ -1067,6 +1080,7 @@
     </div>
 </div>
 
+<script src="/public/js/heritage-restore-widget.js?v={{ assetVersion('js/heritage-restore-widget.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
 // Global Drawer Mutual Exclusivity Coordinator (Prevents crowded modal drawers)
 window.closeAllComposerDrawers = function(exceptId) {
@@ -1078,7 +1092,8 @@ window.closeAllComposerDrawers = function(exceptId) {
         'pollCreationContainer',
         'thenNowContainer',
         'iosShareDrawer',
-        'googlePhotoDrawer'
+        'googlePhotoDrawer',
+        'restorePhotoDrawer'
     ];
     drawers.forEach(id => {
         if (id !== exceptId) {
@@ -1086,6 +1101,13 @@ window.closeAllComposerDrawers = function(exceptId) {
             if (el) el.classList.add('d-none');
         }
     });
+    if (exceptId !== 'restorePhotoDrawer') {
+        const rBtn = document.getElementById('addRestorePhotoBtn');
+        if (rBtn) {
+            rBtn.classList.remove('is-active');
+            rBtn.setAttribute('aria-expanded', 'false');
+        }
+    }
     if (exceptId !== 'thenNowContainer') {
         const stageBar = document.getElementById('composerTextStageBar');
         if (stageBar && stageBar.dataset.hiddenByThenNow === '1') {
@@ -2586,6 +2608,7 @@ window.selectPostAudience = function(scope, label, iconClass, famCode) {
         if (typeof window.__resetThenNow === 'function') window.__resetThenNow();
         if (typeof window.__resetTagBuilder === 'function') window.__resetTagBuilder();
         if (typeof window.__resetTextStageBuilder === 'function') window.__resetTextStageBuilder();
+        if (typeof window.__resetComposerRestorePhoto === 'function') window.__resetComposerRestorePhoto();
         if (typeof window.closeAllComposerDrawers === 'function') window.closeAllComposerDrawers();
 
         const step2 = document.getElementById('composerStep2');
@@ -2946,6 +2969,148 @@ window.selectPostAudience = function(scope, label, iconClass, famCode) {
                 suggestWrap.classList.remove('d-flex');
             });
         }
+    }
+})();
+
+// ── Heritage Photo Restore, Colourise & Living Motion Composer Drawer ─────────
+(function() {
+    const drawerEl = document.getElementById('restorePhotoDrawer');
+    const triggerBtn = document.getElementById('addRestorePhotoBtn');
+    if (!drawerEl || !window.HeritageRestoreWidget) return;
+
+    function getAttachedPostImageFiles() {
+        if (typeof window.getSelectedPostFiles === 'function') {
+            const stored = window.getSelectedPostFiles();
+            if (Array.isArray(stored) && stored.length > 0) {
+                return stored.filter(f => (f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name || ''));
+            }
+        }
+        const input = document.getElementById('imageUpload');
+        const list = input && input.files ? Array.from(input.files) : [];
+        return list.filter(f => (f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name || ''));
+    }
+
+    const closeDrawer = function() {
+        drawerEl.classList.add('d-none');
+        if (triggerBtn) {
+            triggerBtn.classList.remove('is-active');
+            triggerBtn.setAttribute('aria-expanded', 'false');
+        }
+    };
+
+    const ctrl = window.HeritageRestoreWidget.mount({
+        prefix: 'cpRestore',
+        hasContextImage: function() {
+            return getAttachedPostImageFiles().length > 0;
+        },
+        getContextImageSource: function() {
+            const imgs = getAttachedPostImageFiles();
+            if (!imgs.length) return null;
+            const first = imgs[0];
+            return new Promise(function(resolve) {
+                const reader = new FileReader();
+                reader.onload = function() {
+                    resolve({
+                        source: typeof reader.result === 'string' ? reader.result : '',
+                        label: first.name || 'Attached Post Photo'
+                    });
+                };
+                reader.onerror = function() { resolve(null); };
+                reader.readAsDataURL(first);
+            });
+        },
+        onUseInPost: async function(restoredUrl) {
+            const imageInput = document.getElementById('imageUpload');
+            if (!imageInput) throw new Error('Post image input not found.');
+            const resp = await fetch(restoredUrl, { credentials: 'same-origin' });
+            if (!resp.ok) throw new Error('Could not read restored PNG file.');
+            const blob = await resp.blob();
+            const file = new File([blob], 'restored-heritage-' + Date.now() + '.png', {
+                type: blob.type || 'image/png',
+                lastModified: Date.now()
+            });
+            window.__fpRestoredHeritageFiles = window.__fpRestoredHeritageFiles || new WeakSet();
+            window.__fpRestoredHeritageFiles.add(file);
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            imageInput.files = dt.files;
+            imageInput.dispatchEvent(new Event('change', { bubbles: true }));
+            closeDrawer();
+            if (typeof window.swalToast === 'function') {
+                window.swalToast('Restored photo attached to your post!', 'success');
+            }
+        },
+        onAttachVideoToPost: function(videoUrl, posterUrl) {
+            const vidInput = document.getElementById('attachedVideoUrl');
+            const vidsInput = document.getElementById('attachedVideoUrls');
+            let urls = [];
+            try {
+                const parsed = JSON.parse((vidsInput && vidsInput.value) || '[]');
+                if (Array.isArray(parsed)) urls = parsed.filter(Boolean);
+            } catch (_) {}
+            if (urls.indexOf(videoUrl) === -1 && urls.length < 3) {
+                urls.push(videoUrl);
+            }
+            if (vidInput) vidInput.value = urls[0] || videoUrl;
+            if (vidsInput) vidsInput.value = JSON.stringify(urls);
+            if (typeof window.__onComposerVideoUpdated === 'function') {
+                window.__onComposerVideoUpdated({
+                    id: 'lm_restore_' + Date.now(),
+                    streamUrl: videoUrl,
+                    posterUrl: posterUrl || '',
+                    uploading: false
+                });
+            }
+            closeDrawer();
+            if (typeof window.swalToast === 'function') {
+                window.swalToast('Living Motion video attached to your post!', 'success');
+            }
+        },
+        onClose: closeDrawer
+    });
+
+    window.__openComposerRestorePhoto = function() {
+        if (typeof window.closeAllComposerDrawers === 'function') {
+            window.closeAllComposerDrawers('restorePhotoDrawer');
+        }
+        drawerEl.classList.remove('d-none');
+        if (triggerBtn) {
+            triggerBtn.classList.add('is-active');
+            triggerBtn.setAttribute('aria-expanded', 'true');
+        }
+        if (ctrl && typeof ctrl.refreshContextButton === 'function') {
+            ctrl.refreshContextButton();
+        }
+        try {
+            drawerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (_) {}
+    };
+
+    window.__resetComposerRestorePhoto = function() {
+        closeDrawer();
+        if (ctrl && typeof ctrl.reset === 'function') {
+            ctrl.reset();
+        }
+    };
+
+    if (triggerBtn) {
+        triggerBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const isHidden = drawerEl.classList.contains('d-none');
+            if (isHidden) {
+                window.__openComposerRestorePhoto();
+            } else {
+                closeDrawer();
+            }
+        });
+    }
+
+    const imageInputEl = document.getElementById('imageUpload');
+    if (imageInputEl && ctrl) {
+        imageInputEl.addEventListener('change', function() {
+            setTimeout(function() { ctrl.refreshContextButton(); }, 180);
+        });
     }
 })();
 </script>

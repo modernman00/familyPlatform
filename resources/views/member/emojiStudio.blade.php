@@ -46,6 +46,90 @@
     border-radius: 14px;
     padding: 10px;
 }
+#atgPhotoCompareStage {
+    background: #141210;
+    aspect-ratio: 8 / 9;
+}
+#atgPhotoCompareStage #atgPhotoLivingCanvas,
+#atgPhotoCompareStage #atgPhotoBeforeCanvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+.atg-group-action-bar[hidden] {
+    display: none !important;
+}
+.atg-group-action-bar {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+}
+.atg-group-action-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #92400e;
+}
+.atg-group-action-pill {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+.atg-group-action-pill:hover {
+    border-color: #d97706;
+    background: #fef3c7;
+}
+.atg-group-action-pill.is-active {
+    background: #b45309;
+    border-color: #b45309;
+    color: #ffffff;
+}
+body.dark-mode .atg-group-action-bar,
+body.dark-theme .atg-group-action-bar,
+[data-bs-theme="dark"] .atg-group-action-bar,
+html.dark .atg-group-action-bar,
+html.dark-mode .atg-group-action-bar {
+    background: rgba(180, 83, 9, 0.16) !important;
+    border-color: rgba(245, 158, 11, 0.4) !important;
+}
+body.dark-mode .atg-group-action-label,
+body.dark-theme .atg-group-action-label,
+[data-bs-theme="dark"] .atg-group-action-label,
+html.dark .atg-group-action-label,
+html.dark-mode .atg-group-action-label {
+    color: #fde68a !important;
+}
+body.dark-mode .atg-group-action-pill,
+body.dark-theme .atg-group-action-pill,
+[data-bs-theme="dark"] .atg-group-action-pill,
+html.dark .atg-group-action-pill,
+html.dark-mode .atg-group-action-pill {
+    background: #1e293b !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #f8fafc !important;
+}
+body.dark-mode .atg-group-action-pill.is-active,
+body.dark-theme .atg-group-action-pill.is-active,
+[data-bs-theme="dark"] .atg-group-action-pill.is-active,
+html.dark .atg-group-action-pill.is-active,
+html.dark-mode .atg-group-action-pill.is-active {
+    background: #d97706 !important;
+    border-color: #f59e0b !important;
+    color: #ffffff !important;
+}
 </style>
 @endpush
 
@@ -159,7 +243,7 @@
             </div>
 
             <div class="atg-preview-actions">
-                <button type="button" id="atgSaveAvatarBtn" class="atg-btn-primary btn-spin-on-click atg-cartoon-only" data-spin="true">
+                <button type="button" id="atgSaveAvatarBtn" class="atg-btn-primary btn-spin-on-click atg-cartoon-only" data-spin="true" aria-label="Set as Profile Picture">
                     <span>✨ Set as Profile Picture</span>
                 </button>
                 <button type="button" id="atgRandomAvatarBtn" class="atg-btn-secondary atg-cartoon-only">
@@ -285,6 +369,30 @@
                     <span class="atg-tab-copy">
                         <span class="atg-tab-title">Living Emojis</span>
                         <span class="atg-tab-sub">Animated stickers for posts</span>
+                    </span>
+                </button>
+                <button type="button" class="atg-tab-btn" role="tab" data-atg-tab="restore-photo-tab" onclick="switchAtgTab('restore-photo-tab', this)" aria-selected="false">
+                    <span class="atg-tab-icon3d" aria-hidden="true">
+                        <svg viewBox="0 0 40 40" width="34" height="34" fill="none">
+                            <defs>
+                                <linearGradient id="atgTabRsCard" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#fde68a"/>
+                                    <stop offset="55%" stop-color="#d97706"/>
+                                    <stop offset="100%" stop-color="#78350f"/>
+                                </linearGradient>
+                            </defs>
+                            <rect x="6" y="7" width="24" height="26" rx="6" fill="url(#atgTabRsCard)" stroke="rgba(255,255,255,0.75)" stroke-width="1.5"/>
+                            <line x1="18" y1="7" x2="18" y2="33" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="2.2 1.8"/>
+                            <circle cx="14" cy="18" r="3" fill="#e2e8f0"/>
+                            <path d="M10 27.5c1-2.8 2.4-4 4-4v4H10z" fill="#cbd5e1"/>
+                            <circle cx="22" cy="18" r="3" fill="#fef3c7"/>
+                            <path d="M22 23.5c1.8 0 3.2 1.2 4.2 4H22v-4z" fill="#fde68a"/>
+                            <path d="M32 6l1.5 3.8L37 11.2l-3.5 1.4L32 16.5l-1.5-3.9-3.5-1.4 3.5-1.4L32 6z" fill="#fef08a"/>
+                        </svg>
+                    </span>
+                    <span class="atg-tab-copy">
+                        <span class="atg-tab-title">Restore Old Photo</span>
+                        <span class="atg-tab-sub">Repair, colourise &amp; animate</span>
                     </span>
                 </button>
             </div>
@@ -434,21 +542,34 @@
                                             <option value="joyful_laugh">😂 Joyful Laugh</option>
                                             <option value="loving_blessing">🙏 Gentle Nod</option>
                                             <option value="talk_tribute">🗣️ Speak Tribute</option>
+                                            <option value="group_warm_smiles">😊 Group: Warm Smiles</option>
+                                            <option value="group_joyful_laugh">😂 Group: Joyful Laugh</option>
+                                            <option value="group_loving_gaze">💛 Group: Loving Gaze</option>
+                                            <option value="group_lean_celebrate">🥂 Group: Lean In &amp; Celebrate</option>
                                             <option value="group_celebration">👨‍👩‍👧‍👦 Group Photo Alive</option>
                                             <option value="warm_embrace">🤗 Warm Lean-In</option>
                                             <option value="celebrate_kiss">😘 Send Love / Celebrate</option>
                                             <option value="loving_gaze">💛 Loving Gaze</option>
                                             <option value="vintage_heirloom">🕰️ Vintage Portrait</option>
                                         </select>
-                                        <button type="button" id="atgGenerateLivingVideoBtn" class="atg-btn-primary btn-spin-on-click" data-spin="true" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; padding: 8px 16px;">
+                                        <button type="button" id="atgGenerateLivingVideoBtn" class="atg-btn-primary btn-spin-on-click" data-spin="true" aria-label="Generate Living Video" style="min-height: 44px; min-width: 44px; white-space: nowrap; flex-shrink: 0; padding: 8px 16px;">
                                             <span>🎬 Generate Living Video</span>
                                         </button>
-                                        <button type="button" id="atgLivingWaStoryBtn" class="btn btn-sm fw-bold rounded-pill px-3 btn-spin-on-click" data-spin="true" style="min-height: 44px; min-width: 44px; background: #15803d; color: #ffffff; border: 0; white-space: nowrap; flex-shrink: 0;">
+                                        <button type="button" id="atgLivingWaStoryBtn" class="btn btn-sm fw-bold rounded-pill px-3 btn-spin-on-click" data-spin="true" aria-label="Generate 9:16 WhatsApp Story" style="min-height: 44px; min-width: 44px; background: #15803d; color: #ffffff; border: 0; white-space: nowrap; flex-shrink: 0;">
                                             <span>📲 9:16 WhatsApp Story</span>
                                         </button>
-                                        <a id="atgOpenRestorePhotoLink" href="/family/living-heirloom?mode=restore" class="btn btn-sm fw-bold rounded-pill px-3 text-decoration-none d-inline-flex align-items-center gap-1" style="min-height: 44px; min-width: 44px; background: #78350f; color: #ffffff; border: 1px solid #f59e0b; white-space: nowrap; flex-shrink: 0;" title="De-glare, repair scratches &amp; colourise vintage family photos with Before/After slider">
+                                        <button type="button" id="atgOpenRestorePhotoBtn" class="btn btn-sm fw-bold rounded-pill px-3 d-inline-flex align-items-center gap-1" style="min-height: 44px; min-width: 44px; background: #78350f; color: #ffffff; border: 1px solid #f59e0b; white-space: nowrap; flex-shrink: 0;" title="De-glare, repair scratches &amp; colourise vintage family photos with Before/After slider">
                                             <span>🕰️ Restore Old Photo</span>
-                                        </a>
+                                        </button>
+                                    </div>
+                                    <div id="atgGroupActionPills" class="atg-group-action-bar mb-2" hidden>
+                                        <div class="atg-group-action-label mb-1">Group Action (All Faces Staggered)</div>
+                                        <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Group Photo action presets">
+                                            <button type="button" class="atg-group-action-pill is-active" data-atg-group-preset="group_warm_smiles" role="radio" aria-checked="true" aria-pressed="true">😊 Warm Smiles</button>
+                                            <button type="button" class="atg-group-action-pill" data-atg-group-preset="group_joyful_laugh" role="radio" aria-checked="false" aria-pressed="false">😂 Joyful Laugh</button>
+                                            <button type="button" class="atg-group-action-pill" data-atg-group-preset="group_loving_gaze" role="radio" aria-checked="false" aria-pressed="false">💛 Loving Gaze</button>
+                                            <button type="button" class="atg-group-action-pill" data-atg-group-preset="group_lean_celebrate" role="radio" aria-checked="false" aria-pressed="false">🥂 Lean In &amp; Celebrate</button>
+                                        </div>
                                     </div>
                                     <div id="atgLivingVideoStatusMsg" class="small my-2" role="status" aria-live="polite"></div>
                                     <div id="atgLivingVideoResultWrap" class="my-2" hidden>
@@ -466,10 +587,10 @@
                                                 <i class="bi bi-share-fill" aria-hidden="true"></i>
                                                 <span>Share</span>
                                             </button>
-                                            <button type="button" id="atgLivingVideoFeedBtn" class="btn btn-success fw-bold d-inline-flex align-items-center justify-content-center gap-2" data-spin="true" style="min-height: 44px; min-width: 44px; border-radius: 10px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;">
+                                            <button type="button" id="atgLivingVideoFeedBtn" class="btn btn-success fw-bold d-inline-flex align-items-center justify-content-center gap-2" data-spin="true" aria-label="Share Living Video to Feed" style="min-height: 44px; min-width: 44px; border-radius: 10px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;">
                                                 <span>📣 Share to Feed</span>
                                             </button>
-                                            <button type="button" id="atgSetLivingAvatarBtn" class="btn fw-bold d-inline-flex align-items-center justify-content-center gap-2" data-spin="true" style="min-height: 44px; min-width: 44px; background: #78350f; color: #ffffff; border: 1px solid #f59e0b; border-radius: 10px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;">
+                                            <button type="button" id="atgSetLivingAvatarBtn" class="btn fw-bold d-inline-flex align-items-center justify-content-center gap-2" data-spin="true" aria-label="Set as Living Profile" style="min-height: 44px; min-width: 44px; background: #78350f; color: #ffffff; border: 1px solid #f59e0b; border-radius: 10px; padding: 8px 14px; white-space: nowrap; flex-shrink: 0;">
                                                 <span>✨ Set as Living Profile</span>
                                             </button>
                                             <a id="atgLivingVideoDownloadLink" class="atg-btn-secondary flex-grow-1 text-decoration-none d-inline-flex align-items-center justify-content-center gap-2" download="living-motion-video.mp4" style="min-height: 44px; white-space: nowrap;">
@@ -556,7 +677,7 @@
                                         <span id="atgTalkingAudioName" class="small text-muted"></span>
                                     </div>
 
-                                    <button type="button" id="atgGenerateTalkingMovieBtn" class="atg-btn-primary w-100 btn-spin-on-click" data-spin="true" style="min-height: 44px; white-space: nowrap; font-size: 0.86rem; padding: 10px 12px;">
+                                    <button type="button" id="atgGenerateTalkingMovieBtn" class="atg-btn-primary w-100 btn-spin-on-click" data-spin="true" aria-label="Generate Talking Video" style="min-height: 44px; white-space: nowrap; font-size: 0.86rem; padding: 10px 12px;">
                                         <span>🎬 Generate Talking Video</span>
                                     </button>
                                     <div id="atgTalkingStatusMsg" class="small mt-2 text-muted" aria-live="polite"></div>
@@ -611,7 +732,7 @@
                                     Selecting a style above previews instantly on your device. For a deep studio illustration redraw that preserves your exact facial geometry, spectacles, hair and pose, run the Neural AI Studio pass:
                                 </p>
                                 <div class="d-grid gap-2">
-                                    <button type="button" id="atgTransformAvatarBtn" class="atg-btn-primary atg-btn-neural btn-spin-on-click" data-spin="true">
+                                    <button type="button" id="atgTransformAvatarBtn" class="atg-btn-primary atg-btn-neural btn-spin-on-click" data-spin="true" aria-label="Generate Neural AI Avatar (HD)">
                                         <span>✨ Generate Neural AI Avatar (HD)</span>
                                     </button>
                                 </div>
@@ -657,10 +778,10 @@
                             <div class="atg-p2a-panel">
                                 <div class="atg-p2a-panel-title mb-2">3. Apply, Publish or Export Your Avatar</div>
                                 <div class="d-grid gap-2" style="min-width: 0;">
-                                    <button type="button" id="atgSaveLivingPortraitBtn" class="atg-btn-primary btn-spin-on-click w-100" data-spin="true" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0;">
+                                    <button type="button" id="atgSaveLivingPortraitBtn" class="atg-btn-primary btn-spin-on-click w-100" data-spin="true" aria-label="Set as Profile Picture" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0;">
                                         <span>✨ Set as Profile Picture</span>
                                     </button>
-                                    <button type="button" id="atgPostLivingPortraitBtn" class="atg-btn-secondary btn-spin-on-click w-100" data-spin="true" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0; font-weight: 700;">
+                                    <button type="button" id="atgPostLivingPortraitBtn" class="atg-btn-secondary btn-spin-on-click w-100" data-spin="true" aria-label="Post to Family Feed" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0; font-weight: 700;">
                                         <span>📣 Post to Family Feed</span>
                                     </button>
                                     <div class="atg-p2a-secondary-actions" style="min-width: 0;">
@@ -670,7 +791,7 @@
                                         <button type="button" id="atgShareAvatarBtn" class="atg-btn-secondary w-100" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0;">
                                             <span>📤 Share Branded Avatar</span>
                                         </button>
-                                        <button type="button" id="atgSyncPhotoToAvatarBtn" class="atg-btn-secondary btn-spin-on-click w-100" data-spin="true" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0;">
+                                        <button type="button" id="atgSyncPhotoToAvatarBtn" class="atg-btn-secondary btn-spin-on-click w-100" data-spin="true" aria-label="Colour My 3D Cartoon" style="min-height: 44px; min-width: 0; white-space: nowrap; flex-shrink: 0;">
                                             <span>🎨 Colour My 3D Cartoon</span>
                                         </button>
                                     </div>
@@ -733,6 +854,15 @@
                         </div>
                     </div>
                 @endforeach
+            </div>
+
+            <!-- TAB 4: Restore Old Photo (Heritage Archival Repair & Natural Colourisation) -->
+            <div id="restore-photo-tab" class="atg-tab-content" style="display: none;">
+                @include('components.heritage_restore_panel', [
+                    'prefix' => 'atgRestore',
+                    'context' => 'avatar',
+                    'showHeaderClose' => false,
+                ])
             </div>
 
         </div>
@@ -812,7 +942,11 @@
     (function () {
         const params = new URLSearchParams(window.location.search || '');
         const tabParam = params.get('tab');
-        if (tabParam === 'photo-avatar' || params.has('photo_url')) {
+        const modeParam = params.get('mode');
+        if (tabParam === 'restore-photo' || modeParam === 'restore' || modeParam === 'restore_photo') {
+            const restoreTabBtn = document.querySelector('.atg-tab-btn[data-atg-tab="restore-photo-tab"]');
+            switchAtgTab('restore-photo-tab', restoreTabBtn);
+        } else if (tabParam === 'photo-avatar' || params.has('photo_url')) {
             const photoTabBtn = document.querySelector('.atg-tab-btn[data-atg-tab="photo-avatar-tab"]');
             switchAtgTab('photo-avatar-tab', photoTabBtn);
         }
@@ -1145,7 +1279,8 @@
 </script>
 <script type="module" nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-living-photo-avatar.js?v={{ assetVersion('js/atg-living-photo-avatar.js') }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-avatar-styliser.js?v={{ assetVersion('js/atg-avatar-styliser.js') }}" defer></script>
-<script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-living-motion-engine.js?v={{ assetVersion('js/atg-living-motion-engine.js') }}" defer></script>
+<script src="/public/js/atg-living-motion-engine.js?v={{ assetVersion('js/atg-living-motion-engine.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}" defer></script>
+<script src="/public/js/heritage-restore-widget.js?v={{ assetVersion('js/heritage-restore-widget.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
     // Tier B: Neural Talking Movie Generator (Kokoro TTS + LivePortrait/MuseTalk sidecar)
     (function () {
@@ -1322,6 +1457,8 @@
         const genBtn = document.getElementById('atgGenerateLivingVideoBtn');
         const waStoryBtn = document.getElementById('atgLivingWaStoryBtn');
         const presetSel = document.getElementById('atgLivingVideoPresetSelect');
+        const groupPillsWrap = document.getElementById('atgGroupActionPills');
+        const groupPillBtns = groupPillsWrap ? Array.from(groupPillsWrap.querySelectorAll('[data-atg-group-preset]')) : [];
         const formatSel = document.getElementById('atgLivingFormatSelect');
         const groupChk = document.getElementById('atgLivingGroupCheck');
         const recVoiceBtn = document.getElementById('atgLivingRecordVoiceBtn');
@@ -1461,6 +1598,53 @@
         let lastGeneratedFingerprint = '';
         let rawUploadedPhotoDataUrl = '';
 
+        const STUDIO_GROUP_ACTION_PRESETS = [
+            'group_warm_smiles',
+            'group_joyful_laugh',
+            'group_loving_gaze',
+            'group_lean_celebrate'
+        ];
+        const isStudioGroupPreset = (val) => {
+            const key = String(val || '');
+            return STUDIO_GROUP_ACTION_PRESETS.includes(key)
+                || key === 'group_celebration'
+                || key === 'group_photo'
+                || key.indexOf('group_') === 0;
+        };
+
+        const syncStudioGroupPillActive = (activeVal) => {
+            const chosen = STUDIO_GROUP_ACTION_PRESETS.includes(activeVal) ? activeVal : 'group_warm_smiles';
+            groupPillBtns.forEach((btn) => {
+                const isMatch = btn.getAttribute('data-atg-group-preset') === chosen;
+                btn.classList.toggle('is-active', isMatch);
+                btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+                btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+            });
+        };
+
+        const syncStudioGroupActionUi = (isGroupMode, preferredPreset) => {
+            const on = Boolean(isGroupMode);
+            if (groupChk && groupChk.checked !== on) {
+                groupChk.checked = on;
+            }
+            if (groupPillsWrap) {
+                groupPillsWrap.hidden = !on;
+            }
+            if (on) {
+                const currentVal = presetSel ? presetSel.value : '';
+                const target = (preferredPreset && STUDIO_GROUP_ACTION_PRESETS.includes(preferredPreset))
+                    ? preferredPreset
+                    : (STUDIO_GROUP_ACTION_PRESETS.includes(currentVal) ? currentVal : 'group_warm_smiles');
+                if (presetSel) {
+                    const hasOpt = Array.from(presetSel.options || []).some(o => o.value === target);
+                    if (hasOpt) presetSel.value = target;
+                }
+                syncStudioGroupPillActive(target);
+            } else if (presetSel && isStudioGroupPreset(presetSel.value)) {
+                presetSel.value = 'warm_smile';
+            }
+        };
+
         const photoUploadInput = document.getElementById('atgPhotoUploadInput');
         if (photoUploadInput) {
             photoUploadInput.addEventListener('change', () => {
@@ -1488,6 +1672,11 @@
                             if (cctx) {
                                 cctx.drawImage(img, 0, 0, c.width, c.height);
                                 rawUploadedPhotoDataUrl = c.toDataURL('image/jpeg', 0.92);
+                                resolveStudioFaceBoxes(rawUploadedPhotoDataUrl).then((boxes) => {
+                                    if (Array.isArray(boxes) && boxes.length >= 2) {
+                                        syncStudioGroupActionUi(true, 'group_warm_smiles');
+                                    }
+                                }).catch(() => {});
                             }
                         } catch (_) {}
                     };
@@ -1497,10 +1686,29 @@
             });
         }
 
-        if (presetSel && groupChk) {
+        groupPillBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const chosen = btn.getAttribute('data-atg-group-preset') || 'group_warm_smiles';
+                syncStudioGroupActionUi(true, chosen);
+            });
+        });
+
+        if (groupChk) {
+            groupChk.addEventListener('change', () => {
+                syncStudioGroupActionUi(Boolean(groupChk.checked));
+            });
+        }
+
+        if (presetSel) {
             presetSel.addEventListener('change', () => {
-                if (presetSel.value === 'group_celebration' || presetSel.value === 'group_photo' || presetSel.value === 'warm_lean_in') {
-                    groupChk.checked = true;
+                const val = presetSel.value || '';
+                if (STUDIO_GROUP_ACTION_PRESETS.includes(val)) {
+                    syncStudioGroupActionUi(true, val);
+                } else if (val === 'group_celebration' || val === 'group_photo') {
+                    syncStudioGroupActionUi(true, 'group_warm_smiles');
+                } else if (val === 'warm_lean_in' || val === 'warm_embrace') {
+                    if (groupChk) groupChk.checked = true;
+                    if (groupPillsWrap) groupPillsWrap.hidden = false;
                 }
             });
         }
@@ -1508,7 +1716,7 @@
         const sanitiseStudioFaceBoxes = (boxes) => {
             if (!Array.isArray(boxes)) return [];
             const clean = [];
-            for (let i = 0; i < boxes.length && clean.length < 5; i++) {
+            for (let i = 0; i < boxes.length && clean.length < 8; i++) {
                 const b = boxes[i];
                 if (!b || typeof b !== 'object') continue;
                 let x = Number(b.x);
@@ -1538,7 +1746,7 @@
             }
             try {
                 const detected = await Promise.race([
-                    Engine.detectFaceBoxesFromImage(src, 5),
+                    Engine.detectFaceBoxesFromImage(src, 8),
                     new Promise((resolve) => setTimeout(() => resolve([]), 1500))
                 ]);
                 return sanitiseStudioFaceBoxes(detected);
@@ -1547,9 +1755,20 @@
             }
         };
 
+        window.addEventListener('atg:studio-photo-loaded', () => {
+            const stageCanvas = document.getElementById('atgPhotoBeforeCanvas') || document.getElementById('atgPhotoLivingCanvas');
+            const detectTarget = rawUploadedPhotoDataUrl || stageCanvas;
+            if (!detectTarget) return;
+            resolveStudioFaceBoxes(detectTarget).then((boxes) => {
+                if (Array.isArray(boxes) && boxes.length >= 2) {
+                    syncStudioGroupActionUi(true, 'group_warm_smiles');
+                }
+            }).catch(() => {});
+        });
+
         const computeStudioFingerprint = (chosenFormat) => {
             const preset = presetSel ? presetSel.value : 'warm_smile';
-            const isGroup = Boolean((groupChk && groupChk.checked) || preset === 'group_celebration');
+            const isGroup = Boolean((groupChk && groupChk.checked) || isStudioGroupPreset(preset));
             return [
                 isGroup && rawUploadedPhotoDataUrl ? ('raw:' + rawUploadedPhotoDataUrl.length) : 'stage',
                 preset,
@@ -1603,17 +1822,17 @@
             if (window.swalToast) window.swalToast('Living Motion MP4 downloaded — ready to share!', 'success');
         };
 
-        const runStudioGeneration = async (overrideFormat) => {
+        const runStudioGeneration = async (overrideFormat, overrideOptions) => {
             if (genBtn.dataset.busy === '1') return null;
             const canvas = document.getElementById('atgPhotoLivingCanvas');
             if (!canvas) return null;
 
+            const genOpts = overrideOptions || {};
             const origGenHtml = genBtn.innerHTML;
             const origWaHtml = waStoryBtn ? waStoryBtn.innerHTML : '';
             const chosenFormat = overrideFormat || (formatSel ? formatSel.value : 'portrait');
             const preset = presetSel ? presetSel.value : 'warm_smile';
-            const isMultiFacePreset = preset === 'group_celebration'
-                || preset === 'group_photo'
+            const isMultiFacePreset = isStudioGroupPreset(preset)
                 || preset === 'warm_lean_in'
                 || preset === 'warm_embrace';
             const isGroup = Boolean((groupChk && groupChk.checked) || isMultiFacePreset);
@@ -1644,10 +1863,10 @@
             try {
                 const token = document.querySelector('input[name="token"]')?.value ||
                     document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                const imageSourcePayload = (isGroup && rawUploadedPhotoDataUrl)
-                    ? rawUploadedPhotoDataUrl
-                    : canvas.toDataURL('image/jpeg', 0.92);
-                const detectedFaceBoxes = await resolveStudioFaceBoxes(imageSourcePayload);
+                const imageSourcePayload = genOpts.imageSource
+                    || ((isGroup && rawUploadedPhotoDataUrl) ? rawUploadedPhotoDataUrl : canvas.toDataURL('image/jpeg', 0.92));
+                const preSuppliedBoxes = Array.isArray(genOpts.faceBoxes) ? sanitiseStudioFaceBoxes(genOpts.faceBoxes) : [];
+                const detectedFaceBoxes = preSuppliedBoxes.length > 0 ? preSuppliedBoxes : await resolveStudioFaceBoxes(imageSourcePayload);
                 const effectiveGroup = Boolean(isGroup || detectedFaceBoxes.length >= 2);
                 const payloadFaceBoxes = (effectiveGroup || isMultiFacePreset || detectedFaceBoxes.length >= 2)
                     ? detectedFaceBoxes
@@ -1886,6 +2105,99 @@
                     }
                 } finally {
                     waStoryBtn.dataset.busy = '';
+                }
+            });
+        }
+
+        window.__atgRunLivingMotionFromRestored = async function (opts) {
+            const cfg = opts || {};
+            if (!cfg.restoredUrl) return;
+            rawUploadedPhotoDataUrl = cfg.restoredUrl;
+            const restoreUrlParam = cfg.restoredUrl;
+            if (window.AtgEmojiEngine && typeof window.AtgEmojiEngine.loadPhotoFromUrl === 'function') {
+                window.AtgEmojiEngine.loadPhotoFromUrl(restoreUrlParam, false);
+            }
+            const photoTabBtn = document.querySelector('.atg-tab-btn[data-atg-tab="photo-avatar-tab"]');
+            switchAtgTab('photo-avatar-tab', photoTabBtn);
+
+            const faceCount = parseInt(cfg.faceCount || 0, 10) || (Array.isArray(cfg.faceBoxes) ? cfg.faceBoxes.length : 1);
+            const recPreset = cfg.recommendedPreset || 'vintage_heirloom';
+            const targetPreset = faceCount >= 2
+                ? (STUDIO_GROUP_ACTION_PRESETS.includes(recPreset) ? recPreset : 'group_warm_smiles')
+                : recPreset;
+            if (faceCount >= 2) {
+                syncStudioGroupActionUi(true, targetPreset);
+            } else {
+                syncStudioGroupActionUi(false);
+                if (presetSel) {
+                    const hasOpt = Array.from(presetSel.options || []).some(o => o.value === targetPreset);
+                    presetSel.value = hasOpt ? targetPreset : 'vintage_heirloom';
+                }
+            }
+            if (restoreChk) {
+                restoreChk.checked = false;
+            }
+            setStudioStatus('Restored portrait loaded — bringing it to life with Living Motion…', true);
+            await runStudioGeneration(null, {
+                imageSource: restoreUrlParam,
+                faceBoxes: Array.isArray(cfg.faceBoxes) ? cfg.faceBoxes : []
+            });
+        };
+
+        const openRestoreBtn = document.getElementById('atgOpenRestorePhotoBtn');
+        const atgRestoreCtrl = (window.HeritageRestoreWidget && typeof window.HeritageRestoreWidget.mount === 'function')
+            ? window.HeritageRestoreWidget.mount({
+                prefix: 'atgRestore',
+                hasContextImage: function () {
+                    return Boolean(rawUploadedPhotoDataUrl || document.getElementById('atgPhotoLivingCanvas'));
+                },
+                getContextImageSource: function () {
+                    if (rawUploadedPhotoDataUrl) {
+                        return { source: rawUploadedPhotoDataUrl, label: 'Current Studio Portrait' };
+                    }
+                    const canvas = document.getElementById('atgPhotoLivingCanvas');
+                    if (canvas) {
+                        try {
+                            return { source: canvas.toDataURL('image/jpeg', 0.92), label: 'Current Studio Portrait' };
+                        } catch (_) {}
+                        if (canvas.dataset && canvas.dataset.profilePhoto) {
+                            return { source: canvas.dataset.profilePhoto, label: 'Profile Photo' };
+                        }
+                    }
+                    return null;
+                },
+                onUseAsAvatar: function (restoredUrl, restoredResult) {
+                    rawUploadedPhotoDataUrl = restoredUrl;
+                    const photoTabBtn = document.querySelector('.atg-tab-btn[data-atg-tab="photo-avatar-tab"]');
+                    switchAtgTab('photo-avatar-tab', photoTabBtn);
+                    const restoredFaceCount = parseInt((restoredResult && restoredResult.face_count) || 0, 10)
+                        || (restoredResult && Array.isArray(restoredResult.face_boxes) ? restoredResult.face_boxes.length : 0);
+                    if (restoredFaceCount >= 2) {
+                        syncStudioGroupActionUi(true, 'group_warm_smiles');
+                    } else if (restoredFaceCount === 1) {
+                        syncStudioGroupActionUi(false);
+                    }
+                    if (window.AtgEmojiEngine && typeof window.AtgEmojiEngine.loadPhotoFromUrl === 'function') {
+                        window.AtgEmojiEngine.loadPhotoFromUrl(restoredUrl, true);
+                    }
+                    const stageCard = document.getElementById('atgPhotoStageCard');
+                    if (stageCard && typeof stageCard.scrollIntoView === 'function') {
+                        try { stageCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+                    }
+                    if (window.swalToast) window.swalToast('Restored portrait loaded into Avatar Studio!', 'success');
+                },
+                onMakeItMove: function (payload) {
+                    return window.__atgRunLivingMotionFromRestored(payload);
+                }
+            })
+            : null;
+
+        if (openRestoreBtn) {
+            openRestoreBtn.addEventListener('click', function () {
+                const restoreTabBtn = document.querySelector('.atg-tab-btn[data-atg-tab="restore-photo-tab"]');
+                switchAtgTab('restore-photo-tab', restoreTabBtn);
+                if (atgRestoreCtrl && typeof atgRestoreCtrl.refreshContextButton === 'function') {
+                    atgRestoreCtrl.refreshContextButton();
                 }
             });
         }

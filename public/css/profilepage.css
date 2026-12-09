@@ -5529,12 +5529,14 @@ body.dark-theme .composer-prompt__action,
     inset 0 -2px 3px rgba(76, 29, 149, 0.45);
 }
 
-.composer-pill-btn--living {
+.composer-pill-btn--living,
+.composer-pill-btn--restore {
   background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
   color: #92400e;
   border: 1px solid rgba(217, 119, 6, 0.28);
 }
-.composer-pill-icon--living {
+.composer-pill-icon--living,
+.composer-pill-icon--restore {
   background: linear-gradient(145deg, #fbbf24 0%, #d97706 54%, #92400e 100%);
   box-shadow:
     0 2px 0 #78350f,
@@ -5648,7 +5650,12 @@ body.dark-mode .composer-pill-btn--living,
 body.dark-theme .composer-pill-btn--living,
 [data-bs-theme="dark"] .composer-pill-btn--living,
 html.dark .composer-pill-btn--living,
-html.dark-mode .composer-pill-btn--living {
+html.dark-mode .composer-pill-btn--living,
+body.dark-mode .composer-pill-btn--restore,
+body.dark-theme .composer-pill-btn--restore,
+[data-bs-theme="dark"] .composer-pill-btn--restore,
+html.dark .composer-pill-btn--restore,
+html.dark-mode .composer-pill-btn--restore {
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.20) 0%, rgba(180, 83, 9, 0.26) 100%);
   color: #fde68a;
   border-color: rgba(251, 191, 36, 0.40);

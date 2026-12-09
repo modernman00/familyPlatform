@@ -410,8 +410,12 @@ export const imagePreview = (fileInputId, previewListId, fileNamesDisplayId, pre
           const magicRes = typeof sniffFileMagicBytes === 'function'
             ? await sniffFileMagicBytes(file)
             : { valid: true };
+          const isTrustedRestored = typeof window !== 'undefined'
+            && window.__fpRestoredHeritageFiles
+            && typeof window.__fpRestoredHeritageFiles.has === 'function'
+            && window.__fpRestoredHeritageFiles.has(file);
           const scanResult = magicRes.valid
-            ? await scanImageSafety(file)
+            ? (isTrustedRestored ? { isSafe: true } : await scanImageSafety(file))
             : { isSafe: false, isMagicError: true, reason: magicRes.error };
           return { file, scanResult };
         })

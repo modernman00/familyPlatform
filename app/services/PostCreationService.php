@@ -171,9 +171,19 @@ final class PostCreationService
                 }
 
                 $isLocalVideo = str_starts_with($trimmedVid, '/resources/videos/posts/') && preg_match('#^/resources/videos/posts/[a-zA-Z0-9_\-\.]+(?:\#t=[0-9.,]+)?$#', $trimmedVid);
-                $isValidExternal = !$isLocalVideo && self::isValidExternalMediaUrl($trimmedVid);
+                if ($isLocalVideo) {
+                    $validVideos[] = $trimmedVid;
+                    continue;
+                }
 
-                if ($isLocalVideo || $isValidExternal) {
+                $callerFamCode = trim((string)($_SESSION['famCode'] ?? ($_POST['postFamCode'] ?? '')));
+                $ownedHeirloomVideo = self::resolveOwnedHeirloomPostVideo($trimmedVid, $callerFamCode);
+                if ($ownedHeirloomVideo !== null) {
+                    $validVideos[] = $ownedHeirloomVideo;
+                    continue;
+                }
+
+                if (self::isValidExternalMediaUrl($trimmedVid)) {
                     $validVideos[] = $trimmedVid;
                 }
             }
@@ -889,6 +899,54 @@ final class PostCreationService
         } catch (\Throwable $th) {
             showError($th);
         }
+    }
+
+    /**
+     * Validate a Living Motion video URL against the caller's family and promote it into permanent post video storage.
+     */
+    public static function resolveOwnedHeirloomPostVideo(string $trimmedVid, string $famCode, ?\PDO $pdo = null, ?string $rootDir = null): ?string
+    {
+        if (preg_match('#^/public/uploads/heirloom-videos/(lm_[a-f0-9]{12,64})(?:_story)?\.(mp4|webm)$#i', $trimmedVid, $m) !== 1) {
+            return null;
+        }
+        $cleanFam = trim($famCode);
+        if ($cleanFam === '') {
+            return null;
+        }
+
+        $jobId = strtolower($m[1]);
+        $ext = strtolower($m[2]) === 'webm' ? 'webm' : 'mp4';
+
+        try {
+            $db = $pdo ?? \Src\Db::connect2();
+            $stmt = $db->prepare(
+                'SELECT 1 FROM family_living_motion_jobs WHERE fam_code = ? AND (video_url = ? OR job_id = ?) LIMIT 1'
+            );
+            $stmt->execute([$cleanFam, $trimmedVid, $jobId]);
+            if ($stmt->fetchColumn() === false) {
+                return null;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $baseRoot = $rootDir !== null ? rtrim($rootDir, '/\\') : dirname(__DIR__, 2);
+        $expectedDir = realpath($baseRoot . '/public/uploads/heirloom-videos');
+        $srcFile = realpath($baseRoot . $trimmedVid);
+        if ($expectedDir === false || $srcFile === false || !str_starts_with($srcFile, $expectedDir . DIRECTORY_SEPARATOR) || !is_file($srcFile)) {
+            return null;
+        }
+
+        $videoPostsDir = $baseRoot . '/resources/videos/posts';
+        if (!is_dir($videoPostsDir) && !@mkdir($videoPostsDir, 0755, true) && !is_dir($videoPostsDir)) {
+            return null;
+        }
+        $destName = 'heirloom_' . bin2hex(random_bytes(10)) . '.' . $ext;
+        if (!@copy($srcFile, $videoPostsDir . '/' . $destName)) {
+            return null;
+        }
+
+        return '/resources/videos/posts/' . $destName;
     }
 
     private static function resolvePhpCliBinary(): string
