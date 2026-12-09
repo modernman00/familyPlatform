@@ -422,7 +422,26 @@ final class LivingMotionVideoService
     public function checkDailyQuota(PDO $pdo, string $userId, bool $isAdmin = false, bool $isPremium = false): array
     {
         $this->ensureSchema($pdo);
-        return LivingMotionMediaPrimitives::checkDailyQuota($pdo, 'family_living_motion_jobs', $userId, $isAdmin, $isPremium);
+        $limit = self::resolveDailyQuotaLimit($isAdmin, $isPremium);
+        $dayStart = gmdate('Y-m-d 00:00:00');
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM family_living_motion_jobs
+             WHERE user_id = ?
+               AND status IN ('completed', 'processing')
+               AND motion_preset != 'heritage_restore'
+               AND provider != 'deterministic_local'
+               AND created_at >= ?"
+        );
+        $stmt->execute([$userId, $dayStart]);
+        $used = max(0, (int)$stmt->fetchColumn());
+
+        return [
+            'allowed'      => ($limit === null || $used < $limit),
+            'used'         => $used,
+            'limit'        => $limit,
+            'remaining'    => $limit === null ? null : max(0, $limit - $used),
+            'reset_at_utc' => gmdate('Y-m-d\T00:00:00\Z', time() + 86400),
+        ];
     }
 
     private function updateJobProgress(PDO $pdo, string $jobId, int $percent, string $label): void
@@ -3195,8 +3214,7 @@ final class LivingMotionVideoService
         $faceBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes($rawFaceBoxes);
         $faceBoxesHash = $faceBoxes !== [] ? sha1((string)json_encode($faceBoxes)) : '';
 
-        $resolvedSource = $this->normaliseLocalPostPath($imageSource);
-        $rawImageBytes = HeritagePhotoRestoreService::downscaleOversizedCameraPhotoIfSafe($this->portraitService->resolveSafeImageBytes($resolvedSource));
+        $rawImageBytes = $this->loadAndPrepareRawImageBytes($imageSource);
         $normSource = $this->normaliseSourceImage($rawImageBytes, $groupPhoto);
         $sourceJpeg = $normSource['jpeg'];
         $sourceW = $normSource['width'];
@@ -3849,8 +3867,7 @@ final class LivingMotionVideoService
         /** @var list<string> $photoHashes */
         $photoHashes = [];
         foreach ($cleanSources as $src) {
-            $resolved = $this->normaliseLocalPostPath($src);
-            $rawBytes = HeritagePhotoRestoreService::downscaleOversizedCameraPhotoIfSafe($this->portraitService->resolveSafeImageBytes($resolved));
+            $rawBytes = $this->loadAndPrepareRawImageBytes($src);
             $normJpeg = $this->normaliseImageToDimensions($rawBytes, $srcW, $srcH);
             $normJpegs[] = $normJpeg;
             $photoHashes[] = sha1($normJpeg);
@@ -4806,8 +4823,36 @@ final class LivingMotionVideoService
         if (PHP_SAPI === 'cli' && is_executable(PHP_BINARY)) {
             return PHP_BINARY;
         }
-        foreach (['/opt/homebrew/bin/php', '/usr/local/bin/php', '/usr/bin/php'] as $candidate) {
-            if (is_file($candidate) && is_executable($candidate)) {
+
+        $candidates = [];
+        if (defined('PHP_BINDIR')) {
+            $candidates[] = rtrim(PHP_BINDIR, '/') . '/php';
+        }
+        if (defined('PHP_BINARY')) {
+            $binDir = dirname(PHP_BINARY);
+            $candidates[] = $binDir . '/php';
+            $candidates[] = dirname($binDir) . '/bin/php';
+        }
+
+        $verMajorMinor = PHP_MAJOR_VERSION . PHP_MINOR_VERSION;
+        $verDot = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        array_push(
+            $candidates,
+            '/opt/alt/php' . $verMajorMinor . '/usr/bin/php',
+            '/opt/cpanel/ea-php' . $verMajorMinor . '/root/usr/bin/php',
+            '/usr/local/lsws/lsphp' . $verMajorMinor . '/bin/php',
+            '/opt/homebrew/bin/php',
+            '/opt/homebrew/opt/php@' . $verDot . '/bin/php',
+            '/usr/local/bin/php',
+            '/usr/bin/php'
+        );
+
+        foreach (array_unique($candidates) as $candidate) {
+            if (!is_file($candidate) || !is_executable($candidate)) {
+                continue;
+            }
+            $base = strtolower(basename($candidate));
+            if ($base === 'php' || str_starts_with($base, 'php8') || str_starts_with($base, 'ea-php') || str_starts_with($base, 'alt-php')) {
                 return $candidate;
             }
         }
@@ -5746,22 +5791,167 @@ final class LivingMotionVideoService
     }
 
     /**
-     * Resolve /resources/images/post/* paths across fallback directories & URL-decoded filenames.
+     * Load image bytes safely (up to 10 MB for restored PNGs & camera photos) and pre-downscale
+     * oversized valid images so >4 MB restored PNGs never fail FamilyPortraitSynthesisService::MAX_RAW_BYTES,
+     * while preserving <64 KB / >4096px synthetic decompression-bomb rejection.
+     */
+    private function loadAndPrepareRawImageBytes(string $imageSource): string
+    {
+        $resolvedSource = $this->normaliseLocalPostPath($imageSource);
+        try {
+            $rawBytes = $this->portraitService->resolveSafeImageBytes($resolvedSource);
+        } catch (InvalidArgumentException $e) {
+            $restoreLoader = new HeritagePhotoRestoreService();
+            $rawBytes = $restoreLoader->resolveSafeImageBytes($resolvedSource);
+        }
+
+        $rawBytes = HeritagePhotoRestoreService::downscaleOversizedCameraPhotoIfSafe($rawBytes);
+
+        if (strlen($rawBytes) <= FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+            return $rawBytes;
+        }
+
+        // Reject truly oversized (>10 MB) payloads without decoding pixels
+        if (strlen($rawBytes) > HeritagePhotoRestoreService::MAX_RAW_BYTES) {
+            return $rawBytes;
+        }
+
+        if (FamilyPortraitSynthesisService::isHeifBytes($rawBytes)) {
+            $rawBytes = FamilyPortraitSynthesisService::transcodeHeicToJpegIfNeeded($rawBytes);
+            if (strlen($rawBytes) <= FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+                return $rawBytes;
+            }
+        }
+
+        $info = @getimagesizefromstring($rawBytes);
+        if (!is_array($info)) {
+            return $rawBytes;
+        }
+        $w = (int)$info[0];
+        $h = (int)$info[1];
+        if ($w < FamilyPortraitSynthesisService::MIN_IMAGE_DIMENSION
+            || $h < FamilyPortraitSynthesisService::MIN_IMAGE_DIMENSION
+            || $w > 12000
+            || $h > 12000
+        ) {
+            return $rawBytes;
+        }
+
+        // Large PNGs (>4096px, >=64 KB) can be safely resized out-of-process with FFmpeg first
+        if ($w > FamilyPortraitSynthesisService::MAX_IMAGE_WIDTH || $h > FamilyPortraitSynthesisService::MAX_IMAGE_HEIGHT) {
+            $ffBin = self::resolveFfmpegBinary();
+            if ($ffBin !== null) {
+                $workDir = sys_get_temp_dir() . '/fp_vds_' . bin2hex(random_bytes(6));
+                if (@mkdir($workDir, 0700, true) || is_dir($workDir)) {
+                    $inPath = $workDir . '/in.img';
+                    $outPath = $workDir . '/out.jpg';
+                    try {
+                        if (@file_put_contents($inPath, $rawBytes) !== false) {
+                            $ok = $this->runProcessWithTimeout([
+                                $ffBin, '-y', '-v', 'error', '-threads', '1', '-filter_threads', '1',
+                                '-i', $inPath, '-frames:v', '1',
+                                '-vf', "scale='min(2048,iw)':'min(2048,ih)':force_original_aspect_ratio=decrease",
+                                '-q:v', '2', $outPath,
+                            ], 10);
+                            if ($ok && is_file($outPath)) {
+                                $outBytes = @file_get_contents($outPath);
+                                if (is_string($outBytes) && strlen($outBytes) >= 1024 && strlen($outBytes) <= FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+                                    return $outBytes;
+                                }
+                            }
+                        }
+                    } finally {
+                        @unlink($inPath);
+                        @unlink($outPath);
+                        @rmdir($workDir);
+                    }
+                }
+            }
+            return $rawBytes;
+        }
+
+        // <= 4096x4096 and >4 MB (e.g. 2048px lossless restored PNG): safely re-encode to JPEG <= 2048px
+        $src = @imagecreatefromstring($rawBytes);
+        if (!$src instanceof \GdImage) {
+            return $rawBytes;
+        }
+        $srcW = imagesx($src);
+        $srcH = imagesy($src);
+        $longEdge = max($srcW, $srcH);
+        $targetImg = $src;
+        if ($longEdge > 2048) {
+            $scale = 2048 / $longEdge;
+            $dstW = max(16, (int)round($srcW * $scale));
+            $dstH = max(16, (int)round($srcH * $scale));
+            $resized = imagecreatetruecolor($dstW, $dstH);
+            if ($resized instanceof \GdImage) {
+                imagecopyresampled($resized, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+                $targetImg = $resized;
+            }
+        }
+        foreach ([92, 84, 75] as $q) {
+            ob_start();
+            imagejpeg($targetImg, null, $q);
+            $jpegBytes = (string)ob_get_clean();
+            if ($jpegBytes !== '' && strlen($jpegBytes) <= FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+                unset($targetImg, $src);
+                return $jpegBytes;
+            }
+        }
+        // Final resize to 1280px max edge if extremely noisy image still exceeds 4 MB
+        $curW = imagesx($targetImg);
+        $curH = imagesy($targetImg);
+        $curLong = max($curW, $curH);
+        if ($curLong > 1280) {
+            $s2 = 1280 / $curLong;
+            $w2 = max(16, (int)round($curW * $s2));
+            $h2 = max(16, (int)round($curH * $s2));
+            $small = imagecreatetruecolor($w2, $h2);
+            if ($small instanceof \GdImage) {
+                imagecopyresampled($small, $targetImg, 0, 0, 0, 0, $w2, $h2, $curW, $curH);
+                ob_start();
+                imagejpeg($small, null, 85);
+                $smallBytes = (string)ob_get_clean();
+                unset($small);
+                if ($smallBytes !== '' && strlen($smallBytes) <= FamilyPortraitSynthesisService::MAX_RAW_BYTES) {
+                    unset($targetImg, $src);
+                    return $smallBytes;
+                }
+            }
+        }
+        unset($targetImg, $src);
+        return $rawBytes;
+    }
+
+    /**
+     * Resolve /resources/images/post/* and allowlisted local /public/uploads/* URLs to project-relative paths.
      */
     private function normaliseLocalPostPath(string $imageSource): string
     {
         $clean = trim($imageSource);
+        $root = dirname(__DIR__, 2);
+
+        if (preg_match('#^https?://#i', $clean) === 1) {
+            $host = strtolower((string)(parse_url($clean, PHP_URL_HOST) ?? ''));
+            $pathPart = (string)(parse_url($clean, PHP_URL_PATH) ?? '');
+            if ($host !== '' && $pathPart !== '' && in_array($host, self::getAllowlistedAppHosts(), true)) {
+                $decodedUrlPath = preg_replace('#/+#', '/', str_replace('\\', '/', rawurldecode($pathPart))) ?? '';
+                if ($decodedUrlPath !== '' && !str_contains($decodedUrlPath, '..') && is_file($root . $decodedUrlPath)) {
+                    $clean = $decodedUrlPath;
+                }
+            }
+        }
+
         $pathOnly = preg_replace('#/+#', '/', str_replace('\\', '/', rawurldecode((string)(strtok($clean, '?') ?: $clean)))) ?? '';
         if (!str_starts_with($pathOnly, '/resources/images/post/')) {
-            return $imageSource;
+            return $clean;
         }
 
         $safeName = basename(rawurldecode(substr($pathOnly, strlen('/resources/images/post/'))));
         if ($safeName === '' || str_contains($safeName, '..')) {
-            return $imageSource;
+            return $clean;
         }
 
-        $root = dirname(__DIR__, 2);
         $candidates = [
             '/resources/images/post/' . $safeName,
             '/resources/images/' . $safeName,
@@ -5774,7 +5964,7 @@ final class LivingMotionVideoService
                 return $relPath;
             }
         }
-        return $imageSource;
+        return $clean;
     }
 
     private static function resolveGeminiKey(): string

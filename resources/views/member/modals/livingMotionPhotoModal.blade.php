@@ -735,7 +735,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             var target = (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) ? sourceImg : photoSrc;
             Promise.race([
                 window.AtgLivingMotionEngine.detectFaceBoxesFromImage(target, 10),
-                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 2500); })
+                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 4000); })
             ]).then(function (boxes) {
                 if (loadSeq !== activePhotoLoadSeq) return;
                 if (Array.isArray(boxes) && boxes.length >= 2) {
@@ -837,8 +837,26 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         if (label && overlayTitleEl) overlayTitleEl.textContent = label;
     }
 
+    function parseSafeJsonResponse(r, fallbackErr) {
+        return r.text().then(function (txt) {
+            var body = {};
+            if (txt) {
+                try { body = JSON.parse(txt); } catch (_) { body = {}; }
+            }
+            if (!r.ok) {
+                var msg = (body && (body.error || body.message))
+                    || (r.status === 413 ? 'Selected photo is too large. Please try a smaller photo.' : (fallbackErr + ' (HTTP ' + r.status + ').'));
+                var err = new Error(msg);
+                err.status = r.status;
+                throw err;
+            }
+            return body;
+        });
+    }
+
     function pollJob(jobId, seq, signal) {
         var tries = 0;
+        var transientErrors = 0;
         return new Promise(function (resolve, reject) {
             function tick() {
                 activePollTimer = null;
@@ -852,8 +870,9 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     signal: signal
                 })
-                .then(function (r) { return r.json(); })
+                .then(function (r) { return parseSafeJsonResponse(r, 'Status check failed'); })
                 .then(function (res) {
+                    transientErrors = 0;
                     if (seq !== activeGenSeq || (signal && signal.aborted)) {
                         resolve(null);
                         return;
@@ -876,7 +895,18 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                     }
                     activePollTimer = setTimeout(tick, 1500);
                 })
-                .catch(reject);
+                .catch(function (err) {
+                    if (signal && signal.aborted) {
+                        resolve(null);
+                        return;
+                    }
+                    transientErrors += 1;
+                    if (transientErrors <= 3 && tries < 60 && !(err && err.status >= 400 && err.status < 500)) {
+                        activePollTimer = setTimeout(tick, 1800);
+                        return;
+                    }
+                    reject(err);
+                });
             }
             activePollTimer = setTimeout(tick, 1500);
         });
@@ -1068,7 +1098,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             && typeof window.AtgLivingMotionEngine.detectFaceBoxesFromImage === 'function'
             ? Promise.race([
                 window.AtgLivingMotionEngine.detectFaceBoxesFromImage(sourceImg && sourceImg.src ? sourceImg : activePhotoUrl, 10),
-                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 2500); })
+                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 4000); })
             ]).catch(function () { return []; })
             : Promise.resolve([]);
 
@@ -1112,7 +1142,7 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                 })
             });
         })
-        .then(function (r) { return r.json(); })
+        .then(function (r) { return parseSafeJsonResponse(r, 'Unable to generate Living Motion video'); })
         .then(function (res) {
             if (mySeq !== activeGenSeq || (ctrl && ctrl.signal.aborted)) return null;
             if (!res || res.success === false) {

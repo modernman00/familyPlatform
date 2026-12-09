@@ -1574,13 +1574,41 @@ html.dark-mode .atg-group-action-pill.is-active {
             });
         }
 
+        const parseSafeJsonResponse = async (r, fallbackErr) => {
+            const txt = await r.text();
+            let body = {};
+            if (txt) {
+                try { body = JSON.parse(txt); } catch (_) { body = {}; }
+            }
+            if (!r.ok) {
+                const msg = (body && (body.error || body.message))
+                    || (r.status === 413 ? 'Selected photo is too large. Please try a smaller photo.' : (fallbackErr + ' (HTTP ' + r.status + ').'));
+                const err = new Error(msg);
+                err.status = r.status;
+                throw err;
+            }
+            return body;
+        };
+
         const pollJob = async (jobId) => {
+            let transientErrors = 0;
             for (let i = 0; i < 60; i++) {
                 await new Promise(r => setTimeout(r, 1500));
-                const data = await fetch('/api/heirloom/video-status/' + encodeURIComponent(jobId), {
-                    credentials: 'same-origin',
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                }).then(r => r.json());
+                let data;
+                try {
+                    const resp = await fetch('/api/heirloom/video-status/' + encodeURIComponent(jobId), {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    data = await parseSafeJsonResponse(resp, 'Status check failed');
+                    transientErrors = 0;
+                } catch (err) {
+                    transientErrors += 1;
+                    if (transientErrors <= 3 && !(err && err.status >= 400 && err.status < 500)) {
+                        continue;
+                    }
+                    throw err;
+                }
                 if (data && data.progress_label && data.status === 'processing') {
                     const pct = typeof data.progress_percent === 'number' ? (' (' + data.progress_percent + '%)') : '';
                     setStudioStatus(data.progress_label + pct, true);
@@ -1597,6 +1625,9 @@ html.dark-mode .atg-group-action-pill.is-active {
         let lastGeneratedFormat = 'portrait';
         let lastGeneratedFingerprint = '';
         let rawUploadedPhotoDataUrl = '';
+        let cachedUploadedFaceBoxes = [];
+        let cachedUploadedFaceBoxesSource = '';
+        let uploadReadPromise = null;
 
         const STUDIO_GROUP_ACTION_PRESETS = [
             'group_warm_smiles',
@@ -1650,39 +1681,78 @@ html.dark-mode .atg-group-action-pill.is-active {
             photoUploadInput.addEventListener('change', () => {
                 const file = photoUploadInput.files && photoUploadInput.files[0];
                 if (!file) return;
-                const fr = new FileReader();
-                fr.onload = () => {
-                    const dataUrl = typeof fr.result === 'string' ? fr.result : '';
-                    if (!dataUrl) return;
-                    const img = new Image();
-                    img.onload = () => {
-                        try {
-                            const sw = img.naturalWidth || 768;
-                            const sh = img.naturalHeight || 576;
-                            const aspect = sw / Math.max(1, sh);
-                            const c = document.createElement('canvas');
-                            if (aspect >= 1.0) {
-                                c.width = 768;
-                                c.height = Math.max(320, Math.min(768, Math.round((768 / aspect) / 16) * 16));
-                            } else {
-                                c.height = 640;
-                                c.width = Math.max(320, Math.min(768, Math.round((640 * aspect) / 16) * 16));
+                rawUploadedPhotoDataUrl = '';
+                cachedUploadedFaceBoxes = [];
+                cachedUploadedFaceBoxesSource = '';
+                syncStudioGroupActionUi(false);
+                uploadReadPromise = new Promise((resolve) => {
+                    const fr = new FileReader();
+                    fr.onerror = () => resolve();
+                    fr.onload = () => {
+                        const dataUrl = typeof fr.result === 'string' ? fr.result : '';
+                        if (!dataUrl) {
+                            resolve();
+                            return;
+                        }
+                        const isHeic = /\.(heic|heif)$/i.test(file.name || '') || /heic|heif/i.test(file.type || '');
+                        if (isHeic) {
+                            rawUploadedPhotoDataUrl = dataUrl;
+                            resolve();
+                            return;
+                        }
+                        const img = new Image();
+                        img.onerror = () => {
+                            rawUploadedPhotoDataUrl = dataUrl;
+                            resolve();
+                        };
+                        img.onload = () => {
+                            try {
+                                const sw = img.naturalWidth || 768;
+                                const sh = img.naturalHeight || 576;
+                                const aspect = sw / Math.max(1, sh);
+                                const c = document.createElement('canvas');
+                                if (aspect >= 1.0) {
+                                    c.width = 768;
+                                    c.height = Math.max(320, Math.min(768, Math.round((768 / aspect) / 16) * 16));
+                                } else {
+                                    c.height = 640;
+                                    c.width = Math.max(320, Math.min(768, Math.round((640 * aspect) / 16) * 16));
+                                }
+                                const cctx = c.getContext('2d');
+                                if (cctx) {
+                                    cctx.drawImage(img, 0, 0, c.width, c.height);
+                                    rawUploadedPhotoDataUrl = c.toDataURL('image/jpeg', 0.92);
+                                }
+                            } catch (_) {
+                                rawUploadedPhotoDataUrl = dataUrl;
                             }
-                            const cctx = c.getContext('2d');
-                            if (cctx) {
-                                cctx.drawImage(img, 0, 0, c.width, c.height);
-                                rawUploadedPhotoDataUrl = c.toDataURL('image/jpeg', 0.92);
+                            resolve();
+                            if (rawUploadedPhotoDataUrl) {
                                 resolveStudioFaceBoxes(rawUploadedPhotoDataUrl).then((boxes) => {
-                                    if (Array.isArray(boxes) && boxes.length >= 2) {
+                                    cachedUploadedFaceBoxes = sanitiseStudioFaceBoxes(boxes);
+                                    cachedUploadedFaceBoxesSource = rawUploadedPhotoDataUrl;
+                                    if (cachedUploadedFaceBoxes.length >= 2) {
                                         syncStudioGroupActionUi(true, 'group_warm_smiles');
+                                    } else if (cachedUploadedFaceBoxes.length === 1) {
+                                        syncStudioGroupActionUi(false);
                                     }
                                 }).catch(() => {});
                             }
-                        } catch (_) {}
+                        };
+                        img.src = dataUrl;
                     };
-                    img.src = dataUrl;
-                };
-                fr.readAsDataURL(file);
+                    fr.readAsDataURL(file);
+                });
+            });
+        }
+
+        const useProfilePhotoBtn = document.getElementById('atgUseCurrentProfilePhotoBtn');
+        if (useProfilePhotoBtn) {
+            useProfilePhotoBtn.addEventListener('click', () => {
+                rawUploadedPhotoDataUrl = '';
+                cachedUploadedFaceBoxes = [];
+                cachedUploadedFaceBoxesSource = '';
+                syncStudioGroupActionUi(false);
             });
         }
 
@@ -1751,7 +1821,7 @@ html.dark-mode .atg-group-action-pill.is-active {
             try {
                 const detected = await Promise.race([
                     Engine.detectFaceBoxesFromImage(src, 10),
-                    new Promise((resolve) => setTimeout(() => resolve([]), 2500))
+                    new Promise((resolve) => setTimeout(() => resolve([]), 4000))
                 ]);
                 return sanitiseStudioFaceBoxes(detected);
             } catch (_) {
@@ -1766,6 +1836,8 @@ html.dark-mode .atg-group-action-pill.is-active {
             resolveStudioFaceBoxes(detectTarget).then((boxes) => {
                 if (Array.isArray(boxes) && boxes.length >= 2) {
                     syncStudioGroupActionUi(true, 'group_warm_smiles');
+                } else if (Array.isArray(boxes) && boxes.length === 1 && !rawUploadedPhotoDataUrl) {
+                    syncStudioGroupActionUi(false);
                 }
             }).catch(() => {});
         });
@@ -1865,21 +1937,48 @@ html.dark-mode .atg-group-action-pill.is-active {
             }
 
             try {
+                if (uploadReadPromise) {
+                    try { await uploadReadPromise; } catch (_) {}
+                }
                 const token = document.querySelector('input[name="token"]')?.value ||
                     document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                const imageSourcePayload = genOpts.imageSource
-                    || ((isGroup && rawUploadedPhotoDataUrl) ? rawUploadedPhotoDataUrl : canvas.toDataURL('image/jpeg', 0.92));
+                const beforeCanvas = document.getElementById('atgPhotoBeforeCanvas');
+                const safeCanvasToDataUrl = (el) => {
+                    if (!el || typeof el.toDataURL !== 'function') return '';
+                    try { return el.toDataURL('image/jpeg', 0.92); } catch (_) { return ''; }
+                };
+                const detectTarget = genOpts.imageSource
+                    || rawUploadedPhotoDataUrl
+                    || beforeCanvas
+                    || canvas;
                 const preSuppliedBoxes = Array.isArray(genOpts.faceBoxes) ? sanitiseStudioFaceBoxes(genOpts.faceBoxes) : [];
-                const detectedFaceBoxes = preSuppliedBoxes.length > 0 ? preSuppliedBoxes : await resolveStudioFaceBoxes(imageSourcePayload);
+                let detectedFaceBoxes = preSuppliedBoxes;
+                if (detectedFaceBoxes.length === 0) {
+                    if (rawUploadedPhotoDataUrl && cachedUploadedFaceBoxesSource === rawUploadedPhotoDataUrl && cachedUploadedFaceBoxes.length > 0) {
+                        detectedFaceBoxes = cachedUploadedFaceBoxes;
+                    } else {
+                        detectedFaceBoxes = await resolveStudioFaceBoxes(detectTarget);
+                    }
+                }
                 const effectiveGroup = Boolean(isGroup || detectedFaceBoxes.length >= 2);
-                const payloadFaceBoxes = (effectiveGroup || isMultiFacePreset || detectedFaceBoxes.length >= 2)
-                    ? detectedFaceBoxes
-                    : [];
+                const effectivePreset = (effectiveGroup && !isStudioGroupPreset(preset) && preset !== 'warm_lean_in' && preset !== 'warm_embrace')
+                    ? 'group_warm_smiles'
+                    : preset;
+                const imageSourcePayload = genOpts.imageSource
+                    || ((effectiveGroup && rawUploadedPhotoDataUrl) ? rawUploadedPhotoDataUrl : '')
+                    || safeCanvasToDataUrl(canvas)
+                    || rawUploadedPhotoDataUrl
+                    || safeCanvasToDataUrl(beforeCanvas)
+                    || (canvas.dataset && canvas.dataset.profilePhoto ? canvas.dataset.profilePhoto : '');
+                if (!imageSourcePayload) {
+                    throw new Error('Please upload or choose a portrait photo first.');
+                }
+                const payloadFaceBoxes = detectedFaceBoxes;
                 const payload = {
                     token: token,
                     csrf_token: token,
                     image_source: imageSourcePayload,
-                    motion_preset: preset,
+                    motion_preset: effectivePreset,
                     group_photo: effectiveGroup,
                     face_boxes: payloadFaceBoxes,
                     detected_faces_json: JSON.stringify(payloadFaceBoxes.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h }))),
@@ -1892,12 +1991,13 @@ html.dark-mode .atg-group-action-pill.is-active {
                     cinematic_polish: !cinemaZoomChk || Boolean(cinemaZoomChk.checked)
                 };
 
-                let res = await fetch('/api/heirloom/generate-video', {
+                const resp = await fetch('/api/heirloom/generate-video', {
                     method: 'POST',
                     credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
                     body: JSON.stringify(payload)
-                }).then(r => r.json());
+                });
+                let res = await parseSafeJsonResponse(resp, 'Unable to generate Living Motion video');
 
                 if (!res || res.success === false) {
                     throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
@@ -2119,6 +2219,8 @@ html.dark-mode .atg-group-action-pill.is-active {
             if (!cfg.restoredUrl) return;
             rawUploadedPhotoDataUrl = cfg.restoredUrl;
             const restoreUrlParam = cfg.restoredUrl;
+            cachedUploadedFaceBoxes = sanitiseStudioFaceBoxes(cfg.faceBoxes);
+            cachedUploadedFaceBoxesSource = restoreUrlParam;
             if (window.AtgEmojiEngine && typeof window.AtgEmojiEngine.loadPhotoFromUrl === 'function') {
                 window.AtgEmojiEngine.loadPhotoFromUrl(restoreUrlParam, false);
             }

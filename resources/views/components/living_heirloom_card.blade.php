@@ -1279,7 +1279,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var w = img.naturalWidth || 0;
             var h = img.naturalHeight || 0;
             var longEdge = Math.max(w, h);
-            if (!(w > 0 && h > 0 && (longEdge > limitEdge || (file && file.size > 3500000)))) {
+            if (!(w > 0 && h > 0 && (longEdge > limitEdge || (file && file.size > 2000000)))) {
                 readRaw();
                 return;
             }
@@ -1376,6 +1376,12 @@ document.addEventListener('DOMContentLoaded', function() {
     var restoreStatusMsg = document.getElementById('lhRestoreStatusMsg');
 
     var restoreUploadedDataUrl = '';
+    var restoreSourceUrl = '';
+    var restoreReadPromise = null;
+    var uploadReadPromise = null;
+    var reelReadPromise = null;
+    var portraitLoadPromise = Promise.resolve();
+    var animatorLoadedSource = '';
     var isRestoringPhoto = false;
     var isSavingRestored = false;
     var restoreProgressTimer = null;
@@ -1514,22 +1520,38 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function resetSinglePhotoGroupState() {
+        if (groupPhotoCheck) {
+            groupPhotoCheck.checked = false;
+        }
+        if (animator && typeof animator.setGroupMode === 'function') {
+            animator.setGroupMode(false);
+        }
+        if (activeMotionPreset === 'group_celebration' || activeMotionPreset.indexOf('group_') === 0) {
+            selectMotionPreset('warm_smile');
+        }
+    }
+
     function loadSourceIntoAnimator(src, label) {
         var cleanSrc = typeof src === 'string' ? src.trim() : '';
-        if (!cleanSrc) return;
+        if (!cleanSrc) return Promise.resolve();
         if (!/^(?:https?:|data:|blob:|\/)/i.test(cleanSrc)) {
             cleanSrc = '/' + cleanSrc;
         }
         activePortraitSource = cleanSrc;
+        animatorLoadedSource = '';
         if (label) activePortraitLabel = label.trim();
         syncRestoreSourceBadge();
         resetGeneratedOutput();
         if (badge) badge.textContent = 'Loading ' + activePortraitLabel + '…';
-        animator.loadImage(cleanSrc).then(function() {
+        portraitLoadPromise = animator.loadImage(cleanSrc).then(function() {
+            animatorLoadedSource = cleanSrc;
             if (badge) badge.textContent = activePortraitLabel + ' Ready';
         }).catch(function() {
+            animatorLoadedSource = '';
             if (badge) badge.textContent = 'Unable to load portrait';
         });
+        return portraitLoadPromise;
     }
 
     window.__heirloomLoadExternalPortrait = function(src, label) {
@@ -1651,11 +1673,19 @@ document.addEventListener('DOMContentLoaded', function() {
         uploadInput.addEventListener('change', function(e) {
             if (e.target.files && e.target.files[0]) {
                 var f = e.target.files[0];
-                readAndDownscalePhotoFile(f, 2048, function(dataUrl) {
-                    restoreUploadedDataUrl = '';
-                    activeRestoredFaceBoxes = [];
-                    activeRestoredFaceBoxesSource = '';
-                    loadSourceIntoAnimator(dataUrl, f.name);
+                uploadReadPromise = new Promise(function(resolve) {
+                    readAndDownscalePhotoFile(f, 2048, function(dataUrl) {
+                        restoreUploadedDataUrl = '';
+                        restoreSourceUrl = '';
+                        activeRestoredFaceBoxes = [];
+                        activeRestoredFaceBoxesSource = '';
+                        resetSinglePhotoGroupState();
+                        loadSourceIntoAnimator(dataUrl, f.name);
+                        resolve();
+                    }, function() {
+                        showAlert('Could not read the selected image file.', 'error');
+                        resolve();
+                    });
                 });
             }
         });
@@ -1666,8 +1696,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (treeSelect.value) {
                 var opt = treeSelect.selectedOptions[0];
                 restoreUploadedDataUrl = '';
+                restoreSourceUrl = treeSelect.value;
                 activeRestoredFaceBoxes = [];
                 activeRestoredFaceBoxesSource = '';
+                resetSinglePhotoGroupState();
                 loadSourceIntoAnimator(treeSelect.value, opt ? opt.textContent : 'Family Relative');
             }
         });
@@ -1978,19 +2010,39 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function parseCardSafeJson(r, fallbackMsg) {
+        return r.text().then(function(txt) {
+            var body = {};
+            if (txt) {
+                try { body = JSON.parse(txt); } catch (_) { body = {}; }
+            }
+            if (!r.ok) {
+                var msg = (body && (body.error || body.message))
+                    || (r.status === 413 ? 'Selected photo is too large. Please try a smaller photo.' : ((fallbackMsg || 'Request failed') + ' (HTTP ' + r.status + ').'));
+                var err = new Error(msg);
+                err.status = r.status;
+                err.body = body;
+                throw err;
+            }
+            return body;
+        });
+    }
+
     function pollVideoStatus(jobId) {
         var attempts = 0;
         var maxAttempts = 60;
+        var transientErrors = 0;
         return new Promise(function(resolve, reject) {
             function check() {
                 attempts++;
                 fetch('/api/heirloom/video-status/' + encodeURIComponent(jobId), {
                     method: 'GET',
                     credentials: 'same-origin',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 })
-                .then(function(r) { return r.json(); })
+                .then(function(r) { return parseCardSafeJson(r, 'Video status check failed'); })
                 .then(function(data) {
+                    transientErrors = 0;
                     if (data && typeof data.progress_percent === 'number') {
                         if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
                         updateCardProgressUi(data.progress_percent, data.progress_label || 'Rendering video…', null);
@@ -2006,7 +2058,14 @@ document.addEventListener('DOMContentLoaded', function() {
                         setTimeout(check, 1500);
                     }
                 })
-                .catch(reject);
+                .catch(function(err) {
+                    transientErrors++;
+                    if (transientErrors <= 3 && attempts < maxAttempts && !(err && err.status >= 400 && err.status < 500)) {
+                        setTimeout(check, 1800);
+                        return;
+                    }
+                    reject(err);
+                });
             }
             setTimeout(check, 1500);
         });
@@ -2015,10 +2074,10 @@ document.addEventListener('DOMContentLoaded', function() {
     function getNormalisedPortraitPayload() {
         try {
             var frames = animator && animator.engine && animator.engine.frames ? animator.engine.frames : [];
-            if (frames.length > 0 && frames[0].img && typeof frames[0].img.toDataURL === 'function') {
+            if (frames.length > 0 && frames[0].img && typeof frames[0].img.toDataURL === 'function' && (!activePortraitSource || animatorLoadedSource === activePortraitSource)) {
                 return frames[0].img.toDataURL('image/jpeg', 0.93);
             }
-            if (canvas && typeof canvas.toDataURL === 'function') {
+            if (canvas && typeof canvas.toDataURL === 'function' && (!activePortraitSource || animatorLoadedSource === activePortraitSource)) {
                 return canvas.toDataURL('image/jpeg', 0.93);
             }
         } catch (e) {
@@ -2537,21 +2596,31 @@ document.addEventListener('DOMContentLoaded', function() {
         restoreUploadInput.addEventListener('change', function(e) {
             if (e.target.files && e.target.files[0]) {
                 var f = e.target.files[0];
-                readAndDownscalePhotoFile(f, 2048, function(dataUrl) {
-                    restoreUploadedDataUrl = dataUrl;
-                    activePortraitLabel = f.name || 'Vintage Family Photo';
-                    activeRestoredResult = null;
-                    activeRestoredFaceBoxes = [];
-                    activeRestoredFaceBoxesSource = '';
-                    showRestoreError('');
-                    showRestoreStatus('');
-                    if (compareSliderWrap) compareSliderWrap.classList.add('d-none');
-                    syncRestoreSourceBadge();
-                    if (restoreUploadedDataUrl && !/\.heic$|\.heif$/i.test(f.name || '')) {
-                        loadSourceIntoAnimator(restoreUploadedDataUrl, activePortraitLabel);
-                    } else if (badge) {
-                        badge.textContent = activePortraitLabel + ' Ready to Restore';
-                    }
+                restoreSourceUrl = '';
+                restoreReadPromise = new Promise(function(resolve) {
+                    readAndDownscalePhotoFile(f, 2048, function(dataUrl) {
+                        restoreUploadedDataUrl = dataUrl;
+                        activePortraitLabel = f.name || 'Vintage Family Photo';
+                        activeRestoredResult = null;
+                        activeRestoredFaceBoxes = [];
+                        activeRestoredFaceBoxesSource = '';
+                        resetSinglePhotoGroupState();
+                        showRestoreError('');
+                        showRestoreStatus('');
+                        if (compareSliderWrap) compareSliderWrap.classList.add('d-none');
+                        syncRestoreSourceBadge();
+                        if (restoreUploadedDataUrl && !/\.heic$|\.heif$/i.test(f.name || '')) {
+                            loadSourceIntoAnimator(restoreUploadedDataUrl, activePortraitLabel);
+                        } else {
+                            activePortraitSource = restoreUploadedDataUrl;
+                            animatorLoadedSource = '';
+                            if (badge) badge.textContent = activePortraitLabel + ' Ready to Restore';
+                        }
+                        resolve();
+                    }, function() {
+                        showRestoreError('Could not read the selected image file. Please try a JPEG, PNG, WebP, or HEIC photo.');
+                        resolve();
+                    });
                 });
             }
         });
@@ -2562,9 +2631,11 @@ document.addEventListener('DOMContentLoaded', function() {
             if (restoreTreeSelect.value) {
                 var opt = restoreTreeSelect.selectedOptions[0];
                 restoreUploadedDataUrl = '';
+                restoreSourceUrl = restoreTreeSelect.value;
                 activeRestoredResult = null;
                 activeRestoredFaceBoxes = [];
                 activeRestoredFaceBoxesSource = '';
+                resetSinglePhotoGroupState();
                 showRestoreError('');
                 showRestoreStatus('');
                 if (compareSliderWrap) compareSliderWrap.classList.add('d-none');
@@ -2576,16 +2647,18 @@ document.addEventListener('DOMContentLoaded', function() {
     function pollRestoreStatus(jobId) {
         var attempts = 0;
         var maxAttempts = 60;
+        var transientErrors = 0;
         return new Promise(function(resolve, reject) {
             function check() {
                 attempts++;
                 fetch('/api/heirloom/restore-status/' + encodeURIComponent(jobId), {
                     method: 'GET',
                     credentials: 'same-origin',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 })
-                .then(function(r) { return r.json(); })
+                .then(function(r) { return parseCardSafeJson(r, 'Restoration status check failed'); })
                 .then(function(data) {
+                    transientErrors = 0;
                     if (data && typeof data.progress_percent === 'number') {
                         if (restoreProgressTimer) { clearInterval(restoreProgressTimer); restoreProgressTimer = null; }
                         updateRestoreProgressUi(data.progress_percent, data.progress_label || 'Restoring photo…');
@@ -2601,74 +2674,138 @@ document.addEventListener('DOMContentLoaded', function() {
                         setTimeout(check, 1500);
                     }
                 })
-                .catch(reject);
+                .catch(function(err) {
+                    transientErrors++;
+                    if (transientErrors <= 3 && attempts < maxAttempts && !(err && err.status >= 400 && err.status < 500)) {
+                        setTimeout(check, 1800);
+                        return;
+                    }
+                    reject(err);
+                });
             }
             setTimeout(check, 1500);
         });
     }
 
-    function getRestoreImageSource() {
-        if (restoreUploadedDataUrl) return restoreUploadedDataUrl;
-        var needsClientRaster = !activePortraitSource
-            || /\.svg(\?|$)/i.test(activePortraitSource)
-            || /^(?:blob:|data:image\/)/i.test(activePortraitSource);
-        return needsClientRaster ? getNormalisedPortraitPayload() : activePortraitSource;
+    function rasteriseSourceToJpegAsync(srcCandidate) {
+        if (!srcCandidate) return Promise.resolve('');
+        if (/^data:image\/(?:heic|heif)/i.test(srcCandidate)) {
+            return Promise.resolve(srcCandidate);
+        }
+        var needsRaster = /\.svg(\?|$)/i.test(srcCandidate) || /^blob:/i.test(srcCandidate);
+        if (!needsRaster) return Promise.resolve(srcCandidate);
+
+        var waitLoad = (animatorLoadedSource === srcCandidate) ? Promise.resolve() : portraitLoadPromise;
+        return waitLoad.then(function() {
+            if (animatorLoadedSource === srcCandidate) {
+                var fromStage = getNormalisedPortraitPayload();
+                if (fromStage && fromStage.indexOf('data:image/') === 0 && !/\.svg(\?|$)/i.test(fromStage)) {
+                    return fromStage;
+                }
+            }
+            return new Promise(function(resolve, reject) {
+                var im = new Image();
+                im.crossOrigin = 'anonymous';
+                im.onload = function() {
+                    try {
+                        var sw = im.naturalWidth || 512;
+                        var sh = im.naturalHeight || 576;
+                        var aspect = sw / Math.max(1, sh);
+                        var w = aspect >= 1 ? 768 : Math.max(320, Math.round(640 * aspect));
+                        var h = aspect >= 1 ? Math.max(320, Math.round(768 / aspect)) : 640;
+                        var c = document.createElement('canvas');
+                        c.width = w;
+                        c.height = h;
+                        var ctx = c.getContext('2d');
+                        if (!ctx) {
+                            reject(new Error('Could not prepare portrait canvas.'));
+                            return;
+                        }
+                        ctx.fillStyle = '#1e1b18';
+                        ctx.fillRect(0, 0, w, h);
+                        ctx.drawImage(im, 0, 0, w, h);
+                        resolve(c.toDataURL('image/jpeg', 0.93));
+                    } catch (_) {
+                        reject(new Error('Could not prepare selected portrait for restoration.'));
+                    }
+                };
+                im.onerror = function() {
+                    reject(new Error('Could not load selected portrait image.'));
+                };
+                im.src = srcCandidate;
+            });
+        });
+    }
+
+    function resolveRestoreImageSourceAsync() {
+        var waitRead = restoreReadPromise ? restoreReadPromise.catch(function() {}) : Promise.resolve();
+        return waitRead.then(function() {
+            if (restoreUploadedDataUrl) return restoreUploadedDataUrl;
+            var candidate = restoreSourceUrl || activePortraitSource || '';
+            if (!candidate) return '';
+            if (/^data:image\//i.test(candidate)) return candidate;
+            return rasteriseSourceToJpegAsync(candidate);
+        });
     }
 
     if (restoreRunBtn) {
         restoreRunBtn.addEventListener('click', function() {
             if (isRestoringPhoto) return;
-            var imgSrc = getRestoreImageSource();
-            if (!imgSrc) {
-                showRestoreError('Please upload or choose a family photo to restore first.');
-                return;
-            }
             var wantColourise = !restoreColourToggle || Boolean(restoreColourToggle.checked);
             var wantAutoFrame = !restoreAutoFrameToggle || Boolean(restoreAutoFrameToggle.checked);
             showRestoreError('');
             showRestoreStatus('');
             setRestoringBusy(true, 'Analysing photo & framing borders…');
 
-            resolveGroupFaceBoxes(true, imgSrc).then(function(detectedBoxes) {
-                return fetch('/api/heirloom/restore-photo', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    body: JSON.stringify({
-                        token: csrfToken,
-                        csrf_token: csrfToken,
-                        image_source: imgSrc,
-                        colourise: wantColourise,
-                        auto_frame: wantAutoFrame,
-                        face_boxes: Array.isArray(detectedBoxes) ? detectedBoxes : [],
-                        detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
-                    })
+            resolveRestoreImageSourceAsync().then(function(imgSrc) {
+                if (!imgSrc) {
+                    throw new Error('Please upload or choose a family photo to restore first.');
+                }
+                return resolveGroupFaceBoxes(true, imgSrc).then(function(detectedBoxes) {
+                    return fetch('/api/heirloom/restore-photo', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            token: csrfToken,
+                            csrf_token: csrfToken,
+                            image_source: imgSrc,
+                            colourise: wantColourise,
+                            auto_frame: wantAutoFrame,
+                            face_boxes: Array.isArray(detectedBoxes) ? detectedBoxes : [],
+                            detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
+                        })
+                    }).then(function(r) {
+                        return r.text().then(function(txt) {
+                            var body = {};
+                            if (txt) {
+                                try { body = JSON.parse(txt); } catch (_) { body = {}; }
+                            }
+                            if (r.status === 429 || (body && body.quota_exceeded)) {
+                                var qMsg = (body && (body.error || body.message))
+                                    || 'You have reached today’s photo restoration limit. Please try again tomorrow.';
+                                if (body && typeof body.daily_used === 'number' && typeof body.daily_limit === 'number' && qMsg.indexOf(String(body.daily_limit)) === -1) {
+                                    qMsg += ' (' + body.daily_used + ' / ' + body.daily_limit + ' used today)';
+                                }
+                                var qErr = new Error(qMsg);
+                                qErr.isQuota = true;
+                                throw qErr;
+                            }
+                            if (!r.ok) {
+                                throw new Error((body && (body.error || body.message)) || (r.status === 413 ? 'Selected photo is too large. Please try a smaller photo.' : ('Restoration failed (HTTP ' + r.status + ').')));
+                            }
+                            return { res: body, fallbackOriginal: imgSrc };
+                        });
+                    });
                 });
             })
-            .then(function(r) {
-                return r.json().catch(function() { return {}; }).then(function(body) {
-                    if (r.status === 429 || (body && body.quota_exceeded)) {
-                        var qMsg = (body && (body.error || body.message))
-                            || 'You have reached today’s photo restoration limit. Please try again tomorrow.';
-                        if (body && typeof body.daily_used === 'number' && typeof body.daily_limit === 'number' && qMsg.indexOf(String(body.daily_limit)) === -1) {
-                            qMsg += ' (' + body.daily_used + ' / ' + body.daily_limit + ' used today)';
-                        }
-                        var qErr = new Error(qMsg);
-                        qErr.isQuota = true;
-                        throw qErr;
-                    }
-                    if (!r.ok) {
-                        throw new Error((body && (body.error || body.message)) || ('Restoration failed (HTTP ' + r.status + ').'));
-                    }
-                    return body;
-                });
-            })
-            .then(function(res) {
+            .then(function(wrap) {
+                var res = wrap.res;
                 if (!res || res.success === false) {
                     throw new Error((res && (res.error || res.message)) || 'Could not restore this photo.');
                 }
@@ -2677,11 +2814,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     updateRestoreProgressUi(res.progress_percent, res.progress_label || 'Restoring photo…');
                 }
                 if (res.status === 'processing' && res.job_id) {
-                    return pollRestoreStatus(res.job_id);
+                    return pollRestoreStatus(res.job_id).then(function(done) {
+                        return { finalRes: done, fallbackOriginal: wrap.fallbackOriginal };
+                    });
                 }
-                return res;
+                return { finalRes: res, fallbackOriginal: wrap.fallbackOriginal };
             })
-            .then(function(finalRes) {
+            .then(function(out) {
+                var finalRes = out.finalRes;
                 if (!finalRes || !finalRes.restored_url) {
                     throw new Error('Restored image URL was missing from the server response.');
                 }
@@ -2690,7 +2830,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 activeRestoredFaceBoxes = sanitiseClientFaceBoxes(finalRes.face_boxes);
                 activeRestoredFaceBoxesSource = finalRes.restored_url;
 
-                var beforeUrl = finalRes.original_url || imgSrc;
+                var beforeUrl = finalRes.original_url || out.fallbackOriginal;
                 var afterUrl = finalRes.restored_url;
                 if (compareBeforeImg) compareBeforeImg.src = beforeUrl;
                 if (compareAfterImg) compareAfterImg.src = afterUrl;
@@ -2811,6 +2951,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (nowMakeItMoveBtn) {
         nowMakeItMoveBtn.addEventListener('click', function() {
+            if (isGeneratingVideo || nowMakeItMoveBtn.disabled) return;
             if (!activeRestoredResult || !activeRestoredResult.restored_url) {
                 showRestoreError('Please restore a photo first before animating it.');
                 return;
@@ -2841,6 +2982,7 @@ document.addEventListener('DOMContentLoaded', function() {
             selectMotionPreset(targetPreset);
             loadSourceIntoAnimator(restoredUrl, cleanLabel);
 
+            nowMakeItMoveBtn.disabled = true;
             if (badge) badge.textContent = 'Restored PNG loaded — detecting faces & generating Living Motion…';
             resolveGroupFaceBoxes(true, restoredUrl).then(function(freshBoxes) {
                 if (Array.isArray(freshBoxes) && freshBoxes.length > 0) {
@@ -2854,7 +2996,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         selectMotionPreset('group_celebration');
                     }
                 }
-                requestLivingVideoGeneration();
+                return requestLivingVideoGeneration();
+            }).finally(function() {
+                nowMakeItMoveBtn.disabled = false;
             });
         });
     }
@@ -2879,16 +3023,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 showAlert('Added the first ' + remaining + ' photo(s) up to the 5-photo Memory Reel limit.', 'info');
             }
             var pending = toRead.length;
-            toRead.forEach(function(file) {
-                readAndDownscalePhotoFile(file, 1600, function(dataUrl) {
-                    if (selectedReelPhotos.length < 5) {
-                        selectedReelPhotos.push({ src: dataUrl, label: file.name || 'Uploaded Photo' });
-                    }
-                    pending--;
-                    if (pending <= 0) syncReelPreviewAndControls();
-                }, function() {
-                    pending--;
-                    if (pending <= 0) syncReelPreviewAndControls();
+            reelReadPromise = new Promise(function(resolve) {
+                toRead.forEach(function(file) {
+                    readAndDownscalePhotoFile(file, 1600, function(dataUrl) {
+                        if (selectedReelPhotos.length < 5) {
+                            selectedReelPhotos.push({ src: dataUrl, label: file.name || 'Uploaded Photo' });
+                        }
+                        pending--;
+                        if (pending <= 0) {
+                            syncReelPreviewAndControls();
+                            resolve();
+                        }
+                    }, function() {
+                        pending--;
+                        if (pending <= 0) {
+                            syncReelPreviewAndControls();
+                            resolve();
+                        }
+                    });
                 });
             });
         });
@@ -2959,7 +3111,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (src && activeRestoredFaceBoxesSource === src && activeRestoredFaceBoxes.length >= (isGroup ? 2 : 1)) {
             return Promise.resolve(sanitiseClientFaceBoxes(activeRestoredFaceBoxes));
         }
-        var cachedBoxes = animator && typeof animator.getDetectedFaceBoxes === 'function'
+        var cachedBoxes = (src && animatorLoadedSource === src && animator && typeof animator.getDetectedFaceBoxes === 'function')
             ? sanitiseClientFaceBoxes(animator.getDetectedFaceBoxes())
             : [];
         if (cachedBoxes.length >= (isGroup ? 2 : 1)) {
@@ -2974,7 +3126,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 var clean = sanitiseClientFaceBoxes(detected);
                 return clean.length > 0 ? clean : cachedBoxes;
             }),
-            new Promise(function(resolve) { setTimeout(function() { resolve(cachedBoxes); }, 2500); })
+            new Promise(function(resolve) { setTimeout(function() { resolve(cachedBoxes); }, 4000); })
         ]).catch(function() { return cachedBoxes; });
     }
 
@@ -2986,68 +3138,65 @@ document.addEventListener('DOMContentLoaded', function() {
         var reqFingerprint = computeHeirloomFingerprint(chosenFormat);
 
         if (activeStudioMode === 'memory_reel') {
-            if (selectedReelPhotos.length < 2 || selectedReelPhotos.length > 5) {
-                showAlert('Please choose between 2 and 5 photos to generate a Memory Reel.', 'info');
-                return Promise.resolve(null);
-            }
-            var reelSources = selectedReelPhotos.map(function(p) { return p.src; });
-            setGeneratingState(true, 'Queued Memory Reel…', chosenFormat === 'story_9_16' ? 'Compiling 9:16 WhatsApp Memory Reel MP4' : 'Creating smooth Ken Burns & crossfade Memory Reel');
-            scrollToHeirloomStage();
+            var waitReel = reelReadPromise ? reelReadPromise.catch(function() {}) : Promise.resolve();
+            return waitReel.then(function() {
+                if (selectedReelPhotos.length < 2 || selectedReelPhotos.length > 5) {
+                    showAlert('Please choose between 2 and 5 photos to generate a Memory Reel.', 'info');
+                    return null;
+                }
+                var reelSources = selectedReelPhotos.map(function(p) { return p.src; });
+                setGeneratingState(true, 'Queued Memory Reel…', chosenFormat === 'story_9_16' ? 'Compiling 9:16 WhatsApp Memory Reel MP4' : 'Creating smooth Ken Burns & crossfade Memory Reel');
+                scrollToHeirloomStage();
 
-            return fetch('/api/heirloom/generate-reel', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: JSON.stringify({
-                    token: csrfToken,
-                    csrf_token: csrfToken,
-                    mode: 'memory_reel',
-                    image_sources: reelSources,
-                    output_format: chosenFormat,
-                    tribute_text: tributeInput ? tributeInput.value.trim() : '',
-                    voice_name: voiceSelect ? voiceSelect.value : 'Kore',
-                    audio_base64: activeAudioBase64,
-                    music_bed: musicBedSelect ? musicBedSelect.value : 'none',
-                    burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked)
+                return fetch('/api/heirloom/generate-reel', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        token: csrfToken,
+                        csrf_token: csrfToken,
+                        mode: 'memory_reel',
+                        image_sources: reelSources,
+                        output_format: chosenFormat,
+                        tribute_text: tributeInput ? tributeInput.value.trim() : '',
+                        voice_name: voiceSelect ? voiceSelect.value : 'Kore',
+                        audio_base64: activeAudioBase64,
+                        music_bed: musicBedSelect ? musicBedSelect.value : 'none',
+                        burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked)
+                    })
                 })
-            })
-            .then(function(r) {
-                return r.json().then(function(body) {
-                    if (!r.ok && (!body || !body.error)) {
-                        throw new Error('Request failed (HTTP ' + r.status + ').');
+                .then(function(r) { return parseCardSafeJson(r, 'Unable to generate Memory Reel'); })
+                .then(function(res) {
+                    if (!res || res.success === false) {
+                        throw new Error((res && (res.error || res.message)) || 'Unable to generate Memory Reel.');
                     }
-                    return body;
-                });
-            })
-            .then(function(res) {
-                if (!res || res.success === false) {
-                    throw new Error((res && (res.error || res.message)) || 'Unable to generate Memory Reel.');
-                }
-                if (typeof res.progress_percent === 'number') {
-                    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-                    updateCardProgressUi(res.progress_percent, res.progress_label || 'Queued Memory Reel…', null);
-                }
-                if (res.status === 'processing' && res.job_id) {
-                    return pollVideoStatus(res.job_id);
-                }
-                return res;
-            })
-            .then(function(finalRes) {
-                return applyGeneratedResult(finalRes).then(function() {
-                    activeVideoFingerprint = reqFingerprint;
+                    if (typeof res.progress_percent === 'number') {
+                        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+                        updateCardProgressUi(res.progress_percent, res.progress_label || 'Queued Memory Reel…', null);
+                    }
+                    if (res.status === 'processing' && res.job_id) {
+                        return pollVideoStatus(res.job_id);
+                    }
+                    return res;
+                })
+                .then(function(finalRes) {
+                    return applyGeneratedResult(finalRes).then(function() {
+                        activeVideoFingerprint = reqFingerprint;
+                        setGeneratingState(false);
+                        return finalRes;
+                    });
+                })
+                .catch(function(err) {
                     setGeneratingState(false);
-                    return finalRes;
+                    if (badge) badge.textContent = 'Generation error';
+                    showAlert((err && err.message) || 'Could not generate Memory Reel.', 'error');
+                    return null;
                 });
-            })
-            .catch(function(err) {
-                setGeneratingState(false);
-                if (badge) badge.textContent = 'Generation error';
-                showAlert((err && err.message) || 'Could not generate Memory Reel.', 'error');
-                return null;
             });
         }
 
@@ -3056,85 +3205,100 @@ document.addEventListener('DOMContentLoaded', function() {
             || activeMotionPreset === 'warm_lean_in'
             || activeMotionPreset === 'warm_embrace';
         var isGroup = Boolean((groupPhotoCheck && groupPhotoCheck.checked) || isMultiFacePreset);
-        var needsClientRaster = !activePortraitSource
-            || /\.svg(\?|$)/i.test(activePortraitSource)
-            || /^(?:blob:|data:image\/)/i.test(activePortraitSource);
-        var src = needsClientRaster ? getNormalisedPortraitPayload() : activePortraitSource;
-        if (!src) {
-            showAlert('Please upload or choose a portrait first.', 'info');
-            return Promise.resolve(null);
-        }
-        var stageSub = chosenFormat === 'story_9_16'
-            ? 'Compiling 9:16 WhatsApp Story MP4 (H.264 Main L3.1)'
-            : (isGroup ? 'Animating every person cleanly & keeping background steady' : ('Generating neural ' + activeMotionPreset.replace('_', ' ') + ' frames'));
-        setGeneratingState(true, 'Analysing photo…', stageSub);
-        scrollToHeirloomStage();
+        var waitUpload = uploadReadPromise ? uploadReadPromise.catch(function() {}) : Promise.resolve();
 
-        return resolveGroupFaceBoxes(true, src).then(function(faceBoxes) {
-            var cleanBoxes = sanitiseClientFaceBoxes(faceBoxes);
-            var effectiveGroup = Boolean(isGroup || cleanBoxes.length >= 2);
-            var payloadFaceBoxes = (effectiveGroup || isMultiFacePreset || cleanBoxes.length >= 2) ? cleanBoxes : [];
-            return fetch('/api/heirloom/generate-video', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: JSON.stringify({
-                    token: csrfToken,
-                    csrf_token: csrfToken,
-                    image_source: src,
-                    motion_preset: activeMotionPreset,
-                    group_photo: effectiveGroup,
-                    face_boxes: payloadFaceBoxes,
-                    detected_faces_json: serialiseDetectedFacesJson(payloadFaceBoxes),
-                    output_format: chosenFormat,
-                    custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
-                    tribute_text: tributeInput ? tributeInput.value.trim() : '',
-                    voice_name: voiceSelect ? voiceSelect.value : 'Kore',
-                    audio_base64: activeAudioBase64,
-                    music_bed: musicBedSelect ? musicBedSelect.value : 'none',
-                    restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
-                    burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
-                    cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
-                })
-            });
-        })
-        .then(function(r) {
-            return r.json().then(function(body) {
-                if (!r.ok && (!body || !body.error)) {
-                    throw new Error('Request failed (HTTP ' + r.status + ').');
+        return waitUpload.then(function() {
+            var isHeicSrc = /^data:image\/(?:heic|heif)/i.test(activePortraitSource || '');
+            var needsSvgRaster = !activePortraitSource
+                || /\.svg(\?|$)/i.test(activePortraitSource)
+                || /^blob:/i.test(activePortraitSource);
+            var resolveSourcePromise;
+            if (isHeicSrc) {
+                resolveSourcePromise = Promise.resolve(activePortraitSource);
+            } else if (needsSvgRaster) {
+                resolveSourcePromise = rasteriseSourceToJpegAsync(activePortraitSource);
+            } else if (/^data:image\//i.test(activePortraitSource)) {
+                resolveSourcePromise = Promise.resolve(activePortraitSource);
+            } else {
+                resolveSourcePromise = Promise.resolve(activePortraitSource);
+            }
+
+            return resolveSourcePromise.then(function(src) {
+                if (!src) {
+                    showAlert('Please upload or choose a portrait first.', 'info');
+                    return null;
                 }
-                return body;
+                var stageSub = chosenFormat === 'story_9_16'
+                    ? 'Compiling 9:16 WhatsApp Story MP4 (H.264 Main L3.1)'
+                    : (isGroup ? 'Animating every person cleanly & keeping background steady' : ('Generating neural ' + activeMotionPreset.replace('_', ' ') + ' frames'));
+                setGeneratingState(true, 'Analysing photo…', stageSub);
+                scrollToHeirloomStage();
+
+                return resolveGroupFaceBoxes(true, src).then(function(faceBoxes) {
+                    var cleanBoxes = sanitiseClientFaceBoxes(faceBoxes);
+                    var effectiveGroup = Boolean(isGroup || cleanBoxes.length >= 2);
+                    var finalImageSrc = src;
+                    if (!effectiveGroup && !isHeicSrc && /^data:image\//i.test(src) && src.length > 1500000) {
+                        finalImageSrc = getNormalisedPortraitPayload() || src;
+                    }
+                    var payloadFaceBoxes = cleanBoxes;
+                    return fetch('/api/heirloom/generate-video', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            token: csrfToken,
+                            csrf_token: csrfToken,
+                            image_source: finalImageSrc,
+                            motion_preset: activeMotionPreset,
+                            group_photo: effectiveGroup,
+                            face_boxes: payloadFaceBoxes,
+                            detected_faces_json: serialiseDetectedFacesJson(payloadFaceBoxes),
+                            output_format: chosenFormat,
+                            custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
+                            tribute_text: tributeInput ? tributeInput.value.trim() : '',
+                            voice_name: voiceSelect ? voiceSelect.value : 'Kore',
+                            audio_base64: activeAudioBase64,
+                            music_bed: musicBedSelect ? musicBedSelect.value : 'none',
+                            restore_vintage: Boolean(restoreCheck && restoreCheck.checked),
+                            burn_captions: !burnCaptionsCheck || Boolean(burnCaptionsCheck.checked),
+                            cinematic_polish: !cinemaZoomCheck || Boolean(cinemaZoomCheck.checked)
+                        })
+                    });
+                })
+                .then(function(r) { return parseCardSafeJson(r, 'Unable to generate Living Motion video'); })
+                .then(function(res) {
+                    if (!res || res.success === false) {
+                        throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
+                    }
+                    if (typeof res.progress_percent === 'number') {
+                        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+                        updateCardProgressUi(res.progress_percent, res.progress_label || 'Queued Living Motion render…', null);
+                    }
+                    if (res.status === 'processing' && res.job_id) {
+                        return pollVideoStatus(res.job_id);
+                    }
+                    return res;
+                })
+                .then(function(finalRes) {
+                    return applyGeneratedResult(finalRes).then(function() {
+                        activeVideoFingerprint = reqFingerprint;
+                        setGeneratingState(false);
+                        return finalRes;
+                    });
+                })
+                .catch(function(err) {
+                    setGeneratingState(false);
+                    if (badge) badge.textContent = 'Generation error';
+                    showAlert((err && err.message) || 'Could not generate Living Motion video.', 'error');
+                    return null;
+                });
             });
-        })
-        .then(function(res) {
-            if (!res || res.success === false) {
-                throw new Error((res && (res.error || res.message)) || 'Unable to generate Living Motion video.');
-            }
-            if (typeof res.progress_percent === 'number') {
-                if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-                updateCardProgressUi(res.progress_percent, res.progress_label || 'Queued Living Motion render…', null);
-            }
-            if (res.status === 'processing' && res.job_id) {
-                return pollVideoStatus(res.job_id);
-            }
-            return res;
-        })
-        .then(function(finalRes) {
-            return applyGeneratedResult(finalRes).then(function() {
-                activeVideoFingerprint = reqFingerprint;
-                setGeneratingState(false);
-                return finalRes;
-            });
-        })
-        .catch(function(err) {
-            setGeneratingState(false);
-            if (badge) badge.textContent = 'Generation error';
-            showAlert((err && err.message) || 'Could not generate Living Motion video.', 'error');
-            return null;
         });
     }
 

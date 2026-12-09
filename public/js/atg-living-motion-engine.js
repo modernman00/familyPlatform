@@ -10,6 +10,10 @@
 (function (global) {
   'use strict';
 
+  if (global && global.AtgLivingMotionEngine && global.AtgLivingMotionShare && global.__AtgSpeechSync) {
+    return;
+  }
+
   var MEDIAPIPE_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   var MEDIAPIPE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
@@ -1186,11 +1190,28 @@
     }
     var resolveImg = (typeof imgOrSrc === 'string')
       ? new Promise(function (resolve, reject) {
+          var cleanSrc = imgOrSrc.trim();
+          if (!cleanSrc) {
+            reject(new Error('Empty image source'));
+            return;
+          }
+          var isInline = /^(?:data:|blob:)/i.test(cleanSrc);
           var im = new Image();
-          im.crossOrigin = 'anonymous';
+          if (!isInline) {
+            im.crossOrigin = 'anonymous';
+          }
           im.onload = function () { resolve(im); };
-          im.onerror = reject;
-          im.src = imgOrSrc;
+          im.onerror = function (err) {
+            if (!isInline && im.crossOrigin) {
+              var retry = new Image();
+              retry.onload = function () { resolve(retry); };
+              retry.onerror = reject;
+              retry.src = cleanSrc;
+              return;
+            }
+            reject(err);
+          };
+          im.src = cleanSrc;
         })
       : Promise.resolve(imgOrSrc);
 
