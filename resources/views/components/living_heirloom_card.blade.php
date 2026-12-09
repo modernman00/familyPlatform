@@ -1244,6 +1244,75 @@ document.addEventListener('DOMContentLoaded', function() {
     var feedback = document.getElementById('heirloomFeedback');
     var presetButtons = document.querySelectorAll('[data-motion-preset]');
 
+    function readAndDownscalePhotoFile(file, maxEdge, onDone, onErr) {
+        var limitEdge = Number(maxEdge) > 0 ? Number(maxEdge) : 2048;
+        function readRaw() {
+            var reader = new FileReader();
+            reader.onload = function() {
+                if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0) {
+                    onDone(reader.result);
+                } else if (typeof onErr === 'function') {
+                    onErr();
+                }
+            };
+            reader.onerror = function() {
+                if (typeof onErr === 'function') onErr();
+            };
+            reader.readAsDataURL(file);
+        }
+        var name = String((file && file.name) || '');
+        var type = String((file && file.type) || '');
+        if (/\.(heic|heif)$/i.test(name) || /heic|heif/i.test(type) || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+            readRaw();
+            return;
+        }
+        var objectUrl = '';
+        try {
+            objectUrl = URL.createObjectURL(file);
+        } catch (_) {
+            readRaw();
+            return;
+        }
+        var img = new Image();
+        img.onload = function() {
+            try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+            var w = img.naturalWidth || 0;
+            var h = img.naturalHeight || 0;
+            var longEdge = Math.max(w, h);
+            if (!(w > 0 && h > 0 && (longEdge > limitEdge || (file && file.size > 3500000)))) {
+                readRaw();
+                return;
+            }
+            var scale = longEdge > limitEdge ? (limitEdge / longEdge) : 1;
+            var outW = Math.max(16, Math.round(w * scale));
+            var outH = Math.max(16, Math.round(h * scale));
+            try {
+                var c = document.createElement('canvas');
+                c.width = outW;
+                c.height = outH;
+                var cctx = c.getContext('2d');
+                if (!cctx) {
+                    readRaw();
+                    return;
+                }
+                cctx.drawImage(img, 0, 0, outW, outH);
+                var dataUrl = c.toDataURL('image/jpeg', 0.92);
+                if (typeof dataUrl === 'string' && dataUrl.indexOf('data:image/') === 0) {
+                    onDone(dataUrl);
+                } else {
+                    readRaw();
+                }
+            } catch (_) {
+                readRaw();
+            }
+        };
+        img.onerror = function() {
+            try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+            readRaw();
+        };
+        img.src = objectUrl;
+    }
+
     var activePortraitLabel = 'Family Portrait';
     var activePortraitSource = '';
     var activeMotionPreset = 'warm_smile';
@@ -1582,14 +1651,12 @@ document.addEventListener('DOMContentLoaded', function() {
         uploadInput.addEventListener('change', function(e) {
             if (e.target.files && e.target.files[0]) {
                 var f = e.target.files[0];
-                var reader = new FileReader();
-                reader.onload = function() {
+                readAndDownscalePhotoFile(f, 2048, function(dataUrl) {
                     restoreUploadedDataUrl = '';
                     activeRestoredFaceBoxes = [];
                     activeRestoredFaceBoxesSource = '';
-                    loadSourceIntoAnimator(reader.result, f.name);
-                };
-                reader.readAsDataURL(f);
+                    loadSourceIntoAnimator(dataUrl, f.name);
+                });
             }
         });
     }
@@ -2470,9 +2537,8 @@ document.addEventListener('DOMContentLoaded', function() {
         restoreUploadInput.addEventListener('change', function(e) {
             if (e.target.files && e.target.files[0]) {
                 var f = e.target.files[0];
-                var reader = new FileReader();
-                reader.onload = function() {
-                    restoreUploadedDataUrl = typeof reader.result === 'string' ? reader.result : '';
+                readAndDownscalePhotoFile(f, 2048, function(dataUrl) {
+                    restoreUploadedDataUrl = dataUrl;
                     activePortraitLabel = f.name || 'Vintage Family Photo';
                     activeRestoredResult = null;
                     activeRestoredFaceBoxes = [];
@@ -2486,8 +2552,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else if (badge) {
                         badge.textContent = activePortraitLabel + ' Ready to Restore';
                     }
-                };
-                reader.readAsDataURL(f);
+                });
             }
         });
     }
@@ -2815,15 +2880,16 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             var pending = toRead.length;
             toRead.forEach(function(file) {
-                var reader = new FileReader();
-                reader.onload = function() {
-                    if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0 && selectedReelPhotos.length < 5) {
-                        selectedReelPhotos.push({ src: reader.result, label: file.name || 'Uploaded Photo' });
+                readAndDownscalePhotoFile(file, 1600, function(dataUrl) {
+                    if (selectedReelPhotos.length < 5) {
+                        selectedReelPhotos.push({ src: dataUrl, label: file.name || 'Uploaded Photo' });
                     }
                     pending--;
                     if (pending <= 0) syncReelPreviewAndControls();
-                };
-                reader.readAsDataURL(file);
+                }, function() {
+                    pending--;
+                    if (pending <= 0) syncReelPreviewAndControls();
+                });
             });
         });
     }

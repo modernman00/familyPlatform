@@ -27,6 +27,83 @@
         }
     }
 
+    /**
+     * Auto-downscale high-resolution smartphone photos (> 2048px or > 3.5 MB) to JPEG <= 2048px
+     * before uploading so 12MP-48MP camera images never hit server 4096x4096 safety limits.
+     * HEIC/HEIF files fall back cleanly to raw DataURL so server-side HEIC transcode runs.
+     */
+    function readAndDownscalePhotoFile(file, maxEdge, quality) {
+        const limitEdge = Number(maxEdge) > 0 ? Number(maxEdge) : 2048;
+        const jpegQuality = Number(quality) > 0 ? Number(quality) : 0.92;
+        const readRawDataUrl = () => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0) {
+                    resolve(reader.result);
+                } else {
+                    reject(new Error('Could not read the selected image file.'));
+                }
+            };
+            reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+            reader.readAsDataURL(file);
+        });
+
+        const name = String((file && file.name) || '');
+        const type = String((file && file.type) || '');
+        if (/\.(heic|heif)$/i.test(name) || /heic|heif/i.test(type) || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+            return readRawDataUrl();
+        }
+
+        return new Promise((resolve, reject) => {
+            let objectUrl = '';
+            try {
+                objectUrl = URL.createObjectURL(file);
+            } catch (_) {
+                readRawDataUrl().then(resolve, reject);
+                return;
+            }
+            const img = new Image();
+            img.onload = () => {
+                try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+                const w = img.naturalWidth || 0;
+                const h = img.naturalHeight || 0;
+                const longEdge = Math.max(w, h);
+                const needsDownscale = w > 0 && h > 0 && (longEdge > limitEdge || (file && file.size > 3500000));
+                if (!needsDownscale) {
+                    readRawDataUrl().then(resolve, reject);
+                    return;
+                }
+                const scale = longEdge > limitEdge ? (limitEdge / longEdge) : 1;
+                const outW = Math.max(16, Math.round(w * scale));
+                const outH = Math.max(16, Math.round(h * scale));
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = outW;
+                    canvas.height = outH;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                        readRawDataUrl().then(resolve, reject);
+                        return;
+                    }
+                    ctx.drawImage(img, 0, 0, outW, outH);
+                    const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+                    if (typeof dataUrl === 'string' && dataUrl.indexOf('data:image/') === 0) {
+                        resolve(dataUrl);
+                    } else {
+                        readRawDataUrl().then(resolve, reject);
+                    }
+                } catch (_) {
+                    readRawDataUrl().then(resolve, reject);
+                }
+            };
+            img.onerror = () => {
+                try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+                readRawDataUrl().then(resolve, reject);
+            };
+            img.src = objectUrl;
+        });
+    }
+
     const GROUP_ACTION_PRESETS = [
         'group_warm_smiles',
         'group_joyful_laugh',
@@ -334,16 +411,11 @@
             fileInput.addEventListener('change', () => {
                 const file = fileInput.files && fileInput.files[0];
                 if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                    if (typeof reader.result === 'string' && reader.result.indexOf('data:image/') === 0) {
-                        setSourceImage(reader.result, file.name || 'Uploaded Photo');
-                    } else {
-                        showError('Could not read the selected image file.');
-                    }
-                };
-                reader.onerror = () => showError('Could not read the selected image file.');
-                reader.readAsDataURL(file);
+                readAndDownscalePhotoFile(file, 2048, 0.92).then((dataUrl) => {
+                    setSourceImage(dataUrl, file.name || 'Uploaded Photo');
+                }).catch(() => {
+                    showError('Could not read the selected image file.');
+                });
             });
         }
 

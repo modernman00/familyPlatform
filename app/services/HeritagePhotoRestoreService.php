@@ -191,7 +191,7 @@ final class HeritagePhotoRestoreService
         $quotaFallback = (bool)($payload['quota_fallback'] ?? false);
         $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
 
-        $rawBytes = $this->resolveSafeImageBytes($imageSource);
+        $rawBytes = self::downscaleOversizedCameraPhotoIfSafe($this->resolveSafeImageBytes($imageSource));
 
         // Pre-decode decompression-bomb check BEFORE creating any DB record or GD bitmap (< 15ms)
         $this->assertPreDecodeSafety($rawBytes);
@@ -440,7 +440,7 @@ final class HeritagePhotoRestoreService
         $quotaFallback = (bool)($payload['quota_fallback'] ?? false);
         $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
 
-        $rawBytes = $this->resolveSafeImageBytes($imageSource);
+        $rawBytes = self::downscaleOversizedCameraPhotoIfSafe($this->resolveSafeImageBytes($imageSource));
         $this->assertPreDecodeSafety($rawBytes);
 
         $workerMode = strtolower(LivingMotionMediaPrimitives::readEnv('LIVING_MOTION_WORKER_MODE'));
@@ -727,6 +727,7 @@ final class HeritagePhotoRestoreService
         $onProgress = is_callable($options['on_progress'] ?? null) ? $options['on_progress'] : null;
 
         // 1. Pre-decode bomb guard & HEIC transcode
+        $rawBytes = self::downscaleOversizedCameraPhotoIfSafe($rawBytes);
         $this->assertPreDecodeSafety($rawBytes);
         if (LivingMotionMediaPrimitives::isHeifBytes($rawBytes)) {
             $rawBytes = LivingMotionMediaPrimitives::transcodeHeicToJpegIfNeeded($rawBytes);
@@ -1042,6 +1043,93 @@ final class HeritagePhotoRestoreService
     }
 
     /**
+     * Out-of-process safe auto-downscale for real high-res camera JPEGs/WebPs (> 4096px, >= 64 KB, <= 12000px).
+     * Never decodes synthetic decompression bombs (< 64 KB, PNG/GIF, or > 12000px) so assertPreDecodeSafety() rejects them in < 15ms.
+     */
+    public static function downscaleOversizedCameraPhotoIfSafe(string $rawBytes): string
+    {
+        $len = strlen($rawBytes);
+        if ($len < 65536 || $len > self::MAX_RAW_BYTES || LivingMotionMediaPrimitives::isHeifBytes($rawBytes)) {
+            return $rawBytes;
+        }
+
+        $info = @getimagesizefromstring($rawBytes);
+        if (!is_array($info)) {
+            return $rawBytes;
+        }
+        $w = (int)$info[0];
+        $h = (int)$info[1];
+        $imgType = (int)$info[2];
+        if (!in_array($imgType, [IMAGETYPE_JPEG, IMAGETYPE_WEBP], true)) {
+            return $rawBytes;
+        }
+        if ($w <= 4096 && $h <= 4096) {
+            return $rawBytes;
+        }
+        if ($w > 12000 || $h > 12000) {
+            return $rawBytes;
+        }
+
+        $imBin = self::resolveImageMagickBinaryStatic();
+        $ffBin = LivingMotionMediaPrimitives::resolveFfmpegBinary();
+        if ($imBin === null && $ffBin === null) {
+            return $rawBytes;
+        }
+
+        $workDir = sys_get_temp_dir() . '/fp_ds_' . bin2hex(random_bytes(6));
+        if (!@mkdir($workDir, 0700, true) && !is_dir($workDir)) {
+            return $rawBytes;
+        }
+        $inExt = $imgType === IMAGETYPE_WEBP ? 'webp' : 'jpg';
+        $inPath = $workDir . '/in.' . $inExt;
+        $outPath = $workDir . '/out.jpg';
+
+        try {
+            if (@file_put_contents($inPath, $rawBytes) === false) {
+                return $rawBytes;
+            }
+
+            $commands = [];
+            if ($imBin !== null) {
+                $imCmd = [$imBin, '-limit', 'thread', '1', '-limit', 'memory', '128MiB'];
+                if ($imgType === IMAGETYPE_JPEG) {
+                    array_push($imCmd, '-define', 'jpeg:size=2048x2048');
+                }
+                array_push($imCmd, $inPath, '-auto-orient', '-resize', '2048x2048>', '-quality', '93', $outPath);
+                $commands[] = $imCmd;
+            }
+            if ($ffBin !== null) {
+                $commands[] = [
+                    $ffBin, '-y', '-v', 'error', '-threads', '1', '-filter_threads', '1',
+                    '-i', $inPath, '-frames:v', '1',
+                    '-vf', "scale='min(2048,iw)':'min(2048,ih)':force_original_aspect_ratio=decrease",
+                    '-q:v', '2', $outPath,
+                ];
+            }
+
+            foreach ($commands as $cmd) {
+                @unlink($outPath);
+                $res = self::runStaticProcessWithTimeout($cmd, 10);
+                if ($res !== null && $res['code'] === 0 && is_file($outPath)) {
+                    $outBytes = @file_get_contents($outPath);
+                    if (is_string($outBytes) && strlen($outBytes) >= 1024) {
+                        $outInfo = @getimagesizefromstring($outBytes);
+                        if (is_array($outInfo) && (int)$outInfo[0] >= 16 && (int)$outInfo[1] >= 16 && (int)$outInfo[0] <= 2048 && (int)$outInfo[1] <= 2048) {
+                            return $outBytes;
+                        }
+                    }
+                }
+            }
+        } finally {
+            @unlink($inPath);
+            @unlink($outPath);
+            @rmdir($workDir);
+        }
+
+        return $rawBytes;
+    }
+
+    /**
      * Strict pre-decode decompression-bomb check (< 15ms without decoding pixels).
      */
     public function assertPreDecodeSafety(string $rawBytes): void
@@ -1265,6 +1353,15 @@ final class HeritagePhotoRestoreService
      * @return array{code: int, stdout: string, stderr: string}|null
      */
     private function runProcessWithTimeout(array $cmd, int $timeoutSec): ?array
+    {
+        return self::runStaticProcessWithTimeout($cmd, $timeoutSec);
+    }
+
+    /**
+     * @param list<string> $cmd
+     * @return array{code: int, stdout: string, stderr: string}|null
+     */
+    private static function runStaticProcessWithTimeout(array $cmd, int $timeoutSec): ?array
     {
         if (!function_exists('proc_open')) {
             return null;
@@ -1964,6 +2061,11 @@ final class HeritagePhotoRestoreService
     }
 
     private function resolveImageMagickBinary(): ?string
+    {
+        return self::resolveImageMagickBinaryStatic();
+    }
+
+    private static function resolveImageMagickBinaryStatic(): ?string
     {
         if (!function_exists('proc_open')) {
             return null;

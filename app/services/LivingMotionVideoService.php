@@ -3196,7 +3196,7 @@ final class LivingMotionVideoService
         $faceBoxesHash = $faceBoxes !== [] ? sha1((string)json_encode($faceBoxes)) : '';
 
         $resolvedSource = $this->normaliseLocalPostPath($imageSource);
-        $rawImageBytes = $this->portraitService->resolveSafeImageBytes($resolvedSource);
+        $rawImageBytes = HeritagePhotoRestoreService::downscaleOversizedCameraPhotoIfSafe($this->portraitService->resolveSafeImageBytes($resolvedSource));
         $normSource = $this->normaliseSourceImage($rawImageBytes, $groupPhoto);
         $sourceJpeg = $normSource['jpeg'];
         $sourceW = $normSource['width'];
@@ -3850,7 +3850,7 @@ final class LivingMotionVideoService
         $photoHashes = [];
         foreach ($cleanSources as $src) {
             $resolved = $this->normaliseLocalPostPath($src);
-            $rawBytes = $this->portraitService->resolveSafeImageBytes($resolved);
+            $rawBytes = HeritagePhotoRestoreService::downscaleOversizedCameraPhotoIfSafe($this->portraitService->resolveSafeImageBytes($resolved));
             $normJpeg = $this->normaliseImageToDimensions($rawBytes, $srcW, $srcH);
             $normJpegs[] = $normJpeg;
             $photoHashes[] = sha1($normJpeg);
