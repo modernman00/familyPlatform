@@ -47,8 +47,8 @@ def sanitise_face_boxes(raw_boxes: Any) -> List[Dict[str, float]]:
         try:
             x = float(b.get("x"))
             y = float(b.get("y"))
-            w = float(b.get("w"))
-            h = float(b.get("h"))
+            w = float(b.get("w") if b.get("w") is not None else b.get("width"))
+            h = float(b.get("h") if b.get("h") is not None else b.get("height"))
         except (TypeError, ValueError):
             continue
         if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(w) and math.isfinite(h)):
@@ -65,7 +65,7 @@ def sanitise_face_boxes(raw_boxes: Any) -> List[Dict[str, float]]:
             "w": round(w, 4),
             "h": round(h, 4),
         })
-        if len(clean) >= 8:
+        if len(clean) >= 10:
             break
     return clean
 
@@ -253,6 +253,222 @@ def remap_face_boxes_after_crop(
                 "h": round(ny2 - ny1, 4),
             })
     return out
+
+
+def detect_picture_frame_border(
+    rgb: np.ndarray,
+    face_boxes: List[Dict[str, float]],
+) -> Tuple[bool, np.ndarray, List[Dict[str, float]]]:
+    """
+    Detect & perspective-rectify outer wooden/plastic picture frames (and any adjacent white print margin)
+    using OpenCV HoughLinesP + dark-rail validation, never cropping unframed portraits or faces.
+    """
+    h, w, _ = rgb.shape
+    if not HAS_CV2 or cv2 is None or w < 180 or h < 180:
+        return False, rgb, face_boxes
+
+    luma = compute_luma(rgb).astype(np.uint8)
+    edges = cv2.Canny(cv2.GaussianBlur(luma, (5, 5), 1.2), 45, 130)
+    min_len = max(48, int(round(min(w, h) * 0.28)))
+    raw_lines = cv2.HoughLinesP(edges, 1.0, math.pi / 180.0, threshold=max(40, min_len // 2), minLineLength=min_len, maxLineGap=24)
+    if raw_lines is None:
+        return False, rgb, face_boxes
+
+    lines = np.asarray(raw_lines, dtype=np.int32).reshape(-1, 4)
+
+    def intersect_lines(
+        top_ab: Tuple[float, float],
+        bot_ab: Tuple[float, float],
+        left_cd: Tuple[float, float],
+        right_cd: Tuple[float, float],
+    ) -> np.ndarray:
+        def hit(a: float, b: float, c: float, d: float) -> Tuple[float, float]:
+            denom = 1.0 - (a * c)
+            if abs(denom) < 1e-4:
+                return (d, b)
+            y_v = (a * d + b) / denom
+            x_v = c * y_v + d
+            return (x_v, y_v)
+
+        tl = hit(top_ab[0], top_ab[1], left_cd[0], left_cd[1])
+        tr = hit(top_ab[0], top_ab[1], right_cd[0], right_cd[1])
+        br = hit(bot_ab[0], bot_ab[1], right_cd[0], right_cd[1])
+        bl = hit(bot_ab[0], bot_ab[1], left_cd[0], left_cd[1])
+        return np.array([tl, tr, br, bl], dtype=np.float32)
+
+    top_cands: List[Tuple[float, float, float]] = []
+    bot_cands: List[Tuple[float, float, float]] = []
+    left_cands: List[Tuple[float, float, float]] = []
+    right_cands: List[Tuple[float, float, float]] = []
+
+    luma_f = luma.astype(np.float32)
+    x_s0, x_s1 = int(w * 0.18), int(w * 0.82)
+    y_s0, y_s1 = int(h * 0.18), int(h * 0.82)
+
+    for x1, y1, x2, y2 in lines.tolist():
+        dx = float(x2 - x1)
+        dy = float(y2 - y1)
+        seg_len = math.hypot(dx, dy)
+        if abs(dx) >= abs(dy) * 2.5 and seg_len >= w * 0.28:
+            slope = dy / dx
+            if abs(slope) > 0.25:
+                continue
+            intercept = float(y1) - slope * float(x1)
+            y_mid = slope * (w * 0.5) + intercept
+            iy = int(round(y_mid))
+            if 0.03 * h <= y_mid <= 0.15 * h:
+                band = luma_f[max(0, iy - 36):max(1, iy - 4), x_s0:x_s1]
+                if band.size > 0 and float(band.mean()) < 84.0 and float(band.std()) < 26.0:
+                    top_cands.append((y_mid, slope, intercept))
+            elif 0.84 * h <= y_mid <= 0.96 * h:
+                band = luma_f[min(h - 1, iy + 4):min(h, iy + 36), x_s0:x_s1]
+                if band.size > 0 and float(band.mean()) < 86.0 and float(band.std()) < 27.0:
+                    bot_cands.append((y_mid, slope, intercept))
+        elif abs(dy) >= abs(dx) * 2.5 and seg_len >= h * 0.28:
+            slope_inv = dx / dy
+            if abs(slope_inv) > 0.20:
+                continue
+            intercept_x = float(x1) - slope_inv * float(y1)
+            x_mid = slope_inv * (h * 0.5) + intercept_x
+            ix = int(round(x_mid))
+            if 0.02 * w <= x_mid <= 0.14 * w:
+                band = luma_f[y_s0:y_s1, max(0, ix - 34):max(1, ix - 4)]
+                if band.size > 0 and float(band.mean()) < 98.0 and float(band.std()) < 28.0:
+                    left_cands.append((x_mid, slope_inv, intercept_x))
+            elif 0.86 * w <= x_mid <= 0.98 * w:
+                band = luma_f[y_s0:y_s1, min(w - 1, ix + 4):min(w, ix + 34)]
+                if band.size > 0 and float(band.mean()) < 98.0 and float(band.std()) < 28.0:
+                    right_cands.append((x_mid, slope_inv, intercept_x))
+
+    rails_found = 0
+    if top_cands:
+        top_pick = max(top_cands, key=lambda t: t[0])
+        top_ab = (top_pick[1], top_pick[2] + 4.0)
+        rails_found += 1
+    else:
+        top_ab = (0.0, 0.0)
+
+    if bot_cands:
+        bot_pick = min(bot_cands, key=lambda t: t[0])
+        bot_ab = (bot_pick[1], bot_pick[2] - 4.0)
+        rails_found += 1
+    else:
+        bot_ab = (0.0, float(h - 1))
+
+    if left_cands:
+        left_pick = max(left_cands, key=lambda t: t[0])
+        left_cd = (left_pick[1], left_pick[2] + 4.0)
+        rails_found += 1
+    else:
+        left_cd = (0.0, 0.0)
+
+    if right_cands:
+        right_pick = min(right_cands, key=lambda t: t[0])
+        right_cd = (right_pick[1], right_pick[2] - 4.0)
+        rails_found += 1
+    else:
+        right_cd = (0.0, float(w - 1))
+
+    if rails_found < 2:
+        return False, rgb, face_boxes
+
+    src_quad = intersect_lines(top_ab, bot_ab, left_cd, right_cd)
+    src_quad[:, 0] = np.clip(src_quad[:, 0], 0.0, float(w - 1))
+    src_quad[:, 1] = np.clip(src_quad[:, 1], 0.0, float(h - 1))
+
+    out_w = int(round(max(np.linalg.norm(src_quad[1] - src_quad[0]), np.linalg.norm(src_quad[2] - src_quad[3]))))
+    out_h = int(round(max(np.linalg.norm(src_quad[3] - src_quad[0]), np.linalg.norm(src_quad[2] - src_quad[1]))))
+    if out_w < int(w * 0.68) or out_h < int(h * 0.68) or out_w < 100 or out_h < 100:
+        return False, rgb, face_boxes
+
+    dst_quad = np.array([[0.0, 0.0], [float(out_w - 1), 0.0], [float(out_w - 1), float(out_h - 1)], [0.0, float(out_h - 1)]], dtype=np.float32)
+    mat = cv2.getPerspectiveTransform(src_quad, dst_quad)
+    warped = cv2.warpPerspective(rgb, mat, (out_w, out_h), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
+
+    wl = compute_luma(warped)
+    wh, ww = wl.shape
+    max_mx = min(68, int(round(ww * 0.12)))
+    max_my = min(40, int(round(wh * 0.06)))
+    ml = mr = mt = mb = 0
+    wy0, wy1 = max(0, int(round(wh * 0.10))), min(wh, int(round(wh * 0.90)))
+    if left_cands and max_mx > 4:
+        col_means = [float(wl[wy0:wy1, cx].mean()) for cx in range(max_mx)]
+        # Skip optional residual dark wood/groove (<= 22px) then advance to the end of the bright print margin
+        bright_end = 0
+        bright_run = 0
+        for cx in range(max_mx):
+            if col_means[cx] > 152.0:
+                bright_run += 1
+                bright_end = cx + 1
+            elif bright_run >= 4:
+                break
+        if bright_run >= 4:
+            ml = min(max_mx, bright_end + 4)
+        else:
+            for cx in range(min(20, max_mx)):
+                if col_means[cx] < 95.0:
+                    ml = cx + 1
+                else:
+                    break
+    if right_cands and max_mx > 4:
+        col_means_r = [float(wl[wy0:wy1, ww - 1 - cx].mean()) for cx in range(max_mx)]
+        bright_end = 0
+        bright_run = 0
+        for cx in range(max_mx):
+            if col_means_r[cx] > 152.0:
+                bright_run += 1
+                bright_end = cx + 1
+            elif bright_run >= 4:
+                break
+        if bright_run >= 4:
+            mr = min(max_mx, bright_end + 4)
+    if top_cands and max_my > 4:
+        for ry in range(max_my):
+            row = wl[ry, :]
+            if float(row.mean()) > 185.0 and float(row.std()) < 34.0:
+                mt = ry + 1
+            else:
+                break
+        if mt > 0:
+            mt = min(max_my, mt + 2)
+    if bot_cands and max_my > 4:
+        for ry in range(max_my):
+            row = wl[wh - 1 - ry, :]
+            if float(row.mean()) > 185.0 and float(row.std()) < 34.0:
+                mb = ry + 1
+            else:
+                break
+        if mb > 0:
+            mb = min(max_my, mb + 2)
+
+    if (ml + mr) < (ww - 80) and (mt + mb) < (wh - 80):
+        warped = warped[mt:wh - mb, ml:ww - mr].copy()
+
+    remapped_boxes: List[Dict[str, float]] = []
+    fw, fh = warped.shape[1], warped.shape[0]
+    if face_boxes:
+        pts_arr: List[List[float]] = []
+        for fb in face_boxes:
+            pts_arr.append([fb["x"] * w, fb["y"] * h])
+            pts_arr.append([(fb["x"] + fb["w"]) * w, (fb["y"] + fb["h"]) * h])
+        pts_np = np.array(pts_arr, dtype=np.float32).reshape(-1, 1, 2)
+        mapped = cv2.perspectiveTransform(pts_np, mat).reshape(-1, 2)
+        for idx_f in range(0, len(mapped), 2):
+            x0 = max(0.0, min(float(fw - 1), float(mapped[idx_f, 0]) - ml))
+            y0 = max(0.0, min(float(fh - 1), float(mapped[idx_f, 1]) - mt))
+            x1 = max(x0 + 1.0, min(float(fw), float(mapped[idx_f + 1, 0]) - ml))
+            y1 = max(y0 + 1.0, min(float(fh), float(mapped[idx_f + 1, 1]) - mt))
+            nw = (x1 - x0) / max(1, fw)
+            nh = (y1 - y0) / max(1, fh)
+            if nw >= 0.04 and nh >= 0.04:
+                remapped_boxes.append({
+                    "x": round(x0 / max(1, fw), 4),
+                    "y": round(y0 / max(1, fh), 4),
+                    "w": round(nw, 4),
+                    "h": round(nh, 4),
+                })
+
+    return True, warped, remapped_boxes
 
 
 def detect_portrait_face_boxes(rgb: np.ndarray, y: np.ndarray, is_colour: bool) -> List[Dict[str, float]]:
@@ -800,10 +1016,21 @@ def eradicate_scratches_and_stains(
         glare_fringe = dilate_3x3(glare_mask) & (~glare_mask) & (y >= 130.0) & ((y - surround) >= 20.0)
         glare_mask |= glare_fringe
 
+    # Protect facial interiors (eye sclera, highlights, teeth) from wide paper-chip seeding
+    inside_face_box = np.zeros((h, w), dtype=bool)
+    if face_boxes:
+        for fb in face_boxes:
+            fx1 = max(0, int(math.floor(fb["x"] * w)))
+            fx2 = min(w, int(math.ceil((fb["x"] + fb["w"]) * w)))
+            fy1 = max(0, int(math.floor(fb["y"] * h)))
+            fy2 = min(h, int(math.ceil((fb["y"] + fb["h"]) * h)))
+            if fx2 > fx1 and fy2 > fy1:
+                inside_face_box[fy1:fy2, fx1:fx2] = True
+
     # Capture compact isolated white paper-chip / dust spots on dark/mid backdrops (wider than 4px scratches)
     chip_seed = (
-        (~scratch_mask) & (~glare_mask) & (~protected_sclera)
-        & (y >= 188.0) & (sat <= 0.15) & ((y - rm34) >= 95.0) & (rm34 <= 135.0)
+        (~scratch_mask) & (~glare_mask) & (~protected_sclera) & (~inside_face_box)
+        & (y >= 174.0) & (sat <= 0.18) & ((y - rm34) >= 72.0) & (rm34 <= 125.0)
     )
     chip_mask = np.zeros((h, w), dtype=bool)
     if chip_seed.any():
@@ -840,7 +1067,55 @@ def eradicate_scratches_and_stains(
                 chip_mask |= chip_fringe
             scratches_repaired += int(chip_mask.sum())
 
-    defect_mask = scratch_mask | stain_mask | glare_mask | chip_mask
+    # Pass 4: Compact high-chroma foreign red/blue ink marks sitting on or beside neutral light clothing
+    foreign_ink_mask = np.zeros((h, w), dtype=bool)
+    if is_colour:
+        rf_i = rgb[:, :, 0].astype(np.float32)
+        gf_i = rgb[:, :, 1].astype(np.float32)
+        bf_i = rgb[:, :, 2].astype(np.float32)
+        red_ex = rf_i - np.maximum(gf_i, bf_i)
+        blue_ex = bf_i - np.maximum(rf_i, gf_i)
+        sat_c_int = build_integral_image(sat)
+        ring_sat34 = ring_mean_map(sat_c_int, h, w, 12, 34)
+        ink_seed = (
+            (~scratch_mask) & (~glare_mask) & (~chip_mask) & (~inside_face_box)
+            & (rm34 >= 110.0) & (ring_sat34 <= 0.28)
+            & ((red_ex >= 42.0) | (blue_ex >= 42.0))
+        )
+        if ink_seed.any():
+            iy_c, ix_c = np.nonzero(ink_seed)
+            visited_ink = np.zeros((h, w), dtype=bool)
+            for sy, sx in zip(iy_c.tolist(), ix_c.tolist()):
+                if visited_ink[sy, sx]:
+                    continue
+                comp_i: List[Tuple[int, int]] = []
+                qi = deque([(sy, sx)])
+                visited_ink[sy, sx] = True
+                imin_x, imax_x, imin_y, imax_y = w, 0, h, 0
+                while qi:
+                    py, px = qi.popleft()
+                    comp_i.append((py, px))
+                    if px < imin_x: imin_x = px
+                    if px > imax_x: imax_x = px
+                    if py < imin_y: imin_y = py
+                    if py > imax_y: imax_y = py
+                    for ddy, ddx in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+                        ny, nx = py + ddy, px + ddx
+                        if 0 <= ny < h and 0 <= nx < w and not visited_ink[ny, nx] and ink_seed[ny, nx]:
+                            visited_ink[ny, nx] = True
+                            qi.append((ny, nx))
+                if 6 <= len(comp_i) <= 450 and (imax_x - imin_x + 1) <= 36 and (imax_y - imin_y + 1) <= 36:
+                    for py, px in comp_i:
+                        foreign_ink_mask[py, px] = True
+            if foreign_ink_mask.any():
+                for _ in range(2):
+                    ink_fringe = dilate_3x3(foreign_ink_mask) & (~foreign_ink_mask) & ((red_ex >= 18.0) | (blue_ex >= 18.0))
+                    if not ink_fringe.any():
+                        break
+                    foreign_ink_mask |= ink_fringe
+                stains_repaired += int(foreign_ink_mask.sum())
+
+    defect_mask = scratch_mask | stain_mask | glare_mask | chip_mask | foreign_ink_mask
     total_masked = int(defect_mask.sum())
     if total_masked == 0:
         return rgb.copy(), defect_mask, 0, 0
@@ -1086,10 +1361,184 @@ def calibrate_natural_skin_colourisation(
     return out
 
 
-def apply_inhouse_archival_polish(rgb: np.ndarray, is_colour: bool) -> np.ndarray:
+def neutralise_bright_garment_stains(
+    work: np.ndarray,
+    face_boxes: Optional[List[Dict[str, float]]] = None,
+) -> np.ndarray:
+    """
+    Remove brownish/greyish moisture stains on light neutral shirts & fabrics via low-frequency
+    local-vs-ring offset correction so crisp shirt stripes and weaves stay 100% intact.
+    """
+    h, w, _ = work.shape
+    if h < 96 or w < 96:
+        return work
+
+    r_f = np.clip(work[:, :, 0], 0.0, 255.0)
+    g_f = np.clip(work[:, :, 1], 0.0, 255.0)
+    b_f = np.clip(work[:, :, 2], 0.0, 255.0)
+    lum = (0.2126 * r_f + 0.7152 * g_f + 0.0722 * b_f).astype(np.float32)
+
+    sat_lum = build_integral_image(lum)
+    sat_r = build_integral_image(r_f)
+    sat_g = build_integral_image(g_f)
+    sat_b = build_integral_image(b_f)
+
+    loc_y = box_mean_map(sat_lum, h, w, 4)
+    loc_r = box_mean_map(sat_r, h, w, 4)
+    loc_g = box_mean_map(sat_g, h, w, 4)
+    loc_b = box_mean_map(sat_b, h, w, 4)
+
+    ring_y = ring_mean_map(sat_lum, h, w, 26, 62)
+    ring_r = ring_mean_map(sat_r, h, w, 26, 62)
+    ring_g = ring_mean_map(sat_g, h, w, 26, 62)
+    ring_b = ring_mean_map(sat_b, h, w, 26, 62)
+
+    max_ring = np.maximum(np.maximum(ring_r, ring_g), ring_b)
+    min_ring = np.minimum(np.minimum(ring_r, ring_g), ring_b)
+    ring_sat = np.where(max_ring > 1.0, (max_ring - min_ring) / np.maximum(1.0, max_ring), 0.0)
+
+    max_px = np.maximum(np.maximum(r_f, g_f), b_f)
+    min_px = np.minimum(np.minimum(r_f, g_f), b_f)
+    px_sat = np.where(max_px > 1.0, (max_px - min_px) / np.maximum(1.0, max_px), 0.0)
+    is_rich_warm_skin = (r_f >= 60.0) & (r_f > g_f) & (g_f >= b_f) & ((r_f - b_f) >= 34.0) & (px_sat >= 0.28)
+    not_face = np.ones((h, w), dtype=bool)
+    if face_boxes:
+        ny_g = (np.arange(h, dtype=np.float32) / max(1, h))[:, None]
+        nx_g = (np.arange(w, dtype=np.float32) / max(1, w))[None, :]
+        for fb in face_boxes:
+            cx = fb["x"] + fb["w"] * 0.5
+            cy = fb["y"] + fb["h"] * 0.5
+            rx = max(0.05, fb["w"] * 0.72)
+            ry = max(0.06, fb["h"] * 0.78)
+            not_face &= (((nx_g - cx) / rx) ** 2 + ((ny_g - cy) / ry) ** 2) > 1.0
+
+    delta_luma = ring_y - loc_y
+    stain_field = (
+        (ring_y >= 132.0)
+        & (ring_sat <= 0.24)
+        & (delta_luma >= 6.5)
+        & (delta_luma <= 68.0)
+        & (~is_rich_warm_skin)
+        & not_face
+    )
+    if not stain_field.any():
+        return work
+
+    alpha = np.where(stain_field, np.clip((delta_luma - 5.5) / 28.0, 0.0, 0.92), 0.0).astype(np.float32)
+    if HAS_CV2 and cv2 is not None:
+        alpha = cv2.GaussianBlur(alpha, (9, 9), 2.5)
+    alpha3 = alpha[:, :, None]
+
+    diff_rgb = np.stack([ring_r - loc_r, ring_g - loc_g, ring_b - loc_b], axis=2)
+    diff_rgb = np.clip(diff_rgb, -4.0, 62.0)
+    out = np.clip(work + alpha3 * diff_rgb, 0.0, 255.0)
+
+    # Neutral striped-shirt yellow/brown moisture cast cleaner (pulls warm smudge cast toward neutral shirt luma)
+    r_o = out[:, :, 0]
+    g_o = out[:, :, 1]
+    b_o = out[:, :, 2]
+    max_o = np.maximum(np.maximum(r_o, g_o), b_o)
+    min_o = np.minimum(np.minimum(r_o, g_o), b_o)
+    px_sat_o = np.where(max_o > 1.0, (max_o - min_o) / np.maximum(1.0, max_o), 0.0)
+    lum_o = (0.2126 * r_o + 0.7152 * g_o + 0.0722 * b_o)[:, :, None]
+    warm_cast = r_o - b_o
+    smudge_chroma = (
+        (ring_y >= 122.0)
+        & (ring_sat <= 0.22)
+        & (px_sat_o <= 0.28)
+        & (warm_cast > 6.5)
+        & (~is_rich_warm_skin)
+        & not_face
+    )
+    if smudge_chroma.any():
+        d_alpha = np.where(smudge_chroma, np.clip((warm_cast - 6.0) / 18.0, 0.0, 0.78), 0.0).astype(np.float32)
+        if HAS_CV2 and cv2 is not None:
+            d_alpha = cv2.GaussianBlur(d_alpha, (9, 9), 2.5)
+        da3 = d_alpha[:, :, None]
+        out = out * (1.0 - da3) + lum_o * da3
+
+    return np.clip(out, 0.0, 255.0)
+
+
+def apply_dark_channel_glare_dehaze(
+    work: np.ndarray,
+    p2: float,
+    face_boxes: Optional[List[Dict[str, float]]] = None,
+) -> np.ndarray:
+    """
+    Remove milky glass reflection veils in upper/shadow backgrounds using a dark-channel transmission
+    estimate while strictly locking expanded face boxes, warm skin, and neutral bright garments.
+    """
+    if not HAS_CV2 or cv2 is None:
+        return work
+    h, w, _ = work.shape
+    if h < 96 or w < 96:
+        return work
+
+    min_ch = work.min(axis=2)
+    upper_dark_p10 = float(np.percentile(min_ch[:max(1, h // 2), :], 10.0))
+    if p2 < 34.0 and upper_dark_p10 < 40.0:
+        return work
+
+    kernel = np.ones((15, 15), np.uint8)
+    dark_ch = cv2.erode(min_ch, kernel)
+    uh = max(1, int(h * 0.60))
+    u_dark = dark_ch[:uh, :]
+    thresh = float(np.percentile(u_dark, 85.0))
+    veil_mask = u_dark >= thresh
+    if int(veil_mask.sum()) < 16:
+        return work
+
+    u_work = work[:uh, :, :]
+    a_r = min(235.0, max(155.0, float(np.percentile(u_work[:, :, 0][veil_mask], 95.0))))
+    a_g = min(235.0, max(155.0, float(np.percentile(u_work[:, :, 1][veil_mask], 95.0))))
+    a_b = min(235.0, max(155.0, float(np.percentile(u_work[:, :, 2][veil_mask], 95.0))))
+    air = np.array([a_r, a_g, a_b], dtype=np.float32)
+
+    norm_min = (work / air[None, None, :]).min(axis=2)
+    t_raw = 1.0 - 0.70 * cv2.erode(norm_min, kernel)
+    t = cv2.GaussianBlur(t_raw.astype(np.float32), (41, 41), 0)
+    t = np.clip(t, 0.36, 1.0)
+
+    # Protect faces, warm skin & bright neutral garments completely from dehaze contrast darkening
+    protect = np.zeros((h, w), dtype=np.float32)
+    if face_boxes:
+        for fb in face_boxes:
+            px = max(6, int(round(fb["w"] * w * 0.15)))
+            py = max(6, int(round(fb["h"] * h * 0.15)))
+            fx1 = max(0, int(math.floor(fb["x"] * w)) - px)
+            fx2 = min(w, int(math.ceil((fb["x"] + fb["w"]) * w)) + px)
+            fy1 = max(0, int(math.floor(fb["y"] * h)) - py)
+            fy2 = min(h, int(math.ceil((fb["y"] + fb["h"]) * h)) + py)
+            if fx2 > fx1 and fy2 > fy1:
+                protect[fy1:fy2, fx1:fx2] = 1.0
+
+    r_f, g_f, b_f = work[:, :, 0], work[:, :, 1], work[:, :, 2]
+    max_c = np.maximum(np.maximum(r_f, g_f), b_f)
+    min_c = np.minimum(np.minimum(r_f, g_f), b_f)
+    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(1.0, max_c), 0.0)
+    lum = 0.2126 * r_f + 0.7152 * g_f + 0.0722 * b_f
+    is_skin = (r_f >= 55.0) & (r_f > g_f) & (g_f >= b_f) & ((r_f - b_f) >= 26.0)
+    is_bright_neutral = (lum >= 155.0) & (sat <= 0.24)
+    protect[(is_skin | is_bright_neutral)] = 1.0
+    protect = cv2.GaussianBlur(protect, (25, 25), 0)
+    t = t * (1.0 - protect) + 1.0 * protect
+
+    dehazed = np.clip((work - air[None, None, :]) / t[:, :, None] + air[None, None, :], 0.0, 255.0)
+    return np.clip(work * 0.38 + dehazed * 0.62, 0.0, 255.0)
+
+
+def apply_inhouse_archival_polish(
+    rgb: np.ndarray,
+    is_colour: bool,
+    face_boxes: Optional[List[Dict[str, float]]] = None,
+) -> np.ndarray:
     h, w, _ = rgb.shape
     y = compute_luma(rgb)
-    sample = y[::2, ::2].ravel()
+    iy0, iy1 = max(0, int(h * 0.15)), min(h, int(h * 0.85))
+    ix0, ix1 = max(0, int(w * 0.15)), min(w, int(w * 0.85))
+    interior_y = y[iy0:iy1, ix0:ix1] if (iy1 - iy0 >= 32 and ix1 - ix0 >= 32) else y
+    sample = interior_y[::2, ::2].ravel()
     if sample.size < 64:
         return rgb
     p2 = float(np.percentile(sample, 2.0))
@@ -1106,38 +1555,62 @@ def apply_inhouse_archival_polish(rgb: np.ndarray, is_colour: bool) -> np.ndarra
         neutral_cast = max(abs(m_r - m_gray), abs(m_g - m_gray), abs(m_b - m_gray))
 
     needs_wb = is_colour and neutral_cast >= 7.0 and m_r > 1.0 and m_g > 1.0 and m_b > 1.0
-    needs_dehaze = (p2 >= 42.0) and ((p98 - p2) < 168.0)
+    needs_dehaze = (p2 >= 34.0) and ((p98 - p2) < 176.0)
     if not needs_wb and not needs_dehaze:
         return rgb
 
     work = rgb.astype(np.float32)
 
     if needs_wb:
-        g_r = min(1.18, max(0.84, m_gray / max(1.0, m_r)))
-        g_g = min(1.18, max(0.84, m_gray / max(1.0, m_g)))
-        g_b = min(1.18, max(0.84, m_gray / max(1.0, m_b)))
+        g_r = min(1.26, max(0.78, m_gray / max(1.0, m_r)))
+        g_g = min(1.26, max(0.78, m_gray / max(1.0, m_g)))
+        g_b = min(1.26, max(0.78, m_gray / max(1.0, m_b)))
         wb_gain = np.array([
-            1.0 + 0.85 * (g_r - 1.0),
-            1.0 + 0.85 * (g_g - 1.0),
-            1.0 + 0.85 * (g_b - 1.0),
+            1.0 + 0.92 * (g_r - 1.0),
+            1.0 + 0.92 * (g_g - 1.0),
+            1.0 + 0.92 * (g_b - 1.0),
         ], dtype=np.float32)
         work = np.clip(work * wb_gain[None, None, :], 0.0, 255.0)
 
     if needs_dehaze:
-        shift = min(28.0, max(0.0, (p2 - 12.0) * 0.60))
-        scale = 246.0 / max(40.0, p98 - shift)
+        shift = min(36.0, max(0.0, (p2 - 8.0) * 0.72))
+        scale = 248.0 / max(40.0, p98 - shift)
         stretched = np.clip((work - shift) * scale, 0.0, 255.0)
-        work = np.clip(work * 0.52 + stretched * 0.48, 0.0, 255.0)
+        work = np.clip(work * 0.36 + stretched * 0.64, 0.0, 255.0)
 
-    # Halo-free 3x3 micro-detail unsharp mask (restores fabric & facial micro-texture without ringing)
+    if is_colour:
+        work = neutralise_bright_garment_stains(work, face_boxes)
+        work = apply_dark_channel_glare_dehaze(work, p2, face_boxes)
+
+    if HAS_CV2 and cv2 is not None:
+        w_u8 = np.clip(np.round(work), 0, 255).astype(np.uint8)
+        lab = cv2.cvtColor(w_u8, cv2.COLOR_RGB2LAB)
+        l_ch, a_ch, b_ch = cv2.split(lab)
+        clahe = cv2.createCLAHE(clipLimit=1.25, tileGridSize=(8, 8))
+        l_eq = clahe.apply(l_ch)
+        lab_eq = cv2.merge([l_eq, a_ch, b_ch])
+        clahe_rgb = cv2.cvtColor(lab_eq, cv2.COLOR_LAB2RGB).astype(np.float32)
+        clahe_blend = np.full((h, w, 1), 0.16, dtype=np.float32)
+        if face_boxes:
+            for fb in face_boxes:
+                pad_x = max(6, int(round(fb["w"] * w * 0.12)))
+                pad_y = max(6, int(round(fb["h"] * h * 0.12)))
+                fx1 = max(0, int(math.floor(fb["x"] * w)) - pad_x)
+                fx2 = min(w, int(math.ceil((fb["x"] + fb["w"]) * w)) + pad_x)
+                fy1 = max(0, int(math.floor(fb["y"] * h)) - pad_y)
+                fy2 = min(h, int(math.ceil((fb["y"] + fb["h"]) * h)) + pad_y)
+                if fx2 > fx1 and fy2 > fy1:
+                    clahe_blend[fy1:fy2, fx1:fx2, 0] = 0.0
+        work = np.clip(work * (1.0 - clahe_blend) + clahe_rgb * clahe_blend, 0.0, 255.0)
+
     padded = np.pad(work, ((1, 1), (1, 1), (0, 0)), mode="edge")
     blur3 = np.zeros_like(work)
     for dy in range(3):
         for dx in range(3):
             blur3 += padded[dy:dy + h, dx:dx + w, :]
     blur3 /= 9.0
-    detail = np.clip(work - blur3, -22.0, 22.0)
-    work = np.clip(work + 0.55 * detail, 0.0, 255.0)
+    detail = np.clip(work - blur3, -20.0, 20.0)
+    work = np.clip(work + 0.50 * detail, 0.0, 255.0)
 
     return np.clip(np.round(work), 0, 255).astype(np.uint8)
 
@@ -1172,6 +1645,12 @@ def cmd_preclean(args: argparse.Namespace) -> None:
             rgb = rgb[top:top + ch, left:left + cw].copy()
             face_boxes = remap_face_boxes_after_crop(face_boxes, old_w, old_h, left, top, cw, ch)
             border_trimmed = True
+        else:
+            framed, framed_rgb, remapped = detect_picture_frame_border(rgb, face_boxes)
+            if framed:
+                rgb = framed_rgb
+                face_boxes = remapped
+                border_trimmed = True
 
     h, w, _ = rgb.shape
     Image.fromarray(rgb, mode="RGB").save(args.orig_out, format="JPEG", quality=95)
@@ -1380,7 +1859,7 @@ def cmd_finalise(args: argparse.Namespace) -> None:
             if mean_sat_before < 0.14:
                 out_rgb = apply_deterministic_portrait_colourisation(out_y, face_boxes)
             else:
-                out_rgb = apply_inhouse_archival_polish(out_rgb, True)
+                out_rgb = apply_inhouse_archival_polish(out_rgb, True, face_boxes)
                 out_y = compute_luma(out_rgb)
                 lum3 = out_y[:, :, None]
                 out_f = lum3 + (out_rgb.astype(np.float32) - lum3) * 1.08

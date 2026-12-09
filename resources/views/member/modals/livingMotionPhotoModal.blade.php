@@ -734,8 +734,8 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
             if (loadSeq !== activePhotoLoadSeq) return;
             var target = (sourceImg && sourceImg.complete && sourceImg.naturalWidth > 0) ? sourceImg : photoSrc;
             Promise.race([
-                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(target, 8),
-                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 2000); })
+                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(target, 10),
+                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 2500); })
             ]).then(function (boxes) {
                 if (loadSeq !== activePhotoLoadSeq) return;
                 if (Array.isArray(boxes) && boxes.length >= 2) {
@@ -1067,12 +1067,23 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
         var modalFaceBoxPromise = window.AtgLivingMotionEngine
             && typeof window.AtgLivingMotionEngine.detectFaceBoxesFromImage === 'function'
             ? Promise.race([
-                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(sourceImg && sourceImg.src ? sourceImg : activePhotoUrl, 8),
-                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 1500); })
+                window.AtgLivingMotionEngine.detectFaceBoxesFromImage(sourceImg && sourceImg.src ? sourceImg : activePhotoUrl, 10),
+                new Promise(function (resolve) { setTimeout(function () { resolve([]); }, 2500); })
             ]).catch(function () { return []; })
             : Promise.resolve([]);
 
         return modalFaceBoxPromise.then(function (faceBoxes) {
+            var cleanModalFaces = Array.isArray(faceBoxes) ? faceBoxes : [];
+            var detectedFacesJson = (window.AtgLivingMotionEngine && typeof window.AtgLivingMotionEngine.formatDetectedFacesJson === 'function')
+                ? window.AtgLivingMotionEngine.formatDetectedFacesJson(cleanModalFaces)
+                : JSON.stringify(cleanModalFaces.map(function (b) {
+                    return {
+                        x: Number(b.x || 0),
+                        y: Number(b.y || 0),
+                        width: Number(b.width !== undefined ? b.width : (b.w || 0)),
+                        height: Number(b.height !== undefined ? b.height : (b.h || 0))
+                    };
+                }));
             return fetch('/api/heirloom/generate-video', {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -1089,7 +1100,8 @@ html.dark-mode .lm-photo-modal #lmModalFormatSelect {
                     image_source: getNormalisedPayload(isGroup),
                     motion_preset: activePreset,
                     group_photo: isGroup,
-                    face_boxes: Array.isArray(faceBoxes) ? faceBoxes : [],
+                    face_boxes: cleanModalFaces,
+                    detected_faces_json: detectedFacesJson,
                     output_format: chosenFormat,
                     tribute_text: tributeInput ? tributeInput.value.trim() : '',
                     audio_base64: ownVoiceBase64,

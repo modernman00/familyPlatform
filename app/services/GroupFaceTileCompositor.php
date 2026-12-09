@@ -10,16 +10,28 @@ namespace App\services;
  */
 final class GroupFaceTileCompositor extends \Src\Media\LivingMotion\GroupFaceTileCompositor
 {
-    public const MAX_FACE_TILES = 8;
-    public const MAX_GROUP_TILE_FACES = 8;
+    public const MAX_FACE_TILES = 10;
+    public const MAX_GROUP_TILE_FACES = 10;
 
     /**
-     * Sanitise, clamp, deduplicate (IoU > 0.55), sort left-to-right, and cap up to 8 normalized [0..1] face boxes.
+     * Sanitise, clamp, deduplicate (IoU > 0.55), sort left-to-right, and cap up to 10 normalized [0..1] face boxes.
+     * Supports array items ({x, y, w, h}, {x, y, width, height}, or [x, y, w, h]) and JSON strings.
      *
      * @return list<array{x: float, y: float, w: float, h: float}>
      */
     public static function sanitiseFaceBoxes(mixed $raw): array
     {
+        if (is_string($raw)) {
+            $trimmed = trim($raw);
+            if ($trimmed === '') {
+                return [];
+            }
+            $decoded = json_decode($trimmed, true);
+            if (!is_array($decoded)) {
+                return [];
+            }
+            $raw = $decoded;
+        }
         if (!is_array($raw) || empty($raw)) {
             return [];
         }
@@ -30,10 +42,10 @@ final class GroupFaceTileCompositor extends \Src\Media\LivingMotion\GroupFaceTil
             if (!is_array($item)) {
                 continue;
             }
-            $rx = $item['x'] ?? null;
-            $ry = $item['y'] ?? null;
-            $rw = $item['w'] ?? null;
-            $rh = $item['h'] ?? null;
+            $rx = $item['x'] ?? ($item[0] ?? null);
+            $ry = $item['y'] ?? ($item[1] ?? null);
+            $rw = $item['w'] ?? ($item['width'] ?? ($item[2] ?? null));
+            $rh = $item['h'] ?? ($item['height'] ?? ($item[3] ?? null));
             if (!is_numeric($rx) || !is_numeric($ry) || !is_numeric($rw) || !is_numeric($rh)) {
                 continue;
             }

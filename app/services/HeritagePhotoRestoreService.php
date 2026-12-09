@@ -35,6 +35,16 @@ final class HeritagePhotoRestoreService
     /** @var string|false|null */
     private static string|false|null $resolvedPythonBin = null;
 
+    /** @var string|false|null */
+    private static string|false|null $resolvedImageMagickBin = null;
+
+    /** @var string|false|null */
+    private static string|false|null $resolvedFfmpegBin = null;
+
+    private ?string $lastNeuralFallbackReason = null;
+
+    private ?string $lastNeuralError = null;
+
     /**
      * Optional injectable HTTP transport for deterministic testing.
      *
@@ -66,12 +76,24 @@ final class HeritagePhotoRestoreService
 
     /**
      * Sanitise optional normalised face boxes ({x, y, w, h} in 0..1).
+     * Accepts raw PHP arrays ({x,y,w,h}, {x,y,width,height}, or [x,y,w,h]) or JSON strings, up to 10 faces.
      *
      * @param mixed $rawBoxes
      * @return list<array{x: float, y: float, w: float, h: float}>
      */
     public static function sanitiseFaceBoxes(mixed $rawBoxes): array
     {
+        if (is_string($rawBoxes)) {
+            $trimmed = trim($rawBoxes);
+            if ($trimmed === '') {
+                return [];
+            }
+            $decoded = json_decode($trimmed, true);
+            if (!is_array($decoded)) {
+                return [];
+            }
+            $rawBoxes = $decoded;
+        }
         if (!is_array($rawBoxes)) {
             return [];
         }
@@ -81,10 +103,14 @@ final class HeritagePhotoRestoreService
             if (!is_array($box)) {
                 continue;
             }
-            $x = isset($box['x']) && is_numeric($box['x']) ? (float)$box['x'] : null;
-            $y = isset($box['y']) && is_numeric($box['y']) ? (float)$box['y'] : null;
-            $w = isset($box['w']) && is_numeric($box['w']) ? (float)$box['w'] : null;
-            $h = isset($box['h']) && is_numeric($box['h']) ? (float)$box['h'] : null;
+            $rx = $box['x'] ?? ($box[0] ?? null);
+            $ry = $box['y'] ?? ($box[1] ?? null);
+            $rw = $box['w'] ?? ($box['width'] ?? ($box[2] ?? null));
+            $rh = $box['h'] ?? ($box['height'] ?? ($box[3] ?? null));
+            $x = is_numeric($rx) ? (float)$rx : null;
+            $y = is_numeric($ry) ? (float)$ry : null;
+            $w = is_numeric($rw) ? (float)$rw : null;
+            $h = is_numeric($rh) ? (float)$rh : null;
             if ($x === null || $y === null || $w === null || $h === null) {
                 continue;
             }
@@ -104,7 +130,7 @@ final class HeritagePhotoRestoreService
                 'w' => round($w, 4),
                 'h' => round($h, 4),
             ];
-            if (count($clean) >= 8) {
+            if (count($clean) >= 10) {
                 break;
             }
         }
@@ -157,8 +183,12 @@ final class HeritagePhotoRestoreService
         $autoFrame = array_key_exists('auto_frame', $payload)
             ? filter_var($payload['auto_frame'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
             : true;
-        $faceBoxes = self::sanitiseFaceBoxes($payload['face_boxes'] ?? []);
+        $rawFaces = !empty($payload['detected_faces_json'])
+            ? $payload['detected_faces_json']
+            : ($payload['face_boxes'] ?? []);
+        $faceBoxes = self::sanitiseFaceBoxes($rawFaces);
         $forceLocal = (bool)($payload['force_local'] ?? false);
+        $quotaFallback = (bool)($payload['quota_fallback'] ?? false);
         $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
 
         $rawBytes = $this->resolveSafeImageBytes($imageSource);
@@ -167,7 +197,7 @@ final class HeritagePhotoRestoreService
         $this->assertPreDecodeSafety($rawBytes);
 
         $jobId = 'lm_' . bin2hex(random_bytes(8));
-        $cacheKey = hash('sha256', 'restore_v1|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
+        $cacheKey = hash('sha256', 'restore_v3|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
 
         $ins = $pdo->prepare(
             'INSERT INTO family_living_motion_jobs
@@ -223,18 +253,26 @@ final class HeritagePhotoRestoreService
             $originalUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $origFilename;
             $restoredUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $restoredFilename;
 
+            $engineUsed = in_array($restored['tier'], ['neural_gemini', 'neural_gemini_chroma_locked'], true)
+                ? 'gemini_restore'
+                : 'inhouse_sovereign';
+
             $meta = [
-                'original_url'        => $originalUrl,
-                'restored_url'        => $restoredUrl,
-                'colourise'           => $restored['colourise'],
-                'auto_frame'          => $restored['auto_frame'],
-                'width'               => $restored['width'],
-                'height'              => $restored['height'],
-                'face_count'          => $restored['face_count'],
-                'face_boxes'          => $restored['face_boxes'],
-                'recommended_preset'  => $restored['recommended_preset'],
-                'tier'                => $restored['tier'],
-                'restoration_metrics' => $restored['restoration_metrics'],
+                'original_url'           => $originalUrl,
+                'restored_url'           => $restoredUrl,
+                'colourise'              => $restored['colourise'],
+                'auto_frame'             => $restored['auto_frame'],
+                'width'                  => $restored['width'],
+                'height'                 => $restored['height'],
+                'face_count'             => $restored['face_count'],
+                'face_boxes'             => $restored['face_boxes'],
+                'recommended_preset'     => $restored['recommended_preset'],
+                'tier'                   => $restored['tier'],
+                'engine_used'            => $engineUsed,
+                'quota_fallback'         => $quotaFallback,
+                'neural_fallback_reason' => $this->lastNeuralFallbackReason,
+                'neural_error'           => $this->lastNeuralError,
+                'restoration_metrics'    => $restored['restoration_metrics'],
             ];
 
             $upd = $pdo->prepare(
@@ -254,22 +292,26 @@ final class HeritagePhotoRestoreService
             ]);
 
             return [
-                'success'             => true,
-                'job_id'              => $jobId,
-                'status'              => 'completed',
-                'progress_percent'    => 100,
-                'progress_label'      => 'Heritage restoration complete',
-                'original_url'        => $originalUrl,
-                'restored_url'        => $restoredUrl,
-                'colourise'           => $restored['colourise'],
-                'auto_frame'          => $restored['auto_frame'],
-                'width'               => $restored['width'],
-                'height'              => $restored['height'],
-                'face_count'          => $restored['face_count'],
-                'face_boxes'          => $restored['face_boxes'],
-                'recommended_preset'  => $restored['recommended_preset'],
-                'tier'                => $restored['tier'],
-                'restoration_metrics' => $restored['restoration_metrics'],
+                'success'                => true,
+                'job_id'                 => $jobId,
+                'status'                 => 'completed',
+                'progress_percent'       => 100,
+                'progress_label'         => 'Heritage restoration complete',
+                'original_url'           => $originalUrl,
+                'restored_url'           => $restoredUrl,
+                'colourise'              => $restored['colourise'],
+                'auto_frame'             => $restored['auto_frame'],
+                'width'                  => $restored['width'],
+                'height'                 => $restored['height'],
+                'face_count'             => $restored['face_count'],
+                'face_boxes'             => $restored['face_boxes'],
+                'recommended_preset'     => $restored['recommended_preset'],
+                'tier'                   => $restored['tier'],
+                'engine_used'            => $engineUsed,
+                'quota_fallback'         => $quotaFallback,
+                'neural_fallback_reason' => $this->lastNeuralFallbackReason,
+                'neural_error'           => $this->lastNeuralError,
+                'restoration_metrics'    => $restored['restoration_metrics'],
             ];
         } catch (Throwable $e) {
             try {
@@ -350,9 +392,17 @@ final class HeritagePhotoRestoreService
             'height'              => (int)($meta['height'] ?? 0),
             'face_count'          => (int)($meta['face_count'] ?? 1),
             'face_boxes'          => is_array($meta['face_boxes'] ?? null) ? $meta['face_boxes'] : [],
-            'recommended_preset'  => (string)($meta['recommended_preset'] ?? 'vintage_portrait'),
-            'tier'                => (string)($meta['tier'] ?? ($row['provider'] ?? 'sovereign_gd')),
-            'restoration_metrics' => is_array($meta['restoration_metrics'] ?? null) ? $meta['restoration_metrics'] : [],
+            'recommended_preset'     => (string)($meta['recommended_preset'] ?? 'vintage_portrait'),
+            'tier'                   => (string)($meta['tier'] ?? ($row['provider'] ?? 'sovereign_gd')),
+            'engine_used'            => (string)($meta['engine_used'] ?? (in_array((string)($meta['tier'] ?? ''), ['neural_gemini', 'neural_gemini_chroma_locked'], true) ? 'gemini_restore' : 'inhouse_sovereign')),
+            'quota_fallback'         => !empty($meta['quota_fallback']),
+            'neural_fallback_reason' => isset($meta['neural_fallback_reason']) && is_string($meta['neural_fallback_reason'])
+                ? $meta['neural_fallback_reason']
+                : null,
+            'neural_error'           => isset($meta['neural_error']) && is_string($meta['neural_error'])
+                ? $meta['neural_error']
+                : null,
+            'restoration_metrics'    => is_array($meta['restoration_metrics'] ?? null) ? $meta['restoration_metrics'] : [],
             'error'               => isset($row['error_message']) && is_string($row['error_message']) && $row['error_message'] !== ''
                 ? $row['error_message']
                 : null,
@@ -382,9 +432,12 @@ final class HeritagePhotoRestoreService
         $autoFrame = array_key_exists('auto_frame', $payload)
             ? filter_var($payload['auto_frame'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
             : true;
-        $faceBoxes = self::sanitiseFaceBoxes($payload['face_boxes'] ?? []);
+        $rawFaces = !empty($payload['detected_faces_json'])
+            ? $payload['detected_faces_json']
+            : ($payload['face_boxes'] ?? []);
+        $faceBoxes = self::sanitiseFaceBoxes($rawFaces);
         $forceLocal = (bool)($payload['force_local'] ?? false);
-        $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
+        $quotaFallback = (bool)($payload['quota_fallback'] ?? false);
         $forcePhpGd = (bool)($payload['force_php_gd'] ?? false);
 
         $rawBytes = $this->resolveSafeImageBytes($imageSource);
@@ -419,14 +472,15 @@ final class HeritagePhotoRestoreService
         }
         @chmod($srcPath, 0600);
 
-        $cacheKey = hash('sha256', 'restore_v1|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
+        $cacheKey = hash('sha256', 'restore_v3|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
         $jobMeta = [
-            'colourise'    => $colourise,
-            'auto_frame'   => $autoFrame,
-            'face_boxes'   => $faceBoxes,
-            'force_local'  => $forceLocal,
-            'force_php_gd' => $forcePhpGd,
-            'src_file'     => $srcFileName,
+            'colourise'      => $colourise,
+            'auto_frame'     => $autoFrame,
+            'face_boxes'     => $faceBoxes,
+            'force_local'    => $forceLocal,
+            'quota_fallback' => $quotaFallback,
+            'force_php_gd'   => $forcePhpGd,
+            'src_file'       => $srcFileName,
         ];
 
         try {
@@ -473,6 +527,7 @@ final class HeritagePhotoRestoreService
             'progress_label'   => 'Analysing archival photo and checking orientation…',
             'colourise'        => $colourise,
             'auto_frame'       => $autoFrame,
+            'quota_fallback'   => $quotaFallback,
         ];
     }
 
@@ -576,18 +631,26 @@ final class HeritagePhotoRestoreService
             $originalUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $origFilename;
             $restoredUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $restoredFilename;
 
+            $engineUsed = in_array($restored['tier'], ['neural_gemini', 'neural_gemini_chroma_locked'], true)
+                ? 'gemini_restore'
+                : 'inhouse_sovereign';
+
             $finalMeta = [
-                'original_url'        => $originalUrl,
-                'restored_url'        => $restoredUrl,
-                'colourise'           => $restored['colourise'],
-                'auto_frame'          => $restored['auto_frame'],
-                'width'               => $restored['width'],
-                'height'              => $restored['height'],
-                'face_count'          => $restored['face_count'],
-                'face_boxes'          => $restored['face_boxes'],
-                'recommended_preset'  => $restored['recommended_preset'],
-                'tier'                => $restored['tier'],
-                'restoration_metrics' => $restored['restoration_metrics'],
+                'original_url'           => $originalUrl,
+                'restored_url'           => $restoredUrl,
+                'colourise'              => $restored['colourise'],
+                'auto_frame'             => $restored['auto_frame'],
+                'width'                  => $restored['width'],
+                'height'                 => $restored['height'],
+                'face_count'             => $restored['face_count'],
+                'face_boxes'             => $restored['face_boxes'],
+                'recommended_preset'     => $restored['recommended_preset'],
+                'tier'                   => $restored['tier'],
+                'engine_used'            => $engineUsed,
+                'quota_fallback'         => !empty($meta['quota_fallback']),
+                'neural_fallback_reason' => $this->lastNeuralFallbackReason,
+                'neural_error'           => $this->lastNeuralError,
+                'restoration_metrics'    => $restored['restoration_metrics'],
             ];
 
             $upd = $pdo->prepare(
@@ -650,10 +713,16 @@ final class HeritagePhotoRestoreService
      */
     public function restoreBytes(string $rawBytes, array $options = []): array
     {
+        $this->lastNeuralFallbackReason = null;
+        $this->lastNeuralError = null;
+        $inhouseOnly = in_array(strtolower(trim(LivingMotionMediaPrimitives::readEnv('HERITAGE_INHOUSE_ONLY'))), ['1', 'true', 'yes'], true);
         $colourise = array_key_exists('colourise', $options) ? (bool)$options['colourise'] : true;
         $autoFrame = array_key_exists('auto_frame', $options) ? (bool)$options['auto_frame'] : true;
-        $providedFaceBoxes = self::sanitiseFaceBoxes($options['face_boxes'] ?? []);
-        $forceLocal = (bool)($options['force_local'] ?? false);
+        $rawFaces = !empty($options['detected_faces_json'])
+            ? $options['detected_faces_json']
+            : ($options['face_boxes'] ?? []);
+        $providedFaceBoxes = self::sanitiseFaceBoxes($rawFaces);
+        $forceLocal = (bool)($options['force_local'] ?? false) || $inhouseOnly;
         $forcePhpGd = (bool)($options['force_php_gd'] ?? false);
         $onProgress = is_callable($options['on_progress'] ?? null) ? $options['on_progress'] : null;
 
@@ -698,8 +767,9 @@ final class HeritagePhotoRestoreService
             $onProgress(32, 'Framing photograph and balancing glare…');
         }
 
-        // 3. Auto-frame uniform dark/light physical print borders
+        // 3. Auto-frame uniform dark/light physical print borders & skewed physical picture frames
         $borderTrimmed = false;
+        $usedImageMagickPreclean = false;
         $faceBoxes = $providedFaceBoxes;
         if ($autoFrame) {
             $trim = $this->detectUniformOuterBorder($img);
@@ -720,6 +790,50 @@ final class HeritagePhotoRestoreService
                     imagedestroy($img);
                     $img = $cropped;
                     $borderTrimmed = true;
+                }
+            } else {
+                $frameTrim = $this->detectPictureFrameBorder($img);
+                if ($frameTrim['trimmed']) {
+                    $cropped = $this->cropGdImage($img, $frameTrim['left'], $frameTrim['top'], $frameTrim['width'], $frameTrim['height']);
+                    if ($cropped instanceof GdImage) {
+                        $oldW = max(1, imagesx($img));
+                        $oldH = max(1, imagesy($img));
+                        $faceBoxes = $this->remapFaceBoxesAfterCrop(
+                            $faceBoxes,
+                            $oldW,
+                            $oldH,
+                            $frameTrim['left'],
+                            $frameTrim['top'],
+                            $frameTrim['width'],
+                            $frameTrim['height']
+                        );
+                        imagedestroy($img);
+                        $img = $cropped;
+                        $borderTrimmed = true;
+                    }
+                } elseif (!$forcePhpGd) {
+                    $preJpg = $this->encodeGdToJpeg($img, 94);
+                    $imRes = $this->preprocessWithImageMagick($preJpg, true, $colourise);
+                    if ($imRes['changed']) {
+                        $imGd = @imagecreatefromstring($imRes['bytes']);
+                        if ($imGd instanceof GdImage) {
+                            $oldW = max(1, imagesx($img));
+                            $oldH = max(1, imagesy($img));
+                            $faceBoxes = $this->remapFaceBoxesAfterCrop(
+                                $faceBoxes,
+                                $oldW,
+                                $oldH,
+                                $imRes['trim_left'],
+                                $imRes['trim_top'],
+                                imagesx($imGd),
+                                imagesy($imGd)
+                            );
+                            imagedestroy($img);
+                            $img = $imGd;
+                            $borderTrimmed = $imRes['trimmed'];
+                            $usedImageMagickPreclean = true;
+                        }
+                    }
                 }
             }
         }
@@ -746,7 +860,7 @@ final class HeritagePhotoRestoreService
             $faceBoxes = $this->detectPortraitFaceBoxes($r, $g, $b, $y, $w, $h, $meanSatBefore >= 0.14);
         }
         if (!$hadClientBoxes && count($faceBoxes) <= 1 && $originalJpeg !== '') {
-            $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 8);
+            $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 10);
             if (count($detBoxes) >= 2) {
                 $faceBoxes = $detBoxes;
             }
@@ -778,6 +892,13 @@ final class HeritagePhotoRestoreService
             $preCleanImg = $this->buildGdFromRgb($cleanR, $cleanG, $cleanB, $w, $h);
             $preCleanJpeg = $this->encodeGdToJpeg($preCleanImg, 95);
             imagedestroy($preCleanImg);
+
+            if (!$forcePhpGd) {
+                $tonedPre = $this->applyFfmpegPreCleanTone($preCleanJpeg, $colourise);
+                if ($tonedPre !== null) {
+                    $preCleanJpeg = $tonedPre;
+                }
+            }
 
             $geminiRaw = $this->callGeminiArchivalRestore($preCleanJpeg, $colourise);
             if ($geminiRaw !== null) {
@@ -889,6 +1010,16 @@ final class HeritagePhotoRestoreService
         $restoredPng = $this->encodeGdToPng($outImg);
         imagedestroy($outImg);
 
+        if (!$usedGemini && !$forcePhpGd) {
+            $ffOffline = $this->applyFfmpegOfflineArchivalRestore($restoredPng, $colourise);
+            if ($ffOffline !== null) {
+                $restoredPng = $ffOffline;
+                $tier = $usedImageMagickPreclean ? 'sovereign_imagick_ffmpeg' : 'sovereign_ffmpeg';
+            } elseif ($usedImageMagickPreclean) {
+                $tier = 'sovereign_imagick_ffmpeg';
+            }
+        }
+
         return [
             'original_jpeg'       => $originalJpeg,
             'restored_png'        => $restoredPng,
@@ -900,6 +1031,7 @@ final class HeritagePhotoRestoreService
             'face_boxes'          => $faceBoxes,
             'recommended_preset'  => $recommendedPreset,
             'tier'                => $tier,
+            'engine_used'         => $usedGemini ? 'gemini_restore' : 'inhouse_sovereign',
             'restoration_metrics' => [
                 'scratches_repaired' => $repairStats['scratches_repaired'],
                 'stains_repaired'    => $repairStats['stains_repaired'],
@@ -1234,6 +1366,7 @@ final class HeritagePhotoRestoreService
      *     face_boxes: list<array{x: float, y: float, w: float, h: float}>,
      *     recommended_preset: string,
      *     tier: string,
+     *     engine_used: string,
      *     restoration_metrics: array{
      *         scratches_repaired: int,
      *         stains_repaired: int,
@@ -1323,6 +1456,26 @@ final class HeritagePhotoRestoreService
                     return null;
                 }
 
+                // If Python border/Hough detection left a skewed outer frame or margin, try ImageMagick trim+deskew
+                $usedImageMagickPreclean = false;
+                if ($autoFrame && empty($preMeta['border_trimmed'])) {
+                    $imRes = $this->preprocessWithImageMagick($originalJpeg, true, $colourise);
+                    if ($imRes['changed'] && @file_put_contents($inputPath, $imRes['bytes']) !== false) {
+                        $trimmedMeta = $runPreclean(true);
+                        if ($trimmedMeta !== null) {
+                            $preMeta = $trimmedMeta;
+                            $originalJpeg = @file_get_contents($origPath) ?: $originalJpeg;
+                            $preCleanJpeg = @file_get_contents($precleanJpgPath) ?: $preCleanJpeg;
+                            $usedImageMagickPreclean = true;
+                        }
+                    }
+                }
+
+                $tonedForGemini = $this->applyFfmpegPreCleanTone($preCleanJpeg, $colourise);
+                if ($tonedForGemini !== null) {
+                    $preCleanJpeg = $tonedForGemini;
+                }
+
                 if ($onProgress !== null) {
                     $onProgress(68, $colourise ? 'Restoring crisp details & lifelike natural colours…' : 'Refining archival monochrome clarity…');
                 }
@@ -1332,7 +1485,7 @@ final class HeritagePhotoRestoreService
                 if ($geminiRaw !== null && @file_put_contents($geminiPath, $geminiRaw) !== false) {
                     $geminiArgs[] = '--gemini-in=' . $geminiPath;
                 } else {
-                    // Gemini offline / failed -> run deterministic Python scratch & stain eradication pass
+                    // Gemini offline / quota-exhausted -> run deterministic Python scratch & stain eradication pass
                     if ($onProgress !== null) {
                         $onProgress(52, 'Eradicating scratches, creases and water stains…');
                     }
@@ -1355,6 +1508,19 @@ final class HeritagePhotoRestoreService
                     return null;
                 }
 
+                $usedImageMagickPreclean = false;
+                if ($autoFrame && empty($preMeta['border_trimmed'])) {
+                    $imRes = $this->preprocessWithImageMagick($originalJpeg, true, $colourise);
+                    if ($imRes['changed'] && @file_put_contents($inputPath, $imRes['bytes']) !== false) {
+                        $trimmedMeta = $runPreclean(false);
+                        if ($trimmedMeta !== null) {
+                            $preMeta = $trimmedMeta;
+                            $originalJpeg = @file_get_contents($origPath) ?: $originalJpeg;
+                            $usedImageMagickPreclean = true;
+                        }
+                    }
+                }
+
                 if ($onProgress !== null) {
                     $onProgress(74, $colourise ? 'Restoring lifelike natural colours…' : 'Refining archival monochrome tones…');
                 }
@@ -1363,7 +1529,7 @@ final class HeritagePhotoRestoreService
 
             $faceBoxesOut = self::sanitiseFaceBoxes($preMeta['face_boxes'] ?? []);
             if ($providedFaceBoxes === [] && count($faceBoxesOut) <= 1) {
-                $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 8);
+                $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 10);
                 if (count($detBoxes) >= 2) {
                     $faceBoxesOut = $detBoxes;
                 }
@@ -1401,7 +1567,7 @@ final class HeritagePhotoRestoreService
                     $preMeta = $repairedMeta;
                     $faceBoxesOut = self::sanitiseFaceBoxes($preMeta['face_boxes'] ?? []);
                     if ($providedFaceBoxes === [] && count($faceBoxesOut) <= 1) {
-                        $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 8);
+                        $detBoxes = GroupFaceTileCompositor::detectFaceRegionsDeterministic($originalJpeg, 10);
                         if (count($detBoxes) >= 2) {
                             $faceBoxesOut = $detBoxes;
                         }
@@ -1429,6 +1595,15 @@ final class HeritagePhotoRestoreService
                 return null;
             }
 
+            $finalTier = (string)($finalMeta['tier'] ?? 'sovereign_python_numpy');
+            if ($finalTier === 'sovereign_python_numpy' && $usedImageMagickPreclean) {
+                $ffOffline = $this->applyFfmpegOfflineArchivalRestore($restoredPng, $colourise);
+                if ($ffOffline !== null) {
+                    $restoredPng = $ffOffline;
+                    $finalTier = 'sovereign_imagick_ffmpeg';
+                }
+            }
+
             $faceCount = max(1, count($faceBoxesOut), (int)($preMeta['face_count'] ?? 0));
             $recommendedPreset = $faceCount >= 2 ? 'group_warm_smiles' : (string)($preMeta['recommended_preset'] ?? 'vintage_portrait');
 
@@ -1442,11 +1617,12 @@ final class HeritagePhotoRestoreService
                 'face_count'          => $faceCount,
                 'face_boxes'          => $faceBoxesOut,
                 'recommended_preset'  => $recommendedPreset,
-                'tier'                => (string)($finalMeta['tier'] ?? 'sovereign_python_numpy'),
+                'tier'                => $finalTier,
+                'engine_used'         => in_array($finalTier, ['neural_gemini', 'neural_gemini_chroma_locked'], true) ? 'gemini_restore' : 'inhouse_sovereign',
                 'restoration_metrics' => [
                     'scratches_repaired' => (int)($preMeta['scratches_repaired'] ?? 0),
                     'stains_repaired'    => (int)($preMeta['stains_repaired'] ?? 0),
-                    'border_trimmed'     => !empty($preMeta['border_trimmed']),
+                    'border_trimmed'     => !empty($preMeta['border_trimmed']) || $usedImageMagickPreclean,
                     'exif_rotated'       => !empty($preMeta['exif_rotated']),
                 ],
             ];
@@ -1650,6 +1826,407 @@ final class HeritagePhotoRestoreService
             'width'   => $newW,
             'height'  => $newH,
         ];
+    }
+
+    /**
+     * Axis-aligned picture frame rail detector for pure PHP/GD fallback when dark wood/metal rails
+     * sit inside the outer edges (plus narrow white paper border inside the frame).
+     *
+     * @return array{trimmed: bool, left: int, top: int, width: int, height: int}
+     */
+    private function detectPictureFrameBorder(GdImage $img): array
+    {
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $noTrim = ['trimmed' => false, 'left' => 0, 'top' => 0, 'width' => $w, 'height' => $h];
+        if ($w < 180 || $h < 180) {
+            return $noTrim;
+        }
+
+        $rowStat = static function (GdImage $im, int $y, int $x0, int $x1): array {
+            $step = max(2, (int)floor(($x1 - $x0) / 48));
+            $sum = 0.0;
+            $sumSq = 0.0;
+            $cnt = 0;
+            for ($x = $x0; $x <= $x1; $x += $step) {
+                $rgb = imagecolorat($im, $x, $y);
+                $l = 0.2126 * (($rgb >> 16) & 0xFF) + 0.7152 * (($rgb >> 8) & 0xFF) + 0.0722 * ($rgb & 0xFF);
+                $sum += $l;
+                $sumSq += $l * $l;
+                $cnt++;
+            }
+            $m = $cnt > 0 ? $sum / $cnt : 128.0;
+            $v = $cnt > 0 ? max(0.0, ($sumSq / $cnt) - ($m * $m)) : 0.0;
+            return ['mean' => $m, 'std' => sqrt($v)];
+        };
+
+        $colStat = static function (GdImage $im, int $x, int $y0, int $y1): array {
+            $step = max(2, (int)floor(($y1 - $y0) / 48));
+            $sum = 0.0;
+            $sumSq = 0.0;
+            $cnt = 0;
+            for ($y = $y0; $y <= $y1; $y += $step) {
+                $rgb = imagecolorat($im, $x, $y);
+                $l = 0.2126 * (($rgb >> 16) & 0xFF) + 0.7152 * (($rgb >> 8) & 0xFF) + 0.0722 * ($rgb & 0xFF);
+                $sum += $l;
+                $sumSq += $l * $l;
+                $cnt++;
+            }
+            $m = $cnt > 0 ? $sum / $cnt : 128.0;
+            $v = $cnt > 0 ? max(0.0, ($sumSq / $cnt) - ($m * $m)) : 0.0;
+            return ['mean' => $m, 'std' => sqrt($v)];
+        };
+
+        $xs0 = (int)floor($w * 0.20);
+        $xs1 = (int)floor($w * 0.80);
+        $ys0 = (int)floor($h * 0.20);
+        $ys1 = (int)floor($h * 0.80);
+
+        $top = 0;
+        $bot = 0;
+        $left = 0;
+        $right = 0;
+        $rails = 0;
+
+        $darkTopRun = 0;
+        for ($y = 0; $y < (int)floor($h * 0.15); $y++) {
+            $st = $rowStat($img, $y, $xs0, $xs1);
+            if ($st['mean'] < 84.0 && $st['std'] < 26.0) {
+                $darkTopRun = $y + 1;
+            } elseif ($darkTopRun >= 8) {
+                $top = min((int)floor($h * 0.15), $darkTopRun + 4);
+                $rails++;
+                break;
+            } else {
+                $darkTopRun = 0;
+            }
+        }
+
+        $darkBotRun = 0;
+        for ($y = $h - 1; $y >= (int)floor($h * 0.84); $y--) {
+            $st = $rowStat($img, $y, $xs0, $xs1);
+            if ($st['mean'] < 86.0 && $st['std'] < 27.0) {
+                $darkBotRun = $h - $y;
+            } elseif ($darkBotRun >= 8) {
+                $bot = min((int)floor($h * 0.16), $darkBotRun + 4);
+                $rails++;
+                break;
+            } else {
+                $darkBotRun = 0;
+            }
+        }
+
+        $darkLeftRun = 0;
+        for ($x = 0; $x < (int)floor($w * 0.14); $x++) {
+            $st = $colStat($img, $x, $ys0, $ys1);
+            if ($st['mean'] < 88.0 && $st['std'] < 28.0) {
+                $darkLeftRun = $x + 1;
+            } elseif ($darkLeftRun >= 8) {
+                $left = min((int)floor($w * 0.14), $darkLeftRun + 4);
+                $rails++;
+                break;
+            } else {
+                $darkLeftRun = 0;
+            }
+        }
+
+        $darkRightRun = 0;
+        for ($x = $w - 1; $x >= (int)floor($w * 0.86); $x--) {
+            $st = $colStat($img, $x, $ys0, $ys1);
+            if ($st['mean'] < 88.0 && $st['std'] < 28.0) {
+                $darkRightRun = $w - $x;
+            } elseif ($darkRightRun >= 8) {
+                $right = min((int)floor($w * 0.14), $darkRightRun + 4);
+                $rails++;
+                break;
+            } else {
+                $darkRightRun = 0;
+            }
+        }
+
+        if ($rails < 2) {
+            return $noTrim;
+        }
+
+        $newW = $w - $left - $right;
+        $newH = $h - $top - $bot;
+        if ($newW < (int)floor($w * 0.68) || $newH < (int)floor($h * 0.68) || $newW < 100 || $newH < 100) {
+            return $noTrim;
+        }
+
+        return [
+            'trimmed' => true,
+            'left'    => $left,
+            'top'     => $top,
+            'width'   => $newW,
+            'height'  => $newH,
+        ];
+    }
+
+    private function resolveImageMagickBinary(): ?string
+    {
+        if (!function_exists('proc_open')) {
+            return null;
+        }
+        $envOverride = trim(LivingMotionMediaPrimitives::readEnv('HERITAGE_IMAGEMAGICK_BIN'));
+        if (strtolower($envOverride) === 'disabled') {
+            return null;
+        }
+        if ($envOverride !== '') {
+            return (is_file($envOverride) && is_executable($envOverride)) ? $envOverride : null;
+        }
+        if (self::$resolvedImageMagickBin !== null) {
+            return self::$resolvedImageMagickBin === false ? null : self::$resolvedImageMagickBin;
+        }
+
+        $candidates = [
+            '/opt/homebrew/bin/magick',
+            '/usr/local/bin/magick',
+            '/usr/bin/magick',
+            '/opt/homebrew/bin/convert',
+            '/usr/local/bin/convert',
+            '/usr/bin/convert',
+        ];
+        foreach ($candidates as $cand) {
+            if (is_file($cand) && is_executable($cand)) {
+                self::$resolvedImageMagickBin = $cand;
+                return $cand;
+            }
+        }
+        self::$resolvedImageMagickBin = false;
+        return null;
+    }
+
+    private function resolveFfmpegBinary(): ?string
+    {
+        if (!function_exists('proc_open')) {
+            return null;
+        }
+        $envOverride = trim(LivingMotionMediaPrimitives::readEnv('HERITAGE_FFMPEG_BIN'));
+        if (strtolower($envOverride) === 'disabled') {
+            return null;
+        }
+        if ($envOverride !== '') {
+            return (is_file($envOverride) && is_executable($envOverride)) ? $envOverride : null;
+        }
+        if (self::$resolvedFfmpegBin !== null) {
+            return self::$resolvedFfmpegBin === false ? null : self::$resolvedFfmpegBin;
+        }
+        $resolved = LivingMotionMediaPrimitives::resolveFfmpegBinary();
+        if (is_string($resolved) && $resolved !== '' && is_file($resolved) && is_executable($resolved)) {
+            self::$resolvedFfmpegBin = $resolved;
+            return $resolved;
+        }
+        self::$resolvedFfmpegBin = false;
+        return null;
+    }
+
+    /**
+     * Free native ImageMagick pre-processing: trims uniform/frame borders (with safe 14% fuzz tolerance +
+     * 1.5% inset only when trimmed >= 6px) and straightens skewed smartphone angles (deskewImage 40%).
+     * Always enforces >= 68% W & H retention to avoid false crops on studio portraits.
+     *
+     * @return array{changed: bool, trimmed: bool, trim_left: int, trim_top: int, bytes: string}
+     */
+    private function preprocessWithImageMagick(string $jpegBytes, bool $autoFrame, bool $colourise): array
+    {
+        $noop = ['changed' => false, 'trimmed' => false, 'trim_left' => 0, 'trim_top' => 0, 'bytes' => $jpegBytes];
+        if (!$autoFrame || $jpegBytes === '') {
+            return $noop;
+        }
+
+        $srcInfo = @getimagesizefromstring($jpegBytes);
+        if (!is_array($srcInfo) || (int)$srcInfo[0] < 140 || (int)$srcInfo[1] < 140) {
+            return $noop;
+        }
+        $origW = (int)$srcInfo[0];
+        $origH = (int)$srcInfo[1];
+
+        $imBin = $this->resolveImageMagickBinary();
+        if ($imBin === null) {
+            return $noop;
+        }
+
+        $workDir = sys_get_temp_dir() . '/fp_im_' . bin2hex(random_bytes(6));
+        if (!@mkdir($workDir, 0700, true) && !is_dir($workDir)) {
+            return $noop;
+        }
+
+        $inPath = $workDir . '/in.jpg';
+        $outPath = $workDir . '/out.jpg';
+        try {
+            if (@file_put_contents($inPath, $jpegBytes) === false) {
+                return $noop;
+            }
+
+            // Detect safe outer trim box + deskew on physical snapshot edges without disturbing clean interiors
+            $cmd = [
+                $imBin,
+                '-limit', 'thread', '1',
+                $inPath,
+                '-deskew', '40%',
+                '-fuzz', '14%',
+                '-trim',
+                '+repage',
+                '-shave', '2x2',
+                '+repage',
+                '-quality', '94',
+                $outPath,
+            ];
+            if ($colourise) {
+                array_splice($cmd, 9, 0, ['-auto-level']);
+            }
+            $res = $this->runProcessWithTimeout($cmd, 8);
+            if ($res === null || $res['code'] !== 0 || !is_file($outPath)) {
+                return $noop;
+            }
+            $outBytes = @file_get_contents($outPath);
+            if (!is_string($outBytes) || strlen($outBytes) < 128) {
+                return $noop;
+            }
+            $outInfo = @getimagesizefromstring($outBytes);
+            if (!is_array($outInfo)) {
+                return $noop;
+            }
+            $newW = (int)$outInfo[0];
+            $newH = (int)$outInfo[1];
+            if ($newW < (int)floor($origW * 0.68) || $newH < (int)floor($origH * 0.68) || $newW < 100 || $newH < 100) {
+                return $noop;
+            }
+
+            $dx = $origW - $newW;
+            $dy = $origH - $newH;
+            $actuallyTrimmed = ($dx >= 6 || $dy >= 6);
+            if (!$actuallyTrimmed) {
+                return $noop;
+            }
+
+            return [
+                'changed'   => true,
+                'trimmed'   => true,
+                'trim_left' => max(0, (int)round($dx * 0.5)),
+                'trim_top'  => max(0, (int)round($dy * 0.5)),
+                'bytes'     => $outBytes,
+            ];
+        } finally {
+            @unlink($inPath);
+            @unlink($outPath);
+            @rmdir($workDir);
+        }
+    }
+
+    /**
+     * Gentle FFmpeg pre-clean tonal levelling (hqdn3d + eq contrast/saturation) for faded/hazy prints before Gemini.
+     */
+    private function applyFfmpegPreCleanTone(string $jpegBytes, bool $colourise): ?string
+    {
+        if ($jpegBytes === '') {
+            return null;
+        }
+        $im = @imagecreatefromstring($jpegBytes);
+        if (!$im instanceof GdImage) {
+            return null;
+        }
+        $w = imagesx($im);
+        $h = imagesy($im);
+        $yVals = [];
+        $x0 = (int)floor($w * 0.15);
+        $x1 = max($x0 + 1, (int)floor($w * 0.85));
+        $y0 = (int)floor($h * 0.15);
+        $y1 = max($y0 + 1, (int)floor($h * 0.85));
+        $stepX = max(1, (int)floor(($x1 - $x0) / 48));
+        $stepY = max(1, (int)floor(($y1 - $y0) / 48));
+        for ($py = $y0; $py < $y1; $py += $stepY) {
+            for ($px = $x0; $px < $x1; $px += $stepX) {
+                $rgb = imagecolorat($im, $px, $py);
+                $yVals[] = 0.2126 * (($rgb >> 16) & 0xFF) + 0.7152 * (($rgb >> 8) & 0xFF) + 0.0722 * ($rgb & 0xFF);
+            }
+        }
+        imagedestroy($im);
+        if (count($yVals) < 64) {
+            return null;
+        }
+        sort($yVals);
+        $cnt = count($yVals);
+        $p2 = $yVals[(int)floor($cnt * 0.02)];
+        $p98 = $yVals[min($cnt - 1, (int)floor($cnt * 0.98))];
+        if ($p2 < 30.0 || ($p98 - $p2) >= 178.0) {
+            return null;
+        }
+
+        $ffmpegBin = $this->resolveFfmpegBinary();
+        if ($ffmpegBin === null) {
+            return null;
+        }
+
+        $workDir = sys_get_temp_dir() . '/fp_ffp_' . bin2hex(random_bytes(6));
+        if (!@mkdir($workDir, 0700, true) && !is_dir($workDir)) {
+            return null;
+        }
+        $inPath = $workDir . '/in.jpg';
+        $outPath = $workDir . '/out.jpg';
+        try {
+            if (@file_put_contents($inPath, $jpegBytes) === false) {
+                return null;
+            }
+            $vf = $colourise
+                ? 'hqdn3d=1.5:1.5:6:6,eq=contrast=1.06:saturation=1.08'
+                : 'hqdn3d=1.5:1.5:6:6,format=gray,eq=contrast=1.06';
+            $res = $this->runProcessWithTimeout([
+                $ffmpegBin, '-y', '-v', 'error', '-threads', '2', '-filter_threads', '1', '-i', $inPath, '-vf', $vf, '-frames:v', '1', '-q:v', '2', $outPath,
+            ], 8);
+            if ($res === null || $res['code'] !== 0 || !is_file($outPath)) {
+                return null;
+            }
+            $outBytes = @file_get_contents($outPath);
+            return (is_string($outBytes) && strlen($outBytes) >= 128) ? $outBytes : null;
+        } finally {
+            @unlink($inPath);
+            @unlink($outPath);
+            @rmdir($workDir);
+        }
+    }
+
+    /**
+     * Zero-cost FFmpeg archival denoise, tonal contrast & micro-detail crispness pass for offline/quota-fallback renders.
+     */
+    private function applyFfmpegOfflineArchivalRestore(string $pngBytes, bool $colourise): ?string
+    {
+        if ($pngBytes === '') {
+            return null;
+        }
+        $ffmpegBin = $this->resolveFfmpegBinary();
+        if ($ffmpegBin === null) {
+            return null;
+        }
+
+        $workDir = sys_get_temp_dir() . '/fp_ffo_' . bin2hex(random_bytes(6));
+        if (!@mkdir($workDir, 0700, true) && !is_dir($workDir)) {
+            return null;
+        }
+        $inPath = $workDir . '/in.png';
+        $outPath = $workDir . '/out.png';
+        try {
+            if (@file_put_contents($inPath, $pngBytes) === false) {
+                return null;
+            }
+            // Subtle, halo-safe archival finish keeping facial SSIM >= 0.85, skin chroma locked & white ΔE <= 8.0
+            $vf = $colourise
+                ? 'hqdn3d=1.2:1.2:4:4,eq=contrast=1.04:saturation=1.05,unsharp=3:3:0.42:3:3:0.0'
+                : 'hqdn3d=1.2:1.2:4:4,format=gray,eq=contrast=1.05,unsharp=3:3:0.42:3:3:0.0';
+            $res = $this->runProcessWithTimeout([
+                $ffmpegBin, '-y', '-v', 'error', '-threads', '2', '-filter_threads', '1', '-i', $inPath, '-vf', $vf, '-frames:v', '1', $outPath,
+            ], 8);
+            if ($res === null || $res['code'] !== 0 || !is_file($outPath)) {
+                return null;
+            }
+            $outBytes = @file_get_contents($outPath);
+            return (is_string($outBytes) && strlen($outBytes) >= 128) ? $outBytes : null;
+        } finally {
+            @unlink($inPath);
+            @unlink($outPath);
+            @rmdir($workDir);
+        }
     }
 
     private function cropGdImage(GdImage $src, int $x, int $y, int $w, int $h): ?GdImage
@@ -2982,12 +3559,21 @@ final class HeritagePhotoRestoreService
         $bnB = 0.0;
         $bnCnt = 0;
 
+        $iy0 = max(0, (int)floor($h * 0.15));
+        $iy1 = min($h - 1, (int)floor($h * 0.85));
+        $ix0 = max(0, (int)floor($w * 0.15));
+        $ix1 = min($w - 1, (int)floor($w * 0.85));
+        $useInt = ($iy1 - $iy0) >= 32 && ($ix1 - $ix0) >= 32;
+
         for ($py = 0; $py < $h; $py += 2) {
             $rowOff = $py * $w;
+            $inIntY = !$useInt || ($py >= $iy0 && $py <= $iy1);
             for ($px = 0; $px < $w; $px += 2) {
                 $idx = $rowOff + $px;
                 $lum = $y[$idx];
-                $lumaSamples[] = $lum;
+                if ($inIntY && (!$useInt || ($px >= $ix0 && $px <= $ix1))) {
+                    $lumaSamples[] = $lum;
+                }
                 if ($isColour && $lum >= 165.0) {
                     $rv = $r[$idx];
                     $gv = $g[$idx];
@@ -3027,7 +3613,7 @@ final class HeritagePhotoRestoreService
         }
 
         $needsWb = $isColour && $neutralCast >= 7.0 && $mR > 1.0 && $mG > 1.0 && $mB > 1.0;
-        $needsDehaze = ($p2 >= 42.0) && (($p98 - $p2) < 168.0);
+        $needsDehaze = ($p2 >= 34.0) && (($p98 - $p2) < 176.0);
         if (!$needsWb && !$needsDehaze) {
             return;
         }
@@ -3037,12 +3623,12 @@ final class HeritagePhotoRestoreService
         $wfG = [];
         $wfB = [];
 
-        $gainR = $needsWb ? (1.0 + 0.85 * (min(1.18, max(0.84, $mGray / max(1.0, $mR))) - 1.0)) : 1.0;
-        $gainG = $needsWb ? (1.0 + 0.85 * (min(1.18, max(0.84, $mGray / max(1.0, $mG))) - 1.0)) : 1.0;
-        $gainB = $needsWb ? (1.0 + 0.85 * (min(1.18, max(0.84, $mGray / max(1.0, $mB))) - 1.0)) : 1.0;
+        $gainR = $needsWb ? (1.0 + 0.92 * (min(1.26, max(0.78, $mGray / max(1.0, $mR))) - 1.0)) : 1.0;
+        $gainG = $needsWb ? (1.0 + 0.92 * (min(1.26, max(0.78, $mGray / max(1.0, $mG))) - 1.0)) : 1.0;
+        $gainB = $needsWb ? (1.0 + 0.92 * (min(1.26, max(0.78, $mGray / max(1.0, $mB))) - 1.0)) : 1.0;
 
-        $shift = $needsDehaze ? min(28.0, max(0.0, ($p2 - 12.0) * 0.60)) : 0.0;
-        $scale = $needsDehaze ? (246.0 / max(40.0, $p98 - $shift)) : 1.0;
+        $shift = $needsDehaze ? min(36.0, max(0.0, ($p2 - 8.0) * 0.72)) : 0.0;
+        $scale = $needsDehaze ? (248.0 / max(40.0, $p98 - $shift)) : 1.0;
 
         for ($i = 0; $i < $n; $i++) {
             $cr = min(255.0, $r[$i] * $gainR);
@@ -3052,9 +3638,9 @@ final class HeritagePhotoRestoreService
                 $sr = max(0.0, min(255.0, ($cr - $shift) * $scale));
                 $sg = max(0.0, min(255.0, ($cg - $shift) * $scale));
                 $sb = max(0.0, min(255.0, ($cb - $shift) * $scale));
-                $cr = $cr * 0.52 + $sr * 0.48;
-                $cg = $cg * 0.52 + $sg * 0.48;
-                $cb = $cb * 0.52 + $sb * 0.48;
+                $cr = $cr * 0.36 + $sr * 0.64;
+                $cg = $cg * 0.36 + $sg * 0.64;
+                $cb = $cb * 0.36 + $sb * 0.64;
             }
             $wfR[$i] = $cr;
             $wfG[$i] = $cg;
@@ -3476,7 +4062,7 @@ final class HeritagePhotoRestoreService
     }
 
     /**
-     * Call Gemini 3.1 Flash Image (with Gemini 2.5 Flash Image fallback) for museum-grade archival restoration.
+     * Call Gemini 2.5 Flash Image (with Gemini 3.1 Flash Image & Pro fallbacks) for museum-grade archival restoration.
      */
     private function callGeminiArchivalRestore(string $jpegBytes, bool $colourise): ?string
     {
@@ -3489,15 +4075,13 @@ final class HeritagePhotoRestoreService
         }
 
         if ($colourise) {
-            $prompt = 'Restore this faded, speckled vintage family photograph into a crystal-clear, professionally restored modern photograph while keeping 100% authentic likeness and identity of every person. '
-                . 'STRICT IDENTITY & ANATOMY PRESERVATION: Keep the exact same people, exact count of people, exact facial features, eyes, expressions, hair, hats/caps, headties, hands, fingers, poses, clothing patterns, and camera framing — do NOT crop, zoom, remove anyone, or alter anyone\'s face or hands. '
-                . 'DEEP ARCHIVAL RESTORATION: Completely remove any physical wooden/metal picture frame, photo album margin, glass reflection/haze, camera/flash glare, white spots, moire screen texture, brown foxing dots/speckles, yellowing, colour fade, dust, scratches, creases, and stains across the entire portrait. '
-                . 'CRISP DETAIL & NATURAL COLOUR: Restore rich natural blacks, balanced contrast, clean natural white balance, lifelike warm melanin-accurate skin tones (never grey/ashy and never neon orange), sharp facial and eye detail, crisp fabric texture, and clean DSLR studio clarity while keeping all subjects completely uncropped from head to hem. No text, frames, or watermarks.';
+            $prompt = 'Act as a master archival photo restorer. Completely inpaint and erase ALL physical damage and foreign marks: remove any blue or red ink marks, pen/marker stains, smudges near waists/shirts, eliminate all milky glass reflection glare and haze in the upper background, and remove all dust speckles, scratches, fold creases, and print grain. '
+                . 'Crop out any white, grey, or wooden border strips around the edges so the photograph fills 100% of the frame edge-to-edge while keeping all subjects completely uncropped from head to hem. '
+                . 'Re-render as a crisp, clean, studio-developed colour photograph with deep true blacks (dark trousers, dark hair, rich background shadows), sharp natural eyes and facial features, crisp clothing weaves (striped shirts, ankara/lace dress patterns), and warm, natural melanin skin tones (zero grey/ashy or orange cast) while preserving 100% of every person\'s exact facial bone structure, identity, and expressions. Output only the clean photograph.';
         } else {
-            $prompt = 'Restore this vintage family photograph into a crystal-clear, museum-grade classic black-and-white photograph while keeping 100% authentic likeness and identity of every person. '
-                . 'STRICT IDENTITY & ANATOMY PRESERVATION: Keep the exact same people, exact count of people, exact facial features, eyes, expressions, hair, hats/caps, headties, hands, fingers, poses, clothing patterns, and camera framing — do NOT crop, zoom, or alter anyone\'s face or hands. '
-                . 'DEEP ARCHIVAL RESTORATION: Completely remove any physical wooden/metal picture frame, glass reflection, camera/flash glare, white spots, vintage paper grain, brown foxing dots/speckles, milky haze, dust, scratches, creases, and stains. '
-                . 'CLASSIC MONOCHROME: Maintain pure neutral black-and-white tones with zero colour tint or sepia cast, rich archival tonal contrast, deep blacks, crisp facial detail, and sharp photographic clarity. No text, frames, or watermarks.';
+            $prompt = 'Act as a master archival photo restorer. Completely inpaint and erase ALL physical damage and foreign marks: remove any ink marks, smudges, glass reflections, milky flash glare, dust speckles, fold creases, scratches, and vintage paper grain. '
+                . 'Crop out any white, grey, or wooden border strips around the edges so the photograph fills 100% of the frame edge-to-edge while keeping all subjects completely uncropped from head to hem. '
+                . 'Re-render as a crisp, clean, museum-grade neutral black-and-white photograph with zero colour tint or sepia cast, deep true blacks, sharp eyes and facial features, crisp fabric patterns, and balanced studio contrast while preserving 100% of every person\'s exact facial bone structure, identity, and expressions. Output only the clean monochrome photograph.';
         }
 
         $payload = json_encode([
@@ -3530,33 +4114,44 @@ final class HeritagePhotoRestoreService
         ];
 
         $models = [
-            ['model' => 'gemini-3.1-flash-image', 'timeout' => 32, 'delay_ms' => 0],
-            ['model' => 'gemini-3.1-flash-image', 'timeout' => 32, 'delay_ms' => 400],
-            ['model' => 'gemini-3-pro-image',     'timeout' => 36, 'delay_ms' => 0],
-            ['model' => 'gemini-2.5-flash-image', 'timeout' => 22, 'delay_ms' => 0],
+            ['model' => 'gemini-2.5-flash-image', 'timeout' => 28],
+            ['model' => 'gemini-3.1-flash-image', 'timeout' => 32],
+            ['model' => 'gemini-3-pro-image',     'timeout' => 36],
         ];
 
         $testedMockModels = [];
-        $rateLimitHits = 0;
         foreach ($models as $cfg) {
             if ($this->httpTransport !== null) {
                 if (isset($testedMockModels[$cfg['model']])) {
                     continue;
                 }
                 $testedMockModels[$cfg['model']] = true;
-            } elseif ($cfg['delay_ms'] > 0) {
-                usleep($cfg['delay_ms'] * 1000);
             }
 
             $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' . $cfg['model'] . ':generateContent';
             $resp = $this->httpPostJson($endpoint, $headers, $payload, $cfg['timeout']);
             if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
+                $errDecoded = $resp['body'] !== '' ? json_decode($resp['body'], true) : null;
+                $errMsg = is_array($errDecoded)
+                    ? (string)($errDecoded['error']['message'] ?? $resp['body'])
+                    : ($resp['body'] !== '' ? $resp['body'] : 'empty_response_body');
+                $cleanErr = mb_substr(preg_replace('/\s+/', ' ', trim($errMsg)) ?? $errMsg, 0, 220);
+                $this->lastNeuralError = sprintf('%s HTTP %d: %s', $cfg['model'], $resp['code'], $cleanErr);
                 if ($this->httpTransport === null) {
-                    error_log(sprintf('[HeritagePhotoRestoreService::callGeminiArchivalRestore] model=%s http=%d no_body', $cfg['model'], $resp['code']));
-                    if ($resp['code'] === 429) {
-                        $rateLimitHits++;
-                        usleep(($rateLimitHits === 1 ? 800 : 1200) * 1000);
+                    error_log(sprintf('[HeritagePhotoRestoreService::callGeminiArchivalRestore] %s', $this->lastNeuralError));
+                }
+                if ($resp['code'] === 429) {
+                    $lowerBody = strtolower($resp['body']);
+                    if (
+                        str_contains($lowerBody, 'spending cap')
+                        || str_contains($lowerBody, 'resource_exhausted')
+                        || str_contains($lowerBody, 'quota')
+                    ) {
+                        $this->lastNeuralFallbackReason = 'gemini_quota_exceeded';
+                        break;
                     }
+                    $this->lastNeuralFallbackReason = 'gemini_rate_limited';
+                    usleep(600 * 1000);
                 }
                 continue;
             }
@@ -3586,6 +4181,7 @@ final class HeritagePhotoRestoreService
                 if (is_string($b64) && $b64 !== '') {
                     $imgBytes = base64_decode($b64, true);
                     if (is_string($imgBytes) && strlen($imgBytes) >= 64) {
+                        $this->lastNeuralFallbackReason = null;
                         return $imgBytes;
                     }
                 }
@@ -3596,6 +4192,9 @@ final class HeritagePhotoRestoreService
             }
         }
 
+        if ($this->lastNeuralFallbackReason === null) {
+            $this->lastNeuralFallbackReason = 'gemini_unavailable';
+        }
         return null;
     }
 

@@ -1716,24 +1716,28 @@ html.dark-mode .atg-group-action-pill.is-active {
         const sanitiseStudioFaceBoxes = (boxes) => {
             if (!Array.isArray(boxes)) return [];
             const clean = [];
-            for (let i = 0; i < boxes.length && clean.length < 8; i++) {
+            for (let i = 0; i < boxes.length && clean.length < 10; i++) {
                 const b = boxes[i];
                 if (!b || typeof b !== 'object') continue;
                 let x = Number(b.x);
                 let y = Number(b.y);
-                let w = Number(b.w);
-                let h = Number(b.h);
+                let w = Number(b.w !== undefined ? b.w : b.width);
+                let h = Number(b.h !== undefined ? b.h : b.height);
                 if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) continue;
                 if (w <= 0.01 || h <= 0.01) continue;
                 x = Math.max(0, Math.min(0.98, x));
                 y = Math.max(0, Math.min(0.98, y));
                 w = Math.max(0.02, Math.min(1 - x, w));
                 h = Math.max(0.02, Math.min(1 - y, h));
+                const rw = Number(w.toFixed(4));
+                const rh = Number(h.toFixed(4));
                 clean.push({
                     x: Number(x.toFixed(4)),
                     y: Number(y.toFixed(4)),
-                    w: Number(w.toFixed(4)),
-                    h: Number(h.toFixed(4))
+                    w: rw,
+                    h: rh,
+                    width: rw,
+                    height: rh
                 });
             }
             return clean;
@@ -1746,8 +1750,8 @@ html.dark-mode .atg-group-action-pill.is-active {
             }
             try {
                 const detected = await Promise.race([
-                    Engine.detectFaceBoxesFromImage(src, 8),
-                    new Promise((resolve) => setTimeout(() => resolve([]), 1500))
+                    Engine.detectFaceBoxesFromImage(src, 10),
+                    new Promise((resolve) => setTimeout(() => resolve([]), 2500))
                 ]);
                 return sanitiseStudioFaceBoxes(detected);
             } catch (_) {
@@ -1878,6 +1882,7 @@ html.dark-mode .atg-group-action-pill.is-active {
                     motion_preset: preset,
                     group_photo: effectiveGroup,
                     face_boxes: payloadFaceBoxes,
+                    detected_faces_json: JSON.stringify(payloadFaceBoxes.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h }))),
                     output_format: chosenFormat,
                     tribute_text: tributeInputEl ? tributeInputEl.value.trim() : '',
                     audio_base64: ownVoiceBase64,

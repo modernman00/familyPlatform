@@ -1519,6 +1519,56 @@ final class LivingMotionVideoService
     }
 
     /**
+     * Synthesise 5 feathered local facial-motion keyframes (100% in-house, zero API spend) for
+     * single-person presets whenever Gemini is offline, quota-limited, or force_local=true.
+     *
+     * @param list<array{x: float, y: float, w: float, h: float}> $faceBoxes
+     * @return array{frames: list<string>, face_boxes_used: list<array{x: float, y: float, w: float, h: float}>}
+     */
+    public function generateSingleFaceLocalKeyframes(
+        string $basePortraitJpeg,
+        array $faceBoxes,
+        string $preset,
+        int $sourceW,
+        int $sourceH
+    ): array {
+        $sanitised = GroupFaceTileCompositor::sanitiseFaceBoxes($faceBoxes);
+        $box = $sanitised[0] ?? ['x' => 0.25, 'y' => 0.14, 'w' => 0.50, 'h' => 0.50];
+
+        $rect = GroupFaceTileCompositor::computePaddedCropRect($box, $sourceW, $sourceH);
+        $cropJpeg = GroupFaceTileCompositor::extractFaceCropJpeg($basePortraitJpeg, $rect, GroupFaceTileCompositor::TILE_SIZE);
+        if ($cropJpeg === null || $cropJpeg === '') {
+            return ['frames' => [], 'face_boxes_used' => []];
+        }
+
+        $tileFaceBox = GroupFaceTileCompositor::mapFaceBoxToTileNormalized($box, $rect, $sourceW, $sourceH);
+        [$intensityA, $tiltA, $intensityB, $tiltB] = match ($preset) {
+            'joyful_laugh', 'celebrate_kiss'                     => [1.18, 0.75, 0.96, -0.55],
+            'loving_gaze', 'loving_blessing', 'vintage_heirloom' => [0.88, 0.30, 0.78, -0.25],
+            'talk_tribute'                                       => [1.06, 0.45, 0.86, -0.35],
+            default                                              => [1.04, 0.55, 0.90, -0.45],
+        };
+
+        $tileA = GroupFaceTileCompositor::synthesiseWarmSmileTile($cropJpeg, $tileFaceBox, $intensityA, $tiltA);
+        $tileB = GroupFaceTileCompositor::synthesiseWarmSmileTile($cropJpeg, $tileFaceBox, $intensityB, $tiltB);
+        if ($tileA === '' && $tileB === '') {
+            return ['frames' => [], 'face_boxes_used' => []];
+        }
+
+        $waveFrames = GroupFaceTileCompositor::buildStaggeredWaveFrames($basePortraitJpeg, [[
+            'rect'     => $rect,
+            'tile_a'   => $tileA !== '' ? $tileA : $tileB,
+            'tile_b'   => $tileB !== '' ? $tileB : $tileA,
+            'face_box' => $box,
+        ]]);
+
+        return [
+            'frames'          => $waveFrames,
+            'face_boxes_used' => $waveFrames !== [] ? [$box] : [],
+        ];
+    }
+
+    /**
      * Public/testable helper that builds pre-zoompan group keyframes [F0, F1, F2, F3] and exact
      * resolved face ROIs directly in memory without requiring a database row (for KPI verification).
      *
@@ -1889,6 +1939,8 @@ final class LivingMotionVideoService
                     $argsVis = [
                         $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
                         '-threads', (string)$ffmpegThreads,
+                        '-filter_threads', '1',
+                        '-filter_complex_threads', '1',
                         '-f', 'concat', '-safe', '0', '-i', $concatListPath,
                     ];
 
@@ -1987,6 +2039,7 @@ final class LivingMotionVideoService
                         '-level:v', '3.1',
                         '-preset', 'veryfast',
                         '-crf', '20',
+                        '-x264-params', 'threads=' . $ffmpegThreads . ':lookahead_threads=1',
                         '-r', (string)$videoFps,
                         '-color_range', 'tv',
                         '-pix_fmt', 'yuv420p',
@@ -2025,7 +2078,12 @@ final class LivingMotionVideoService
                 }
 
                 /** @var list<string> $args1 */
-                $args1 = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+                $args1 = [
+                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
+                    '-threads', (string)$ffmpegThreads,
+                    '-filter_threads', '1',
+                    '-filter_complex_threads', '1',
+                ];
                 $n = count($xfSeq);
                 $isSerenePreset = self::isGroupPreset($preset) || in_array($preset, ['warm_embrace', 'loving_gaze', 'vintage_heirloom'], true);
                 $xfadeDur = $isSerenePreset
@@ -2149,6 +2207,7 @@ final class LivingMotionVideoService
                     '-level:v', '3.1',
                     '-preset', 'veryfast',
                     '-crf', '20',
+                    '-x264-params', 'threads=' . $ffmpegThreads . ':lookahead_threads=1',
                     '-r', (string)$streamFps,
                     '-color_range', 'tv',
                     '-pix_fmt', 'yuv420p'
@@ -2177,6 +2236,8 @@ final class LivingMotionVideoService
                 $args2 = [
                     $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
                     '-threads', (string)$ffmpegThreads,
+                    '-filter_threads', '1',
+                    '-filter_complex_threads', '1',
                     '-framerate', sprintf('%.3f', $inputFps),
                     '-i', $seqPattern,
                 ];
@@ -2248,6 +2309,7 @@ final class LivingMotionVideoService
                     '-level:v', '3.1',
                     '-preset', 'veryfast',
                     '-crf', '22',
+                    '-x264-params', 'threads=' . $ffmpegThreads . ':lookahead_threads=1',
                     '-r', '24',
                     '-color_range', 'tv',
                     '-pix_fmt', 'yuv420p',
@@ -2376,7 +2438,12 @@ final class LivingMotionVideoService
         try {
             // Primary lightweight pass: single-still inputs + zoompan Ken Burns + smooth xfade=transition=fade
             /** @var list<string> $args */
-            $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+            $args = [
+                $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
+                '-threads', (string)$ffmpegThreads,
+                '-filter_threads', '1',
+                '-filter_complex_threads', '1',
+            ];
             foreach ($validPhotos as $photoAbs) {
                 array_push($args, '-i', $photoAbs);
             }
@@ -2526,6 +2593,7 @@ final class LivingMotionVideoService
                 '-level:v', '3.1',
                 '-preset', 'veryfast',
                 '-crf', '20',
+                '-x264-params', 'threads=' . $ffmpegThreads . ':lookahead_threads=1',
                 '-r', (string)$fps,
                 '-color_range', 'tv',
                 '-pix_fmt', 'yuv420p'
@@ -2541,7 +2609,12 @@ final class LivingMotionVideoService
             if (!$ok || !is_file($outputPath) || filesize($outputPath) < 1024) {
                 // Lightweight fallback pass without zoompan using -loop 1 + smooth xfade=transition=fade
                 /** @var list<string> $argsFb */
-                $argsFb = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', (string)$ffmpegThreads];
+                $argsFb = [
+                    $ffmpeg, '-nostdin', '-y', '-loglevel', 'error',
+                    '-threads', (string)$ffmpegThreads,
+                    '-filter_threads', '1',
+                    '-filter_complex_threads', '1',
+                ];
                 $loopSec = sprintf('%.3f', $clipDur + 0.35);
                 foreach ($validPhotos as $photoAbs) {
                     array_push($argsFb, '-loop', '1', '-t', $loopSec, '-i', $photoAbs);
@@ -2622,6 +2695,7 @@ final class LivingMotionVideoService
                     '-level:v', '3.1',
                     '-preset', 'veryfast',
                     '-crf', '22',
+                    '-x264-params', 'threads=' . $ffmpegThreads . ':lookahead_threads=1',
                     '-r', (string)$fps,
                     '-color_range', 'tv',
                     '-pix_fmt', 'yuv420p',
@@ -2801,7 +2875,7 @@ final class LivingMotionVideoService
         if ($ffmpeg !== null) {
             $tmpPcm = @tempnam(sys_get_temp_dir(), 'lm_pcm_');
             if (is_string($tmpPcm)) {
-                $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', (string)$safeRate, '-f', 's16le', $tmpPcm];
+                $args = [$ffmpeg, '-nostdin', '-y', '-loglevel', 'error', '-threads', '1', '-filter_threads', '1', '-i', $audioPath, '-t', '30', '-ac', '1', '-ar', (string)$safeRate, '-f', 's16le', $tmpPcm];
                 $ok = $this->runProcessWithTimeout($args, 10);
                 $bytes = $ok ? @file_get_contents($tmpPcm) : false;
                 @unlink($tmpPcm);
@@ -3115,7 +3189,10 @@ final class LivingMotionVideoService
         $cinematicPolish = array_key_exists('cinematic_polish', $payload) ? (bool)$payload['cinematic_polish'] : true;
         $burnCaptions = array_key_exists('burn_captions', $payload) ? (bool)$payload['burn_captions'] : ($tributeText !== '');
         $musicBed = self::sanitiseMusicBed((string)($payload['music_bed'] ?? 'none'));
-        $faceBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes($payload['face_boxes'] ?? []);
+        $rawFaceBoxes = !empty($payload['detected_faces_json'])
+            ? $payload['detected_faces_json']
+            : ($payload['face_boxes'] ?? []);
+        $faceBoxes = GroupFaceTileCompositor::sanitiseFaceBoxes($rawFaceBoxes);
         $faceBoxesHash = $faceBoxes !== [] ? sha1((string)json_encode($faceBoxes)) : '';
 
         $resolvedSource = $this->normaliseLocalPostPath($imageSource);
@@ -3188,7 +3265,7 @@ final class LivingMotionVideoService
 
         // Return valid cached completed job for this user & family if files still exist
         // (If FFmpeg is now available, skip stale keyframes-only rows that have empty video_url)
-        $ffmpegReady = !$forceLocal && self::resolveFfmpegBinary() !== null;
+        $ffmpegReady = self::resolveFfmpegBinary() !== null;
         $cacheStmt = $pdo->prepare(
             'SELECT * FROM family_living_motion_jobs WHERE user_id = ? AND fam_code = ? AND cache_key = ? AND status = ? ORDER BY id DESC LIMIT 1'
         );
@@ -3574,6 +3651,24 @@ final class LivingMotionVideoService
                     $keyframeAbsPaths[] = $kfAbs;
                 }
             }
+
+            if (count($keyframeAbsPaths) < 2) {
+                $localSingle = $this->generateSingleFaceLocalKeyframes($basePortraitJpeg, $usedFaceBoxes, $preset, $sourceW, $sourceH);
+                if (count($localSingle['frames']) >= 2) {
+                    foreach ($localSingle['frames'] as $lIdx => $lBytes) {
+                        $kfName = $prefix . '_f' . ($lIdx + 1) . '.jpg';
+                        $kfAbs = $storageDir . '/' . $kfName;
+                        if (@file_put_contents($kfAbs, $lBytes) !== false) {
+                            $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $kfName;
+                            $keyframeAbsPaths[] = $kfAbs;
+                        }
+                    }
+                    if ($localSingle['face_boxes_used'] !== [] && $usedFaceBoxes === []) {
+                        $usedFaceBoxes = $localSingle['face_boxes_used'];
+                    }
+                    $faceTilesUsed = max($faceTilesUsed, 1);
+                }
+            }
             }
         }
 
@@ -3622,7 +3717,11 @@ final class LivingMotionVideoService
         $hasOutputAudio = ($audioUrl !== null) || ($musicBed !== 'none');
 
         $meta = [
-            'provider_label'      => (!$forceLocal && $neuralCount > 0) ? $caps['label'] : ($faceTilesUsed >= 2 ? 'ATG Voronoi Per-Face Tile Motion' : 'Sovereign Local Face-Mesh Morph'),
+            'provider_label'      => (!$forceLocal && $neuralCount > 0)
+                ? $caps['label']
+                : ($faceTilesUsed >= 2
+                    ? 'ATG Voronoi Per-Face Tile Motion'
+                    : ($ffmpegCompiled ? 'Sovereign In-House Motion + H.264 MP4' : 'Sovereign Local Face-Mesh Morph')),
             'label'               => $presetMeta['label'],
             'neural_frames'       => $neuralCount,
             'ffmpeg_compiled'     => $ffmpegCompiled,
@@ -3772,7 +3871,7 @@ final class LivingMotionVideoService
             $forceLocal ? 'l1' : 'l0',
         ]));
 
-        $ffmpegReady = !$forceLocal && self::resolveFfmpegBinary() !== null;
+        $ffmpegReady = self::resolveFfmpegBinary() !== null;
         $cacheStmt = $pdo->prepare(
             'SELECT * FROM family_living_motion_jobs WHERE user_id = ? AND fam_code = ? AND cache_key = ? AND status = ? ORDER BY id DESC LIMIT 1'
         );
@@ -4429,6 +4528,24 @@ final class LivingMotionVideoService
                         $keyframeAbsPaths[] = $kfAbs;
                     }
                 }
+
+                if (count($keyframeAbsPaths) < 2) {
+                    $localSingle = $this->generateSingleFaceLocalKeyframes($basePortraitJpeg, $usedFaceBoxes, $preset, $sourceW, $sourceH);
+                    if (count($localSingle['frames']) >= 2) {
+                        foreach ($localSingle['frames'] as $lIdx => $lBytes) {
+                            $kfName = $cleanJobId . '_f' . ($lIdx + 1) . '.jpg';
+                            $kfAbs = $realStorageBase . '/' . $kfName;
+                            if (@file_put_contents($kfAbs, $lBytes) !== false) {
+                                $keyframeUrls[] = '/public/uploads/heirloom-videos/' . $kfName;
+                                $keyframeAbsPaths[] = $kfAbs;
+                            }
+                        }
+                        if ($localSingle['face_boxes_used'] !== [] && $usedFaceBoxes === []) {
+                            $usedFaceBoxes = $localSingle['face_boxes_used'];
+                        }
+                        $faceTilesUsed = max($faceTilesUsed, 1);
+                    }
+                }
             }
 
             $visemeAnalysis = null;
@@ -4475,7 +4592,9 @@ final class LivingMotionVideoService
             $finalProvider = $neuralCount > 0 ? 'gemini_neural_motion' : 'deterministic_local';
             $meta['provider_label'] = $neuralCount > 0
                 ? (self::resolveFfmpegBinary() !== null ? 'ATG Neural Keyframes + Optical-Flow MP4' : 'ATG Neural Keyframes + WebGL2 Delaunay Morph')
-                : 'Sovereign Local Face-Mesh Morph';
+                : ($faceTilesUsed >= 2
+                    ? 'ATG Voronoi Per-Face Tile Motion'
+                    : ($ffmpegCompiled ? 'Sovereign In-House Motion + H.264 MP4' : 'Sovereign Local Face-Mesh Morph'));
             $meta['neural_frames'] = $neuralCount;
             $meta['ffmpeg_compiled'] = $ffmpegCompiled;
             $meta['keyframes_reused'] = $keyframesReused;

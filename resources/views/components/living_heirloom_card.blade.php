@@ -561,7 +561,7 @@ html.dark-mode .lh-reel-gallery-tile {
 .lh-compare-stage.is-matched-cover .lh-compare-img {
     object-fit: contain;
 }
-.lh-compare-before-clip {
+.lh-compare-after-clip {
     position: absolute;
     inset: 0;
     z-index: 2;
@@ -945,16 +945,16 @@ html.dark-mode .lh-restore-error {
                     </div>
 
                     <div id="lhCompareStage" class="lh-compare-stage" style="--lh-compare-pct: 50%;">
-                        <img id="lhCompareAfterImg" class="lh-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Restored family photo (After)">
-                        <div id="lhCompareBeforeClip" class="lh-compare-before-clip">
-                            <img id="lhCompareBeforeImg" class="lh-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Original family photo (Before)">
+                        <img id="lhCompareBeforeImg" class="lh-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Original family photo (Before)">
+                        <div id="lhCompareAfterClip" class="lh-compare-after-clip">
+                            <img id="lhCompareAfterImg" class="lh-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Restored family photo (After)">
                         </div>
-                        <span id="lhCompareLabelBefore" class="lh-compare-badge lh-compare-badge--before">Before</span>
-                        <span id="lhCompareLabelAfter" class="lh-compare-badge lh-compare-badge--after">After</span>
+                        <span id="lhCompareLabelBefore" class="lh-compare-badge lh-compare-badge--before">After</span>
+                        <span id="lhCompareLabelAfter" class="lh-compare-badge lh-compare-badge--after">Before</span>
                         <div id="lhCompareDivider" class="lh-compare-divider" aria-hidden="true"></div>
                         <button type="button" id="lhCompareHandle" class="lh-compare-handle"
                                 role="slider"
-                                aria-label="Drag to compare Before and After restored photo"
+                                aria-label="Drag to compare Original and Restored photo"
                                 aria-valuemin="0"
                                 aria-valuemax="100"
                                 aria-valuenow="50">
@@ -965,9 +965,9 @@ html.dark-mode .lh-restore-error {
                     <div class="mt-2">
                         <input type="range" id="lhCompareRange" class="lh-compare-range" min="0" max="100" value="50" step="1" aria-label="Before and After comparison slider">
                         <div class="d-flex align-items-center justify-content-between small lh-hint mt-0">
-                            <span>Before (0%)</span>
+                            <span>Original (0%)</span>
                             <span id="lhComparePctReadout" class="fw-bold lh-panel-label">50%</span>
-                            <span>After (100%)</span>
+                            <span>Restored (100%)</span>
                         </div>
                     </div>
 
@@ -2580,7 +2580,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         image_source: imgSrc,
                         colourise: wantColourise,
                         auto_frame: wantAutoFrame,
-                        face_boxes: Array.isArray(detectedBoxes) ? detectedBoxes : []
+                        face_boxes: Array.isArray(detectedBoxes) ? detectedBoxes : [],
+                        detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
                     })
                 });
             })
@@ -2642,15 +2643,24 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 var faceCount = parseInt(finalRes.face_count || 0, 10) || (activeRestoredFaceBoxes.length || 1);
                 var modeLabel = finalRes.colourise === false ? 'Classic B&W' : 'Natural Colour';
+                var tierStr = String(finalRes.tier || '');
+                var engineUsed = String(finalRes.engine_used || '');
+                var tierLabel = (engineUsed === 'gemini_restore' || tierStr === 'neural_gemini' || tierStr === 'neural_gemini_chroma_locked')
+                    ? 'Gemini AI'
+                    : 'In-House Sovereign';
                 if (restoreMetaBadge) {
-                    restoreMetaBadge.textContent = modeLabel + ' • ' + faceCount + (faceCount === 1 ? ' face' : ' faces');
+                    restoreMetaBadge.textContent = modeLabel + ' • ' + faceCount + (faceCount === 1 ? ' face' : ' faces') + ' • ' + tierLabel;
                 }
                 if (compareSliderWrap) {
                     compareSliderWrap.classList.remove('d-none');
                 }
                 if (badge) badge.textContent = 'Restored Photo Ready';
                 loadSourceIntoAnimator(afterUrl, (activePortraitLabel || 'Family Portrait').replace(/\s*\(Restored\)$/i, '') + ' (Restored)');
-                showRestoreStatus('✅ Restored! Drag the slider from 0% to 100% to compare Before & After.', false);
+                if (finalRes.quota_fallback) {
+                    showRestoreStatus('✅ Restored using free Studio Polish (daily AI quota reached — border trimmed & exposure balanced). Drag the slider to compare!', false);
+                } else {
+                    showRestoreStatus('✅ Restored! Drag the slider from 0% to 100% to compare Original & Restored.', false);
+                }
                 if (compareSliderWrap && typeof compareSliderWrap.scrollIntoView === 'function') {
                     try { compareSliderWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
                 }
@@ -2766,10 +2776,21 @@ document.addEventListener('DOMContentLoaded', function() {
             selectMotionPreset(targetPreset);
             loadSourceIntoAnimator(restoredUrl, cleanLabel);
 
-            if (badge) badge.textContent = 'Restored PNG loaded — generating Living Motion…';
-            setTimeout(function() {
+            if (badge) badge.textContent = 'Restored PNG loaded — detecting faces & generating Living Motion…';
+            resolveGroupFaceBoxes(true, restoredUrl).then(function(freshBoxes) {
+                if (Array.isArray(freshBoxes) && freshBoxes.length > 0) {
+                    activeRestoredFaceBoxes = sanitiseClientFaceBoxes(freshBoxes);
+                    activeRestoredFaceBoxesSource = restoredUrl;
+                    if (activeRestoredFaceBoxes.length >= 2 && groupPhotoCheck) {
+                        groupPhotoCheck.checked = true;
+                        if (animator && typeof animator.setGroupMode === 'function') {
+                            animator.setGroupMode(true);
+                        }
+                        selectMotionPreset('group_celebration');
+                    }
+                }
                 requestLivingVideoGeneration();
-            }, 60);
+            });
         });
     }
     if (reelClearBtn) {
@@ -2829,27 +2850,43 @@ document.addEventListener('DOMContentLoaded', function() {
     function sanitiseClientFaceBoxes(boxes) {
         if (!Array.isArray(boxes)) return [];
         var clean = [];
-        for (var i = 0; i < boxes.length && clean.length < 5; i++) {
+        for (var i = 0; i < boxes.length && clean.length < 10; i++) {
             var b = boxes[i];
             if (!b || typeof b !== 'object') continue;
             var x = Number(b.x);
             var y = Number(b.y);
-            var w = Number(b.w);
-            var h = Number(b.h);
+            var w = Number(b.w !== undefined ? b.w : b.width);
+            var h = Number(b.h !== undefined ? b.h : b.height);
             if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) continue;
             if (w <= 0.01 || h <= 0.01) continue;
             x = Math.max(0, Math.min(0.98, x));
             y = Math.max(0, Math.min(0.98, y));
             w = Math.max(0.02, Math.min(1 - x, w));
             h = Math.max(0.02, Math.min(1 - y, h));
+            var rw = Number(w.toFixed(4));
+            var rh = Number(h.toFixed(4));
             clean.push({
                 x: Number(x.toFixed(4)),
                 y: Number(y.toFixed(4)),
-                w: Number(w.toFixed(4)),
-                h: Number(h.toFixed(4))
+                w: rw,
+                h: rh,
+                width: rw,
+                height: rh
             });
         }
         return clean;
+    }
+
+    function serialiseDetectedFacesJson(boxes) {
+        var clean = sanitiseClientFaceBoxes(boxes);
+        if (!clean.length) return '[]';
+        var Engine = window.AtgLivingMotionEngine;
+        if (Engine && typeof Engine.formatDetectedFacesJson === 'function') {
+            return Engine.formatDetectedFacesJson(clean);
+        }
+        return JSON.stringify(clean.map(function(b) {
+            return { x: b.x, y: b.y, width: b.w, height: b.h };
+        }));
     }
 
     function resolveGroupFaceBoxes(isGroup, src) {
@@ -2867,11 +2904,11 @@ document.addEventListener('DOMContentLoaded', function() {
             return Promise.resolve(cachedBoxes);
         }
         return Promise.race([
-            Engine.detectFaceBoxesFromImage(src, 5).then(function(detected) {
+            Engine.detectFaceBoxesFromImage(src, 10).then(function(detected) {
                 var clean = sanitiseClientFaceBoxes(detected);
                 return clean.length > 0 ? clean : cachedBoxes;
             }),
-            new Promise(function(resolve) { setTimeout(function() { resolve(cachedBoxes); }, 1500); })
+            new Promise(function(resolve) { setTimeout(function() { resolve(cachedBoxes); }, 2500); })
         ]).catch(function() { return cachedBoxes; });
     }
 
@@ -2986,6 +3023,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     motion_preset: activeMotionPreset,
                     group_photo: effectiveGroup,
                     face_boxes: payloadFaceBoxes,
+                    detected_faces_json: serialiseDetectedFacesJson(payloadFaceBoxes),
                     output_format: chosenFormat,
                     custom_prompt: customPromptInput ? customPromptInput.value.trim() : '',
                     tribute_text: tributeInput ? tributeInput.value.trim() : '',

@@ -44,27 +44,46 @@
     function sanitiseFaceBoxes(boxes) {
         if (!Array.isArray(boxes)) return [];
         const clean = [];
-        for (let i = 0; i < boxes.length && clean.length < 8; i++) {
+        for (let i = 0; i < boxes.length && clean.length < 10; i++) {
             const b = boxes[i];
             if (!b || typeof b !== 'object') continue;
             let x = Number(b.x);
             let y = Number(b.y);
-            let w = Number(b.w);
-            let h = Number(b.h);
+            let w = Number(b.w !== undefined ? b.w : b.width);
+            let h = Number(b.h !== undefined ? b.h : b.height);
             if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) continue;
             if (w <= 0.01 || h <= 0.01) continue;
             x = Math.max(0, Math.min(0.98, x));
             y = Math.max(0, Math.min(0.98, y));
             w = Math.max(0.02, Math.min(1 - x, w));
             h = Math.max(0.02, Math.min(1 - y, h));
+            const rw = Number(w.toFixed(4));
+            const rh = Number(h.toFixed(4));
             clean.push({
                 x: Number(x.toFixed(4)),
                 y: Number(y.toFixed(4)),
-                w: Number(w.toFixed(4)),
-                h: Number(h.toFixed(4))
+                w: rw,
+                h: rh,
+                width: rw,
+                height: rh
             });
         }
         return clean;
+    }
+
+    function serialiseDetectedFacesJson(boxes) {
+        const clean = sanitiseFaceBoxes(boxes);
+        if (!clean.length) return '[]';
+        const Engine = window.AtgLivingMotionEngine;
+        if (Engine && typeof Engine.formatDetectedFacesJson === 'function') {
+            return Engine.formatDetectedFacesJson(clean);
+        }
+        return JSON.stringify(clean.map((b) => ({
+            x: b.x,
+            y: b.y,
+            width: b.w,
+            height: b.h
+        })));
     }
 
     async function detectFaceBoxesSafe(src) {
@@ -74,8 +93,8 @@
         }
         try {
             const detected = await Promise.race([
-                Engine.detectFaceBoxesFromImage(src, 8),
-                new Promise((resolve) => setTimeout(() => resolve([]), 1500))
+                Engine.detectFaceBoxesFromImage(src, 10),
+                new Promise((resolve) => setTimeout(() => resolve([]), 2500))
             ]);
             return sanitiseFaceBoxes(detected);
         } catch (_) {
@@ -492,7 +511,8 @@
                             image_source: imgSrc,
                             colourise: wantColour,
                             auto_frame: wantAutoFrame,
-                            face_boxes: detectedBoxes
+                            face_boxes: detectedBoxes,
+                            detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
                         })
                     });
                     const body = await resp.json().catch(() => ({}));
@@ -542,8 +562,13 @@
 
                     const faceCount = parseInt(finalRes.face_count || 0, 10) || state.faceBoxes.length || 1;
                     const modeLabel = finalRes.colourise === false ? 'Classic B&W' : 'Natural Colour';
+                    const tierStr = String(finalRes.tier || '');
+                    const engineUsed = String(finalRes.engine_used || '');
+                    const tierLabel = (engineUsed === 'gemini_restore' || tierStr === 'neural_gemini' || tierStr === 'neural_gemini_chroma_locked')
+                        ? 'Gemini AI'
+                        : 'In-House Sovereign';
                     if (metaBadge) {
-                        metaBadge.textContent = modeLabel + ' • ' + faceCount + (faceCount === 1 ? ' face' : ' faces');
+                        metaBadge.textContent = modeLabel + ' • ' + faceCount + (faceCount === 1 ? ' face' : ' faces') + ' • ' + tierLabel;
                     }
                     if (presetSelect) {
                         const rawRec = finalRes.recommended_preset || 'vintage_heirloom';
@@ -562,7 +587,11 @@
                             try { compareWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
                         }
                     }
-                    showStatus('✅ Restored! Drag the slider from 0% to 100% to compare Before & After.');
+                    if (finalRes.quota_fallback) {
+                        showStatus('✅ Restored using free Studio Polish (daily AI quota reached — border trimmed & exposure balanced). Drag the slider to compare!');
+                    } else {
+                        showStatus('✅ Restored! Drag the slider from 0% to 100% to compare Original & Restored.');
+                    }
                 } catch (err) {
                     const msg = (err && err.message) || 'Could not restore this photo. Please try again.';
                     showError(msg);
@@ -673,16 +702,25 @@
                     return;
                 }
                 const restoredUrl = state.restoredResult.restored_url;
-                const faceCount = parseInt(state.restoredResult.face_count || 0, 10) || state.faceBoxes.length || 1;
+                let finalBoxes = sanitiseFaceBoxes(state.faceBoxes);
+                if (finalBoxes.length < 2 || state.restoredResult?.restoration_metrics?.border_trimmed) {
+                    const postCropBoxes = await detectFaceBoxesSafe(restoredUrl);
+                    if (postCropBoxes.length >= finalBoxes.length && postCropBoxes.length > 0) {
+                        finalBoxes = postCropBoxes;
+                        state.faceBoxes = postCropBoxes;
+                    }
+                }
+                const faceCount = Math.max(parseInt(state.restoredResult.face_count || 0, 10) || 0, finalBoxes.length, 1);
                 const chosenPreset = presetSelect
-                    ? presetSelect.value
+                    ? (faceCount >= 2 && !isGroupPresetKey(presetSelect.value) ? 'group_warm_smiles' : presetSelect.value)
                     : (faceCount >= 2 ? 'group_warm_smiles' : (state.restoredResult.recommended_preset || 'vintage_heirloom'));
 
                 if (typeof opts.onMakeItMove === 'function') {
                     opts.onMakeItMove({
                         restoredUrl: restoredUrl,
                         originalUrl: state.restoredResult.original_url || state.sourceImage,
-                        faceBoxes: state.faceBoxes,
+                        faceBoxes: finalBoxes,
+                        detectedFacesJson: serialiseDetectedFacesJson(finalBoxes),
                         faceCount: faceCount,
                         recommendedPreset: chosenPreset
                     });
@@ -713,7 +751,8 @@
                             image_source: restoredUrl,
                             motion_preset: chosenPreset,
                             group_photo: isGroup,
-                            face_boxes: state.faceBoxes,
+                            face_boxes: finalBoxes,
+                            detected_faces_json: serialiseDetectedFacesJson(finalBoxes),
                             output_format: 'portrait',
                             burn_captions: true,
                             cinematic_polish: true
@@ -793,6 +832,7 @@
         };
 
         root.__hrwCtrl = ctrl;
+        setCompareSplit(50);
         refreshContextButton();
         return ctrl;
     }

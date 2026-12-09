@@ -543,6 +543,13 @@ body[data-page-id="/arcade"]:not([data-arcade-state="DEBRIEF"]) #seasonalAmbient
   display: none !important;
 }
 
+/* Suppress ambient falling particles over Heritage Photo Restoration & Avatar Studio comparison stages */
+body:has(.hrw-compare-stage) #seasonalAmbientCanvas,
+body:has(.lh-compare-stage) #seasonalAmbientCanvas,
+body:has(#atgPhotoCompareStage) #seasonalAmbientCanvas {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #seasonalAmbientCanvas {
     display: none !important;

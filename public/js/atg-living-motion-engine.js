@@ -54,7 +54,7 @@
   }
 
   // Speech-sync DSP constants matching server-side PcmVisemeAnalyzer (2-frame attack / 3-frame release)
-  var GROUP_MAX_NUM_FACES = 6;
+  var GROUP_MAX_NUM_FACES = 10;
   var SPEECH_ATTACK_ALPHA = 0.55;
   var SPEECH_RELEASE_ALPHA = 0.42;
   var SPEECH_CLOSE_THRESHOLD = 0.15;
@@ -362,44 +362,6 @@
   }
 
   /**
-   * Extract normalized [0..1] face bounding boxes sorted left-to-right from MediaPipe face landmarks.
-   */
-  function extractNormalizedFaceBoxes(faces, maxFaces) {
-    if (!Array.isArray(faces) || !faces.length) return [];
-    var limit = Math.max(1, Math.min(GROUP_MAX_NUM_FACES, maxFaces || GROUP_MAX_NUM_FACES));
-    var sorted = faces.filter(function (f) {
-      return Array.isArray(f) && f.length >= 20;
-    }).slice().sort(function (a, b) {
-      return ((a[1] && a[1].x) || 0) - ((b[1] && b[1].x) || 0);
-    });
-
-    var boxes = [];
-    for (var i = 0; i < Math.min(limit, sorted.length); i++) {
-      var lms = sorted[i];
-      var minX = 1, minY = 1, maxX = 0, maxY = 0;
-      for (var j = 0; j < lms.length; j++) {
-        var lx = clamp01(lms[j].x);
-        var ly = clamp01(lms[j].y);
-        if (lx < minX) minX = lx;
-        if (ly < minY) minY = ly;
-        if (lx > maxX) maxX = lx;
-        if (ly > maxY) maxY = ly;
-      }
-      var bw = maxX - minX;
-      var bh = maxY - minY;
-      if (bw >= 0.03 && bh >= 0.03) {
-        boxes.push({
-          x: Math.round(minX * 100000) / 100000,
-          y: Math.round(minY * 100000) / 100000,
-          w: Math.round(bw * 100000) / 100000,
-          h: Math.round(bh * 100000) / 100000
-        });
-      }
-    }
-    return boxes;
-  }
-
-  /**
    * Compute synchronized gentle head-tilt, nod & smile micro-motion for EVERY detected face
    * in group_photo / group_celebration renders (up to GROUP_MAX_NUM_FACES = 4).
    */
@@ -535,11 +497,15 @@
       var bw = maxX - minX;
       var bh = maxY - minY;
       if (bw >= 0.03 && bh >= 0.03) {
+        var rw = Math.round(bw * 100000) / 100000;
+        var rh = Math.round(bh * 100000) / 100000;
         boxes.push({
           x: Math.round(minX * 100000) / 100000,
           y: Math.round(minY * 100000) / 100000,
-          w: Math.round(bw * 100000) / 100000,
-          h: Math.round(bh * 100000) / 100000
+          w: rw,
+          h: rh,
+          width: rw,
+          height: rh
         });
       }
     }
@@ -572,8 +538,8 @@
             },
             runningMode: 'IMAGE',
             numFaces: GROUP_MAX_NUM_FACES,
-            minFaceDetectionConfidence: 0.4,
-            minFacePresenceConfidence: 0.4,
+            minFaceDetectionConfidence: 0.35,
+            minFacePresenceConfidence: 0.35,
             outputFaceBlendshapes: false
           });
         });
@@ -1254,6 +1220,32 @@
     }).catch(function () {
       return [];
     });
+  };
+
+  /**
+   * Format normalized face bounding boxes into canonical detected_faces_json string ([{x, y, width, height}]).
+   */
+  AtgLivingMotionEngine.formatDetectedFacesJson = function (boxes) {
+    if (!Array.isArray(boxes) || !boxes.length) {
+      return '[]';
+    }
+    var out = [];
+    for (var i = 0; i < boxes.length && out.length < GROUP_MAX_NUM_FACES; i++) {
+      var b = boxes[i];
+      if (!b || typeof b !== 'object') continue;
+      var x = clamp01(Number(b.x));
+      var y = clamp01(Number(b.y));
+      var w = Number(b.width !== undefined ? b.width : b.w);
+      var h = Number(b.height !== undefined ? b.height : b.h);
+      if (!isFinite(w) || !isFinite(h) || w < 0.02 || h < 0.02) continue;
+      out.push({
+        x: Math.round(x * 10000) / 10000,
+        y: Math.round(y * 10000) / 10000,
+        width: Math.round(Math.min(1 - x, w) * 10000) / 10000,
+        height: Math.round(Math.min(1 - y, h) * 10000) / 10000
+      });
+    }
+    return JSON.stringify(out);
   };
 
   AtgLivingMotionEngine.prototype.setVisemeTimeline = function (timeline) {

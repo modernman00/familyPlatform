@@ -197,7 +197,7 @@
 .hrw-compare-stage.is-matched-cover .hrw-compare-img {
     object-fit: contain;
 }
-.hrw-compare-before-clip {
+.hrw-compare-after-clip {
     position: absolute;
     inset: 0;
     z-index: 2;
@@ -542,16 +542,16 @@ html.dark-mode .hrw-root select.form-select {
         </div>
 
         <div id="{{ $p }}CompareStage" class="hrw-compare-stage" style="--hrw-compare-pct: 50%;">
-            <img id="{{ $p }}AfterImg" class="hrw-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Restored family photo (After)">
-            <div class="hrw-compare-before-clip">
-                <img id="{{ $p }}BeforeImg" class="hrw-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Original family photo (Before)">
+            <img id="{{ $p }}BeforeImg" class="hrw-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Original family photo (Before)">
+            <div class="hrw-compare-after-clip">
+                <img id="{{ $p }}AfterImg" class="hrw-compare-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Restored family photo (After)">
             </div>
-            <span class="hrw-compare-badge hrw-compare-badge--before">Before</span>
-            <span class="hrw-compare-badge hrw-compare-badge--after">After</span>
+            <span class="hrw-compare-badge hrw-compare-badge--before">After</span>
+            <span class="hrw-compare-badge hrw-compare-badge--after">Before</span>
             <div class="hrw-compare-divider" aria-hidden="true"></div>
             <button type="button" id="{{ $p }}CompareHandle" class="hrw-compare-handle"
                     role="slider"
-                    aria-label="Drag to compare Before and After restored photo"
+                    aria-label="Drag to compare Original and Restored photo"
                     aria-valuemin="0"
                     aria-valuemax="100"
                     aria-valuenow="50">
@@ -562,9 +562,9 @@ html.dark-mode .hrw-root select.form-select {
         <div class="mt-2">
             <input type="range" id="{{ $p }}CompareRange" class="hrw-compare-range" min="0" max="100" value="50" step="1" aria-label="Before and After comparison slider">
             <div class="d-flex align-items-center justify-content-between small hrw-hint mt-0">
-                <span>Before (0%)</span>
+                <span>Original (0%)</span>
                 <span id="{{ $p }}ComparePct" class="fw-bold hrw-panel-label">50%</span>
-                <span>After (100%)</span>
+                <span>Restored (100%)</span>
             </div>
         </div>
 

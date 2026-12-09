@@ -491,8 +491,13 @@ final class LivingHeirloomController extends BaseController
             }
 
             $payload = is_array($json) ? $json : [];
-            if (array_key_exists('face_boxes', $payload)) {
-                $payload['face_boxes'] = HeritagePhotoRestoreService::sanitiseFaceBoxes($payload['face_boxes']);
+            $rawFaces = !empty($payload['detected_faces_json'])
+                ? $payload['detected_faces_json']
+                : ($payload['face_boxes'] ?? []);
+            if (array_key_exists('face_boxes', $payload) || array_key_exists('detected_faces_json', $payload)) {
+                $cleanFaces = HeritagePhotoRestoreService::sanitiseFaceBoxes($rawFaces);
+                $payload['face_boxes'] = $cleanFaces;
+                $payload['detected_faces_json'] = json_encode($cleanFaces, JSON_UNESCAPED_SLASHES) ?: '[]';
             }
 
             $service = new LivingMotionVideoService();
@@ -566,22 +571,17 @@ final class LivingHeirloomController extends BaseController
             $priv = $this->resolveCallerQuotaPrivilege($pdo);
             $quota = $restoreService->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
             if (!$quota['allowed']) {
-                http_response_code(429);
-                echo json_encode([
-                    'success'        => false,
-                    'quota_exceeded' => true,
-                    'daily_used'     => $quota['used'],
-                    'daily_limit'    => $quota['limit'],
-                    'error'          => sprintf(
-                        'You have reached your daily limit of %d Heritage Studio restorations and renders. Please try again tomorrow or upgrade your membership for a higher daily allowance.',
-                        (int)($quota['limit'] ?? LivingMotionVideoService::DEFAULT_DAILY_QUOTA_STANDARD)
-                    ),
-                ]);
-                return;
+                $payload['force_local'] = true;
+                $payload['quota_fallback'] = true;
             }
 
-            if (array_key_exists('face_boxes', $payload)) {
-                $payload['face_boxes'] = HeritagePhotoRestoreService::sanitiseFaceBoxes($payload['face_boxes']);
+            $rawFaces = !empty($payload['detected_faces_json'])
+                ? $payload['detected_faces_json']
+                : ($payload['face_boxes'] ?? []);
+            if (array_key_exists('face_boxes', $payload) || array_key_exists('detected_faces_json', $payload)) {
+                $cleanFaces = HeritagePhotoRestoreService::sanitiseFaceBoxes($rawFaces);
+                $payload['face_boxes'] = $cleanFaces;
+                $payload['detected_faces_json'] = json_encode($cleanFaces, JSON_UNESCAPED_SLASHES) ?: '[]';
             }
 
             $result = $restoreService->startRestoreAsync($pdo, $this->userId, $this->famCode, $payload);
