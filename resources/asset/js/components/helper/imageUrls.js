@@ -63,7 +63,7 @@ export function getPostImageUrl(img) {
     }
 
     // Known root folders passed without leading slash
-    if (clean.startsWith('images/') || clean.startsWith('public/') || clean.startsWith('resources/') || clean.startsWith('api/atg/gif/')) {
+    if (clean.startsWith('images/') || clean.startsWith('public/') || clean.startsWith('resources/') || clean.startsWith('uploads/') || clean.startsWith('storage/') || clean.startsWith('api/atg/gif/')) {
         return `/${clean}`;
     }
 

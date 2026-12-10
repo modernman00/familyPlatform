@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Feat(heirloom): hybrid heritage photo restore, 4 group action presets & portrait stage framing",
+    "title": "Fix(phpstan): remove redundant is_array() checks in NotificationController and Login",
     "notes": [
-        "Feat(heirloom): hybrid heritage photo restore, 4 group action presets & portrait stage framing",
-        "Refactor(auth): retire duplicate AdminGuardMiddleware and no-op limiter fallback",
-        "Feat(living-motion): Voronoi group photo motion, Heritage Photo Restore & UI polish"
+        "Fix(phpstan): remove redundant is_array() checks in NotificationController and Login",
+        "Fix(audit): enforce private-by-default directory, disambiguate duplicate logins, and update legal/playbook/blog parity",
+        "Fix(heirloom): zero-quota video fallback, CLI SAPI resolution, >4MB PNG/HEIC downscale, and restore widget race/error handling"
     ],
-    "released_at": "2026-12-09",
-    "commit": "c3443468"
+    "released_at": "2026-12-10",
+    "commit": "93c82724"
 }

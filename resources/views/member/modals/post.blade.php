@@ -5,12 +5,23 @@
     }
     $canChooseAudience = !empty($postAudiences['can_choose']);
     $hasDualLineage = !empty($postAudiences['has_dual_lineage']);
-    $defaultScope = $postAudiences['default_scope'] ?? 'all';
     $birthCodes = $postAudiences['birth'] ?? (!empty($maternalFamCode) ? [$maternalFamCode] : []);
     $marriedCodes = $postAudiences['married'] ?? (!empty($primaryFamCode) ? [$primaryFamCode] : []);
     $allCodes = $postAudiences['all'] ?? array_merge($marriedCodes, $birthCodes);
     $activeFamCode = $primaryFamCode ?? ($data['famCode'] ?? ($_SESSION['famCode'] ?? ''));
     $audienceItems = $postAudiences['items'] ?? [];
+    $narrowDefaultItem = $audienceItems[0] ?? null;
+    if ($canChooseAudience && is_array($narrowDefaultItem) && !empty($narrowDefaultItem['kind'])) {
+        $defaultScope = (string)$narrowDefaultItem['kind'];
+        $defaultCode = (string)($narrowDefaultItem['code'] ?? '');
+        $defaultAudienceLabel = (string)($narrowDefaultItem['label'] ?? ('#' . ltrim((string)$activeFamCode, '#') . ' Family Circle'));
+        $defaultAudienceIcon = (string)($narrowDefaultItem['icon'] ?? 'bi-house-heart-fill text-primary');
+    } else {
+        $defaultScope = !empty($marriedCodes) ? 'married' : ($postAudiences['default_scope'] ?? 'married');
+        $defaultCode = (string)($marriedCodes[0] ?? $activeFamCode);
+        $defaultAudienceLabel = $defaultCode !== '' ? ('#' . ltrim($defaultCode, '#') . ' Family Circle') : 'Your Family Circle';
+        $defaultAudienceIcon = 'bi-house-heart-fill text-primary';
+    }
 @endphp
 <div class="modal fade" id="postModal" tabindex="-1" aria-labelledby="postModalLabel" data-can-choose="{{ $canChooseAudience ? '1' : '0' }}">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -41,8 +52,8 @@
                             @if($canChooseAudience)
                                 <div class="d-inline-flex align-items-center gap-1.5 mt-1">
                                     <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1" style="font-size: 0.78rem;">
-                                        <i class="bi bi-people-fill text-primary" id="composerHeaderAudienceIcon"></i>
-                                        <span id="composerHeaderAudienceLabel">All Family Circles &amp; Connected Kin</span>
+                                        <i class="bi {{ $defaultAudienceIcon }}" id="composerHeaderAudienceIcon"></i>
+                                        <span id="composerHeaderAudienceLabel">{{ $defaultAudienceLabel }}</span>
                                     </span>
                                     <button type="button" class="btn btn-link p-0 text-muted small text-decoration-none" style="font-size: 0.75rem;" onclick="window.showComposerAudienceStep()" title="Tap to choose target audience">
                                         Change
@@ -68,7 +79,7 @@
                     @include('csrf')
                     <input type="hidden" name="post_no" id="editPostNo" value="">
                     <input type="hidden" name="target_scope" id="composerTargetScope" value="{{ $defaultScope }}">
-                    <input type="hidden" name="target_fam_code" id="composerTargetFamCode" value="" disabled>
+                    <input type="hidden" name="target_fam_code" id="composerTargetFamCode" value="{{ $defaultCode }}" @if($defaultCode === '') disabled @endif>
                     <input type="hidden" name="attached_gif_url" id="attachedGifUrlInput" value="">
                     <input type="hidden" name="attached_video_url" id="attachedVideoUrl" value="">
                     <input type="hidden" name="attached_video_urls" id="attachedVideoUrls" value="">
@@ -76,7 +87,20 @@
                     <input type="hidden" name="allow_sharing" id="composerAllowSharingInput" value="1">
 
                     <!-- Step 1 View: Post Creator Content -->
-                    <div id="composerStep1" class="composer-step-view">
+                    <div id="composerStep1" class="composer-step-view"
+                         data-default-scope="{{ $defaultScope }}"
+                         data-default-code="{{ $defaultCode }}"
+                         data-default-label="{{ $defaultAudienceLabel }}"
+                         data-default-icon="{{ $defaultAudienceIcon }}">
+
+                    <!-- Saved Draft Restore Banner -->
+                    <div id="composerDraftBanner" class="d-none alert alert-info py-2 px-3 mb-2 rounded-3 d-flex align-items-center justify-content-between gap-2 flex-wrap" role="status">
+                        <span class="small fw-semibold"><i class="bi bi-file-earmark-text me-1"></i> You have a saved draft.</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" id="composerRestoreDraftBtn" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" style="min-height: 36px; white-space: nowrap;">Restore Draft</button>
+                            <button type="button" id="composerDiscardDraftBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" style="min-height: 36px; white-space: nowrap;">Discard</button>
+                        </div>
+                    </div>
 
                     <div class="position-relative w-100">
                     <div id="composerEditorStageWrapper" class="composer-editor-wrapper position-relative w-100">
@@ -887,53 +911,89 @@
                     <div class="add-to-post-box composer-tools">
                         <div class="composer-tools__grid">
                             <label for="imageUpload" class="btn-composer-action composer-tool action-photo mb-0" title="Attach Photos - Upload family pictures or camera roll memories" aria-label="Attach photos">
-                                <i class="bi bi-image-fill"></i>
+                                <i class="bi bi-image-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Photo</span>
                             </label>
                             <input type="file" name="post_img[]" id="imageUpload" accept="image/*,video/*" multiple hidden>
 
                             <button type="button" class="btn-composer-action composer-tool action-link-media" id="addGooglePhotoBtn" title="Link Photos &amp; Videos - Share high-resolution photos or videos from Google Photos, iCloud, YouTube, Vimeo, or web links (Zero Storage)" aria-label="Link photos and videos" style="color: #a31621;">
-                                <i class="bi bi-link-45deg fs-5"></i>
+                                <i class="bi bi-link-45deg fs-5" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Link</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-emoji" id="emojiPost" title="Add Emoji - Express feelings with diverse standard and 3D family emojis" aria-label="Add emoji">
-                                <i class="bi bi-emoji-smile-fill"></i>
+                                <i class="bi bi-emoji-smile-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Emoji</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-video" id="addVideoBtn" title="Upload Video - Share family video clips (up to 3m portrait or 5m landscape)" aria-label="Upload video">
-                                <i class="bi bi-camera-video-fill"></i>
+                                <i class="bi bi-camera-video-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Video</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-gif gif-btn" id="addGifBtn" title="Add GIF - Search and attach fun animated family GIFs" aria-label="Add GIF">
-                                <i class="bi bi-filetype-gif"></i>
+                                <i class="bi bi-filetype-gif" aria-hidden="true"></i>
+                                <span class="composer-tool__label">GIF</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-tag" id="addTagBtn" title="Tag Family - Mention and tag relatives present in this memory" aria-label="Tag people">
-                                <i class="bi bi-tag-fill"></i>
+                                <i class="bi bi-tag-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Tag</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-poll" id="addPollBtn" title="Create Poll - Ask questions and collect votes from family members" aria-label="Create poll">
-                                <i class="bi bi-bar-chart-fill"></i>
+                                <i class="bi bi-bar-chart-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Poll</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-thennow" id="addThenNowBtn" title="Then &amp; Now - Showcase your journey with side-by-side milestone photos" aria-label="Then and Now photo comparison">
-                                <i class="bi bi-hourglass-split"></i>
+                                <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Then &amp; Now</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-restore" id="addRestorePhotoBtn" title="Restore Old Photo - Repair scratches, colourise &amp; make vintage photos move" aria-label="Restore old photo" aria-expanded="false">
-                                <i class="bi bi-magic"></i>
+                                <i class="bi bi-magic" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Restore</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-clipboard" id="pasteClipboardBtn" title="Paste Photo - 1-Tap attach copied photo from Apple Photos or phone gallery" aria-label="Paste copied photo from camera roll" onclick="if(typeof window.pastePhotoFromClipboard==='function'){window.pastePhotoFromClipboard();}" style="color: #0284c7;">
-                                <i class="bi bi-clipboard2-plus-fill"></i>
+                                <i class="bi bi-clipboard2-plus-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Paste</span>
                             </button>
 
                             <button type="button" class="btn-composer-action composer-tool action-apple" id="iosShareBtn" title="Phone Gallery Share - Setup 1-tap sharing from Apple Photos or Android gallery" aria-label="Phone Gallery Direct Share Setup">
-                                <i class="bi bi-phone-fill"></i>
+                                <i class="bi bi-phone-fill" aria-hidden="true"></i>
+                                <span class="composer-tool__label">Gallery</span>
                             </button>
                         </div>
                     </div>
 
                     <!-- Close Step 1 View -->
+                    </div>
+
+                    <!-- Preview Before Posting View -->
+                    <div id="composerPreviewStep" class="composer-preview-step d-none py-1">
+                        <div class="mb-3 px-1">
+                            <h6 class="fw-bold mb-1" style="color: var(--text-main, #0f172a); font-size: 1.05rem;">
+                                <i class="bi bi-eye-fill text-primary me-1.5"></i> Preview Before Sharing
+                            </h6>
+                            <p class="text-muted small mb-0">Check how your memory will look and who can see it before you share.</p>
+                        </div>
+                        <div class="rounded-4 border p-3 mb-3" style="background: var(--card-bg, #ffffff);">
+                            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2 pb-2 border-bottom">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi {{ $defaultAudienceIcon ?? 'bi-house-heart-fill text-primary' }}" id="composerPreviewAudienceIcon"></i>
+                                    <span class="small fw-bold" id="composerPreviewAudienceLabel">{{ $defaultAudienceLabel ?? 'Your Family Circle' }}</span>
+                                </div>
+                                @if($canChooseAudience)
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5" style="min-height: 36px; white-space: nowrap;" onclick="window.showComposerAudienceStep()">
+                                    Change Audience
+                                </button>
+                                @endif
+                            </div>
+                            <div id="composerPreviewBody" class="mb-2" style="white-space: pre-wrap; font-size: 0.98rem; line-height: 1.55; color: var(--text-main, #0f172a);"></div>
+                            <div id="composerPreviewMeta" class="small text-muted"></div>
+                        </div>
                     </div>
 
                     @if($canChooseAudience)
@@ -947,28 +1007,12 @@
                         </div>
 
                         <div class="composer-audience-cards d-flex flex-column gap-2.5">
-                            <!-- Option 1: All Circles & Connected Kin -->
-                            <label class="composer-audience-card p-3 rounded-3 border d-flex align-items-start gap-3 cursor-pointer transition-all active" 
-                                   style="cursor: pointer;"
-                                   onclick="selectPostAudienceCard(this, 'all', 'All Family Circles &amp; Connected Kin', 'bi-people-fill text-primary', '')">
-                                <input type="radio" name="audience_choice_radio" value="all" data-scope="all" data-code="" class="form-check-input mt-1 flex-shrink-0" checked style="cursor: pointer; width: 1.15rem; height: 1.15rem;">
-                                <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center gap-1.5 fw-bold" style="font-size: 0.95rem; color: var(--text-main, #0f172a);">
-                                        <i class="bi bi-people-fill text-primary fs-5"></i>
-                                        <span>All Family Circles &amp; Connected Kin</span>
-                                    </div>
-                                    <div class="text-muted small mt-0.5" style="font-size: 0.82rem; line-height: 1.4;">
-                                        Broadcast to all your branches ({{ implode(', ', array_map(fn($c) => '#' . $c, $allCodes)) }}) and approved Connected Kin.
-                                    </div>
-                                </div>
-                            </label>
-
                             @if(!empty($audienceItems))
-                                @foreach($audienceItems as $item)
-                                    <label class="composer-audience-card p-3 rounded-3 border d-flex align-items-start gap-3 cursor-pointer transition-all" 
+                                @foreach($audienceItems as $idx => $item)
+                                    <label class="composer-audience-card p-3 rounded-3 border d-flex align-items-start gap-3 cursor-pointer transition-all {{ $idx === 0 ? 'active' : '' }}" 
                                            style="cursor: pointer;"
                                            onclick="selectPostAudienceCard(this, '{{ $item['kind'] }}', '{{ addslashes($item['label']) }}', '{{ $item['icon'] }}', '{{ $item['code'] }}')">
-                                        <input type="radio" name="audience_choice_radio" value="{{ $item['code'] }}" data-scope="{{ $item['kind'] }}" data-code="{{ $item['code'] }}" class="form-check-input mt-1 flex-shrink-0" style="cursor: pointer; width: 1.15rem; height: 1.15rem;">
+                                        <input type="radio" name="audience_choice_radio" value="{{ $item['code'] }}" data-scope="{{ $item['kind'] }}" data-code="{{ $item['code'] }}" class="form-check-input mt-1 flex-shrink-0" {{ $idx === 0 ? 'checked' : '' }} style="cursor: pointer; width: 1.15rem; height: 1.15rem;">
                                         <div class="flex-grow-1">
                                             <div class="d-flex align-items-center gap-1.5 fw-bold" style="font-size: 0.95rem; color: var(--text-main, #0f172a);">
                                                 <i class="bi {{ $item['icon'] }} fs-5"></i>
@@ -981,6 +1025,22 @@
                                     </label>
                                 @endforeach
                             @endif
+
+                            <!-- Option: All Circles & Connected Kin (explicitly opt-in, not default) -->
+                            <label class="composer-audience-card p-3 rounded-3 border d-flex align-items-start gap-3 cursor-pointer transition-all {{ empty($audienceItems) ? 'active' : '' }}" 
+                                   style="cursor: pointer;"
+                                   onclick="selectPostAudienceCard(this, 'all', 'All Family Circles &amp; Connected Kin', 'bi-people-fill text-primary', '')">
+                                <input type="radio" name="audience_choice_radio" value="all" data-scope="all" data-code="" class="form-check-input mt-1 flex-shrink-0" {{ empty($audienceItems) ? 'checked' : '' }} style="cursor: pointer; width: 1.15rem; height: 1.15rem;">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center gap-1.5 fw-bold" style="font-size: 0.95rem; color: var(--text-main, #0f172a);">
+                                        <i class="bi bi-people-fill text-primary fs-5"></i>
+                                        <span>All Family Circles &amp; Connected Kin</span>
+                                    </div>
+                                    <div class="text-muted small mt-0.5" style="font-size: 0.82rem; line-height: 1.4;">
+                                        Broadcast to all your branches ({{ implode(', ', array_map(fn($c) => '#' . $c, $allCodes)) }}) and approved Connected Kin.
+                                    </div>
+                                </div>
+                            </label>
 
                             @if(count($birthCodes) > 1)
                                 <label class="composer-audience-card p-3 rounded-3 border d-flex align-items-start gap-3 cursor-pointer transition-all" 
@@ -1004,23 +1064,24 @@
 
                 </div>
 
-                <!-- Sticky footer: Step 1 Post Button and Step 2 Confirmation Buttons -->
-                <div class="composer-sheet__footer flex-shrink-0" id="composerFooterStep1">
-                    <button type="button" id="submitPost" name="submit" class="btn btn-primary fw-semibold submitPost w-100" style="min-height: 46px;">
-                        {{ __('feed.post_btn', 'Post') }}
+                <!-- Sticky footer: Step 1 Draft + Preview, and Preview/Share Single Share Button -->
+                <div class="composer-sheet__footer flex-shrink-0 d-flex align-items-center gap-2" id="composerFooterStep1">
+                    <button type="button" id="composerSaveDraftBtn" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold" style="min-height: 46px; white-space: nowrap; flex-shrink: 0;">
+                        <i class="bi bi-bookmark me-1" aria-hidden="true"></i> Save Draft
+                    </button>
+                    <button type="button" id="composerPreviewBtn" class="btn btn-primary fw-semibold flex-grow-1 rounded-pill" style="min-height: 46px; white-space: nowrap;">
+                        <i class="bi bi-eye me-1" aria-hidden="true"></i> Preview Post
                     </button>
                 </div>
 
-                @if($canChooseAudience)
                 <div class="composer-sheet__footer flex-shrink-0 d-none align-items-center gap-2" id="composerFooterStep2">
-                    <button type="button" id="composerBackToStep1Btn" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold" style="min-height: 46px; white-space: nowrap;">
-                        <i class="bi bi-arrow-left me-1"></i> Back to Edit
+                    <button type="button" id="composerBackToStep1Btn" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold" style="min-height: 46px; white-space: nowrap; flex-shrink: 0;">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Edit
                     </button>
-                    <button type="button" id="composerConfirmShareBtn" class="btn btn-primary rounded-pill px-4 fw-bold flex-grow-1" style="min-height: 46px; white-space: nowrap;">
-                        <i class="bi bi-send-fill me-1.5"></i> Confirm &amp; Share Post
+                    <button type="button" id="submitPost" name="submit" class="btn btn-primary rounded-pill px-4 fw-bold flex-grow-1 submitPost" style="min-height: 46px; white-space: nowrap;">
+                        <i class="bi bi-send-fill me-1.5" aria-hidden="true"></i> {{ __('feed.share_post_btn', 'Share Post') }}
                     </button>
                 </div>
-                @endif
 
             </form>
 
@@ -2082,12 +2143,14 @@ window.openComposerWithTrivia = function(type = 'guess_who') {
 
 window.showComposerAudienceStep = function() {
     const step1 = document.getElementById('composerStep1');
+    const previewStep = document.getElementById('composerPreviewStep');
     const step2 = document.getElementById('composerStep2');
     const footer1 = document.getElementById('composerFooterStep1');
     const footer2 = document.getElementById('composerFooterStep2');
     const titleEl = document.getElementById('postModalLabel');
 
     if (step1) step1.classList.add('d-none');
+    if (previewStep) previewStep.classList.add('d-none');
     if (step2) step2.classList.remove('d-none');
     if (footer1) footer1.classList.add('d-none');
     if (footer2) {
@@ -2101,20 +2164,99 @@ window.showComposerAudienceStep = function() {
     if (body) body.scrollTop = 0;
 };
 
+window.showComposerPreviewStep = function() {
+    if (typeof window.syncEditorToTextarea === 'function') {
+        window.syncEditorToTextarea();
+    }
+    const msg = (document.getElementById('postMessage')?.value || '').trim();
+    const fileInput = document.getElementById('imageUpload');
+    const hasSharedTemp = Boolean(document.querySelector('input[name="shared_temp_images[]"]'));
+    const fileCount = (fileInput && fileInput.files ? fileInput.files.length : 0) || (typeof window.getSelectedPostFiles === 'function' ? window.getSelectedPostFiles().length : 0);
+    const hasFiles = fileCount > 0 || hasSharedTemp;
+    const hasGif = Boolean(document.getElementById('attachedGifUrlInput')?.value);
+    const hasVideo = Boolean(document.getElementById('attachedVideoUrl')?.value);
+    const hasPoll = document.getElementById('pollCreationContainer') && !document.getElementById('pollCreationContainer').classList.contains('d-none');
+    const hasThenNow = document.getElementById('thenNowFlag')?.value === '1';
+
+    if (!msg && !hasFiles && !hasGif && !hasVideo && !hasPoll && !hasThenNow) {
+        if (window.Swal) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Empty Post',
+                text: 'Please add some text, an image, a video, or a poll before previewing.',
+                confirmButtonColor: '#a31621'
+            });
+        }
+        return;
+    }
+
+    const step1 = document.getElementById('composerStep1');
+    const step2 = document.getElementById('composerStep2');
+    const previewStep = document.getElementById('composerPreviewStep');
+    const footer1 = document.getElementById('composerFooterStep1');
+    const footer2 = document.getElementById('composerFooterStep2');
+    const titleEl = document.getElementById('postModalLabel');
+
+    const previewBody = document.getElementById('composerPreviewBody');
+    if (previewBody) {
+        previewBody.textContent = msg || '(Media / Attachment post)';
+    }
+    const previewMeta = document.getElementById('composerPreviewMeta');
+    if (previewMeta) {
+        const parts = [];
+        const stage = document.getElementById('composerPostStyleInput')?.value;
+        if (stage) parts.push('Backdrop: ' + stage.replace(/_/g, ' '));
+        if (hasFiles) parts.push((fileCount || 1) + ' photo(s) attached');
+        if (hasVideo) parts.push('Video attached');
+        if (hasGif) parts.push('GIF attached');
+        if (hasPoll) parts.push('Poll included');
+        if (hasThenNow) parts.push('Then & Now comparison');
+        previewMeta.textContent = parts.join(' · ') || 'Text memory';
+    }
+    const audLabel = document.getElementById('composerHeaderAudienceLabel')?.textContent || step1?.dataset.defaultLabel || 'Your Family Circle';
+    const audIcon = document.getElementById('composerHeaderAudienceIcon')?.className || ('bi ' + (step1?.dataset.defaultIcon || 'bi-house-heart-fill text-primary'));
+    const pAudLabel = document.getElementById('composerPreviewAudienceLabel');
+    const pAudIcon = document.getElementById('composerPreviewAudienceIcon');
+    if (pAudLabel) pAudLabel.textContent = audLabel;
+    if (pAudIcon) pAudIcon.className = audIcon;
+
+    if (step1) step1.classList.add('d-none');
+    if (step2) {
+        step2.classList.add('d-none');
+        step2.setAttribute('data-confirmed', 'true');
+    }
+    if (previewStep) previewStep.classList.remove('d-none');
+    if (footer1) footer1.classList.add('d-none');
+    if (footer2) {
+        footer2.classList.remove('d-none');
+        footer2.classList.add('d-flex');
+    }
+    if (titleEl) {
+        titleEl.innerHTML = '<i class="bi bi-eye-fill text-primary me-1.5"></i> Preview Post';
+    }
+    const body = document.querySelector('.composer-sheet__body');
+    if (body) body.scrollTop = 0;
+};
+
 window.hideComposerAudienceStep = function() {
     const step1 = document.getElementById('composerStep1');
+    const previewStep = document.getElementById('composerPreviewStep');
     const step2 = document.getElementById('composerStep2');
     const footer1 = document.getElementById('composerFooterStep1');
     const footer2 = document.getElementById('composerFooterStep2');
     const titleEl = document.getElementById('postModalLabel');
 
     if (step2) step2.classList.add('d-none');
+    if (previewStep) previewStep.classList.add('d-none');
     if (step1) step1.classList.remove('d-none');
     if (footer2) {
         footer2.classList.add('d-none');
         footer2.classList.remove('d-flex');
     }
-    if (footer1) footer1.classList.remove('d-none');
+    if (footer1) {
+        footer1.classList.remove('d-none');
+        footer1.classList.add('d-flex');
+    }
     if (titleEl) {
         titleEl.textContent = 'Create Post';
     }
@@ -2147,6 +2289,10 @@ window.selectPostAudienceCard = function(labelEl, scope, label, iconClass, famCo
     if (headerLabel) headerLabel.textContent = label;
     const headerIcon = document.getElementById('composerHeaderAudienceIcon');
     if (headerIcon) headerIcon.className = 'bi ' + iconClass;
+    const pAudLabel = document.getElementById('composerPreviewAudienceLabel');
+    if (pAudLabel) pAudLabel.textContent = label;
+    const pAudIcon = document.getElementById('composerPreviewAudienceIcon');
+    if (pAudIcon) pAudIcon.className = 'bi ' + iconClass;
 };
 
 window.selectPostAudience = function(scope, label, iconClass, famCode) {
@@ -2166,139 +2312,102 @@ window.selectPostAudience = function(scope, label, iconClass, famCode) {
     if (headerLabel) headerLabel.textContent = label;
     const headerIcon = document.getElementById('composerHeaderAudienceIcon');
     if (headerIcon) headerIcon.className = 'bi ' + iconClass;
+    const pAudLabel = document.getElementById('composerPreviewAudienceLabel');
+    if (pAudLabel) pAudLabel.textContent = label;
+    const pAudIcon = document.getElementById('composerPreviewAudienceIcon');
+    if (pAudIcon) pAudIcon.className = 'bi ' + iconClass;
 };
 
-// ── 2-Step Post Flow Controller ──────────────────────────────────────────────
+// ── Safe Posting Flow: Drafts, Preview & Single Share Button ────────────────
 (function() {
-    // Intercept click on #submitPost in capturing phase
+    const DRAFT_KEY = 'fp_post_draft_v1_' + @json((string)($_SESSION['id'] ?? 'guest'));
+
+    function refreshDraftBanner() {
+        const banner = document.getElementById('composerDraftBanner');
+        if (!banner) return;
+        try {
+            const raw = localStorage.getItem(DRAFT_KEY);
+            banner.classList.toggle('d-none', !raw);
+        } catch (_) {
+            banner.classList.add('d-none');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', refreshDraftBanner);
+    const postModalNode = document.getElementById('postModal');
+    if (postModalNode) {
+        postModalNode.addEventListener('shown.bs.modal', refreshDraftBanner);
+    }
+
     document.addEventListener('click', function(e) {
-        const btn = e.target.closest('#submitPost, .submitPost');
-        if (!btn) return;
-
-        const modal = document.getElementById('postModal');
-        if (!modal) return;
-
-        // Skip when editing an existing post
-        const editPostNo = document.getElementById('editPostNo')?.value;
-        if (editPostNo) return;
-
-        // Ensure editor is synced before checking contents
-        if (typeof window.syncEditorToTextarea === 'function') {
-            window.syncEditorToTextarea();
+        const saveDraftBtn = e.target.closest('#composerSaveDraftBtn');
+        if (saveDraftBtn) {
+            e.preventDefault();
+            if (typeof window.syncEditorToTextarea === 'function') window.syncEditorToTextarea();
+            const payload = {
+                text: document.getElementById('postMessage')?.value || '',
+                style: document.getElementById('composerPostStyleInput')?.value || '',
+                scope: document.getElementById('composerTargetScope')?.value || '',
+                code: document.getElementById('composerTargetFamCode')?.value || '',
+                savedAt: Date.now()
+            };
+            try {
+                localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+                refreshDraftBanner();
+                if (typeof window.$toast === 'function') {
+                    window.$toast('Draft saved! You can finish it anytime.', 'success');
+                }
+            } catch (_) {}
+            return;
         }
 
-        const msg = (document.getElementById('postMessage')?.value || '').trim();
-        const fileInput = document.getElementById('imageUpload');
-        const hasSharedTemp = Boolean(document.querySelector('input[name="shared_temp_images[]"]'));
-        const hasFiles = (fileInput && fileInput.files && fileInput.files.length > 0) || (typeof window.getSelectedPostFiles === 'function' && window.getSelectedPostFiles().length > 0) || hasSharedTemp;
-        const hasGif = Boolean(document.getElementById('attachedGifUrlInput')?.value);
-        const hasVideo = Boolean(document.getElementById('attachedVideoUrl')?.value);
-        const hasPoll = document.getElementById('pollCreationContainer') && !document.getElementById('pollCreationContainer').classList.contains('d-none');
-        const hasThenNow = document.getElementById('thenNowFlag')?.value === '1';
-
-        if (!msg && !hasFiles && !hasGif && !hasVideo && !hasPoll && !hasThenNow) {
+        const restoreBtn = e.target.closest('#composerRestoreDraftBtn');
+        if (restoreBtn) {
             e.preventDefault();
-            e.stopImmediatePropagation();
-            if (window.Swal) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Empty Post',
-                    text: 'Please add some text, an image, a video, or a poll before posting.',
-                    confirmButtonColor: '#a31621'
-                });
+            try {
+                const raw = localStorage.getItem(DRAFT_KEY);
+                if (raw) {
+                    const draft = JSON.parse(raw);
+                    const editor = document.getElementById('postRichEditor');
+                    const ta = document.getElementById('postMessage');
+                    if (editor) editor.innerText = draft.text || '';
+                    if (ta) ta.value = draft.text || '';
+                    if (draft.style && typeof window.__setComposerTextStage === 'function') {
+                        window.__setComposerTextStage(draft.style);
+                    }
+                }
+            } catch (_) {}
+            return;
+        }
+
+        const discardBtn = e.target.closest('#composerDiscardDraftBtn');
+        if (discardBtn) {
+            e.preventDefault();
+            try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+            refreshDraftBanner();
+            return;
+        }
+
+        const previewBtn = e.target.closest('#composerPreviewBtn');
+        if (previewBtn) {
+            e.preventDefault();
+            if (typeof window.showComposerPreviewStep === 'function') {
+                window.showComposerPreviewStep();
             }
             return;
         }
 
-        const step2 = document.getElementById('composerStep2');
-        if (!step2) return;
-
-        const isConfirmed = step2.getAttribute('data-confirmed') === 'true';
-        if (isConfirmed) return;
-
-        const canChoose = modal.getAttribute('data-can-choose') === '1';
-        if (!canChoose) return;
-
-        // Intercept: transition to Step 2!
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        window.showComposerAudienceStep();
-    }, true);
-
-    document.addEventListener('click', function(e) {
         const backBtn = e.target.closest('#composerBackToStep1Btn');
         if (backBtn) {
             e.preventDefault();
             window.hideComposerAudienceStep();
             return;
         }
+    });
 
-        const confirmBtn = e.target.closest('#composerConfirmShareBtn');
-        if (confirmBtn) {
-            e.preventDefault();
-            if (confirmBtn.getAttribute('data-submitting') === 'true' || confirmBtn.getAttribute('aria-busy') === 'true') {
-                return;
-            }
-            const checkedRadio = document.querySelector('#composerStep2 input[name="audience_choice_radio"]:checked');
-            if (checkedRadio) {
-                const chosenScope = checkedRadio.getAttribute('data-scope') || 'all';
-                const chosenCode = checkedRadio.getAttribute('data-code') || '';
-                const scopeInput = document.getElementById('composerTargetScope');
-                if (scopeInput) scopeInput.value = chosenScope;
-                const codeInput = document.getElementById('composerTargetFamCode');
-                if (codeInput) {
-                    if (chosenCode) {
-                        codeInput.value = chosenCode;
-                        codeInput.disabled = false;
-                    } else {
-                        codeInput.value = '';
-                        codeInput.disabled = true;
-                    }
-                }
-            }
-            const step2 = document.getElementById('composerStep2');
-            if (step2) {
-                step2.setAttribute('data-confirmed', 'true');
-            }
-            if (window.ScoreTenantSpinner) {
-                window.ScoreTenantSpinner.start(confirmBtn);
-            } else {
-                confirmBtn.disabled = true;
-                confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1.5" role="status" aria-hidden="true"></span> Sharing...';
-            }
-
-            const dispatchModalSubmission = function() {
-                if (typeof window.__submitPostModalForm === 'function') {
-                    window.__submitPostModalForm(confirmBtn);
-                    return;
-                }
-                if (typeof window.__inlineFallbackSubmitPostModal === 'function') {
-                    window.__inlineFallbackSubmitPostModal(confirmBtn);
-                    return;
-                }
-                const submitBtn = document.getElementById('submitPost');
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.removeAttribute('aria-busy');
-                    submitBtn.removeAttribute('data-submitting');
-                    submitBtn.click();
-                } else if (window.ScoreTenantSpinner) {
-                    window.ScoreTenantSpinner.stop(confirmBtn);
-                }
-            };
-
-            if (typeof window.__submitPostModalForm === 'function') {
-                dispatchModalSubmission();
-            } else if (typeof window.ensureComposerBundle === 'function') {
-                window.ensureComposerBundle().then(function() {
-                    dispatchModalSubmission();
-                }).catch(function() {
-                    dispatchModalSubmission();
-                });
-            } else {
-                dispatchModalSubmission();
-            }
-        }
+    window.addEventListener('fp:post-published', function() {
+        try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+        refreshDraftBanner();
     });
 
     // ── Zero-Dependency Inline Fallback for Post Submission & @Mention (Mobile PWA Resilience) ──
@@ -2618,14 +2727,19 @@ window.selectPostAudience = function(scope, label, iconClass, famCode) {
             window.hideComposerAudienceStep();
         }
         const firstCard = document.querySelector('#composerStep2 .composer-audience-card');
-        if (firstCard && typeof window.selectPostAudienceCard === 'function') {
-            window.selectPostAudienceCard(firstCard, 'all', 'All Family Circles & Connected Kin', 'bi-people-fill text-primary', '');
+        const step1El = document.getElementById('composerStep1');
+        if (firstCard && typeof window.selectPostAudienceCard === 'function' && step1El) {
+            const defScope = step1El.dataset.defaultScope || 'married';
+            const defCode = step1El.dataset.defaultCode || '';
+            const defLabel = step1El.dataset.defaultLabel || 'Your Family Circle';
+            const defIcon = step1El.dataset.defaultIcon || 'bi-house-heart-fill text-primary';
+            window.selectPostAudienceCard(firstCard, defScope, defLabel, defIcon, defCode);
         }
-        const confirmBtn = document.getElementById('composerConfirmShareBtn');
-        if (confirmBtn) {
-            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(confirmBtn);
-            confirmBtn.disabled = false;
-            confirmBtn.innerHTML = '<i class="bi bi-send-fill me-1.5"></i> Confirm &amp; Share Post';
+        const submitBtn = document.getElementById('submitPost');
+        if (submitBtn) {
+            if (window.ScoreTenantSpinner) window.ScoreTenantSpinner.stop(submitBtn);
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-send-fill me-1.5" aria-hidden="true"></i> Share Post';
         }
     };
 
@@ -3119,14 +3233,44 @@ window.selectPostAudience = function(scope, label, iconClass, famCode) {
 <style>
 .composer-stage-studio__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2, 8px);
-    overflow-x: auto;
+    max-height: 152px;
+    overflow-y: auto;
     padding: var(--space-1, 4px) 2px 6px;
-    scrollbar-width: none;
 }
-.composer-stage-studio__row::-webkit-scrollbar {
-    display: none;
+.composer-tools__grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+#postModal .composer-tools__grid .btn-composer-action.composer-tool {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 12px !important;
+    border-radius: 999px !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.78rem !important;
+    font-weight: 600;
+}
+#postModal .composer-tools__grid .btn-composer-action.composer-tool span.composer-tool__label {
+    display: inline-block !important;
+    font-size: 0.78rem !important;
+    line-height: 1.1 !important;
+}
+#postModal .composer-tools__grid .btn-composer-action.composer-tool.action-thennow,
+#postModal .composer-tools__grid .btn-composer-action.composer-tool.action-thennow span.composer-tool__label {
+    color: #ffffff !important;
 }
 .composer-stage-pill {
     display: inline-flex;

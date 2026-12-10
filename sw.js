@@ -13,7 +13,7 @@
 
 'use strict';
 
-const SW_VERSION = 'build-52e3737f'; // bumped to flush stale mobile PWA bundles for @mention & composer reliability
+const SW_VERSION = 'build-01e3e97b'; // bumped to flush stale mobile PWA bundles for @mention & composer reliability
 const STATIC_CACHE = `fp-static-${SW_VERSION}`;
 const DYNAMIC_CACHE = `fp-dynamic-${SW_VERSION}`;
 const IMAGE_CACHE = `fp-images-${SW_VERSION}`;

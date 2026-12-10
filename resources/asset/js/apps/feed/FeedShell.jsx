@@ -1598,7 +1598,7 @@ export function FeedShell({ bootstrap = {} }) {
                                     ? 'When relatives tag you in stories or milestone photos, they will appear in this personal scrapbook.'
                                     : 'Share the first memory or event with your family above!'))}
                     </p>
-                    {(hashtagFilter || personFilter) && (
+                    {(hashtagFilter || personFilter) ? (
                         <div>
                             <button
                                 type="button"
@@ -1609,7 +1609,59 @@ export function FeedShell({ bootstrap = {} }) {
                                 Show All Posts
                             </button>
                         </div>
+                    ) : (
+                        <div className="d-flex flex-wrap align-items-center justify-content-center gap-2 mt-2">
+                            <button
+                                type="button"
+                                className="btn btn-primary rounded-pill px-4 fw-semibold"
+                                style={{ minHeight: '44px', whiteSpace: 'nowrap' }}
+                                data-bs-toggle="modal"
+                                data-bs-target="#postModal"
+                            >
+                                <i className="bi bi-feather me-1.5" aria-hidden="true" />
+                                Share a Memory
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-outline-secondary rounded-pill px-4 fw-semibold"
+                                style={{ minHeight: '44px', whiteSpace: 'nowrap' }}
+                                data-bs-toggle="modal"
+                                data-bs-target="#shareModal"
+                            >
+                                <i className="bi bi-person-plus-fill me-1.5" aria-hidden="true" />
+                                Invite a Relative
+                            </button>
+                        </div>
                     )}
+                </div>
+            )}
+
+            {/* Warm Family-Voices Invitation when feed only has viewer's own posts */}
+            {!loading && !errorMessage && !hashtagFilter && !personFilter && streamFilter !== 'tagged' && posts.length > 0 && posts.every((p) => String(p.customer_id || p.user_id || '') === String(bootstrap?.userId || '')) && (
+                <div
+                    className="card border-0 shadow-sm p-4 mb-4"
+                    style={{ borderRadius: '16px', background: 'rgba(163, 22, 33, 0.04)', border: '1px solid rgba(163, 22, 33, 0.14)' }}
+                >
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div>
+                            <h6 className="fw-bold mb-1" style={{ color: 'var(--text-main, #0f172a)' }}>
+                                Bring more family voices into your sanctuary
+                            </h6>
+                            <p className="text-muted small mb-0">
+                                Invite a relative to share their photos and stories, or reply to today&rsquo;s Daily Family Spark.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-primary rounded-pill px-4 fw-semibold"
+                            style={{ minHeight: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                            data-bs-toggle="modal"
+                            data-bs-target="#shareModal"
+                        >
+                            <i className="bi bi-person-plus-fill me-1.5" aria-hidden="true" />
+                            Invite a Relative
+                        </button>
+                    </div>
                 </div>
             )}
 

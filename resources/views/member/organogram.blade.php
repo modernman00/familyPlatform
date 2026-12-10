@@ -569,20 +569,20 @@
                     <div id="cardDnaMakeupSection" style="margin-top: 14px; padding: 14px; border-radius: 16px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(148, 163, 184, 0.25); box-shadow: 0 12px 28px rgba(0,0,0,0.35);">
                         <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                             <div>
-                                <div style="font-size: 0.66rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8;">Shared with you</div>
-                                <div class="d-flex align-items-baseline gap-2 mt-0.5">
-                                    <span id="cardSharedDnaBigPct" style="font-size: 1.35rem; font-weight: 800; color: #6ee7b7; font-variant-numeric: tabular-nums; line-height: 1.1;">100%</span>
-                                    <span id="cardSharedDnaBadge" class="badge rounded-pill" style="font-size: 0.66rem; font-weight: 800; background: rgba(6, 78, 59, 0.9); color: #6ee7b7; border: 1px solid #10b981;">100% DNA</span>
+                                <div style="font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #cbd5e1;">Estimated DNA shared with you</div>
+                                <div class="d-flex align-items-baseline gap-2 mt-0.5 flex-wrap">
+                                    <span id="cardSharedDnaBigPct" style="font-size: 1.35rem; font-weight: 800; color: #6ee7b7; font-variant-numeric: tabular-nums; line-height: 1.1;">~100%</span>
+                                    <span id="cardSharedDnaBadge" class="badge rounded-pill" style="font-size: 0.68rem; font-weight: 800; background: rgba(6, 78, 59, 0.9); color: #6ee7b7; border: 1px solid #10b981;">Tree Estimate</span>
                                 </div>
                             </div>
                             <div id="cardDnaAncestorFanBox" style="flex-shrink: 0; line-height: 0;"></div>
                         </div>
-                        <div id="cardDnaConsanguinityText" class="mb-2.5" style="font-size: 0.72rem; color: #64748b; line-height: 1.35;">
-                            6,800 cM · Reference Member
+                        <div id="cardDnaConsanguinityText" class="mb-2.5" style="font-size: 0.74rem; color: #94a3b8; line-height: 1.35;">
+                            Est. 6,800 cM · Reference Member (Tree Estimate)
                         </div>
 
                         <!-- Make-up Multi-Segment Bar -->
-                        <div style="font-size: 0.66rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; margin-bottom: 6px;">Make-up</div>
+                        <div style="font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #cbd5e1; margin-bottom: 6px;">Estimated Heritage Make-up</div>
                         <div id="cardDnaChromosomeBar" style="display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; background: rgba(255,255,255,0.06); margin-bottom: 9px;"></div>
 
                         <!-- Tabular Region Rows + Explicit 2-Column Father (50%) | Mother (50%) Tree -->
@@ -2659,25 +2659,25 @@
         const hy = dnaMakeup && dnaMakeup.haplogroup_y ? String(dnaMakeup.haplogroup_y) : '';
         const hmt = dnaMakeup && dnaMakeup.haplogroup_mt ? String(dnaMakeup.haplogroup_mt) : '';
         const srcLabel = (dnaMakeup && dnaMakeup.source_label) ? dnaMakeup.source_label : 'From family tree';
-        const bigLabel = (!isBioKin || rawPct === 0) ? 'In-law' : ((Math.round(rawPct * 10) / 10) + '%');
+        const bigLabel = (!isBioKin || rawPct === 0) ? 'In-law' : ('~' + (Math.round(rawPct * 10) / 10) + '% (Est.)');
         const roleLabel = esc(targetNode.title || 'Relative');
         const personName = esc(targetNode.name || targetNode.nameL1 || 'Relative');
         const subCaption = rawPct === 100
-            ? '6,800 cM · Reference member (You)'
-            : ((isBioKin && rawPct > 0) ? `${esc(cmRange)} · typical for ${roleLabel.toLowerCase()}` : '0% shared autosomal DNA · connected by marriage');
+            ? 'Est. 6,800 cM · Reference member (You)'
+            : ((isBioKin && rawPct > 0) ? `Est. ${esc(cmRange)} · typical estimate for ${roleLabel.toLowerCase()}` : '0% shared autosomal DNA · connected by marriage');
 
-        pop.setAttribute('aria-label', `DNA make-up for ${personName}`);
+        pop.setAttribute('aria-label', `Estimated DNA make-up for ${personName}`);
         pop.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <div>
-                    <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;">Shared with you</div>
+                    <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1;">Estimated DNA shared with you</div>
                     <div style="font-size:22px;font-weight:800;color:${(!isBioKin || rawPct === 0) ? '#cbd5e1' : '#6ee7b7'};font-variant-numeric:tabular-nums;line-height:1.1;">${esc(bigLabel)}</div>
                 </div>
                 ${window.buildAncestorFanSvg(targetNode, 1.04)}
             </div>
-            <div style="font-size:11px;color:#64748b;margin:2px 0 8px;">${subCaption}</div>
+            <div style="font-size:11px;color:#94a3b8;margin:2px 0 8px;">${subCaption}</div>
             <div>
-                <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;margin-bottom:5px;">Make-up</div>
+                <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#cbd5e1;margin-bottom:5px;">Estimated Heritage Make-up</div>
                 <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin-bottom:8px;">
                     ${activeRegs.map(r => {
                         const p = Math.max(1, Number(r.percentage) || 0);
@@ -2755,8 +2755,10 @@
             cardLpBtn.style.display = canManage ? 'flex' : 'none';
         }
         if (idEl) idEl.textContent = node.id + (node.legacyId ? ' (' + node.legacyId + ')' : '');
-        const hasKnownGender = ['male', 'female'].includes(String(node.gender || '').toLowerCase());
-        if (genderEl) genderEl.textContent = hasKnownGender ? node.gender.toUpperCase() : 'NOT SET';
+        const rawGender = String(node.gender || (node.raw && node.raw.gender) || '').trim().toLowerCase();
+        const normalisedGender = (rawGender === 'm' || rawGender === 'male') ? 'male' : ((rawGender === 'f' || rawGender === 'female') ? 'female' : '');
+        const hasKnownGender = normalisedGender !== '';
+        if (genderEl) genderEl.textContent = hasKnownGender ? normalisedGender.toUpperCase() : 'NOT SET';
         const setGenderWrap = document.getElementById('cardSetGenderWrap');
         if (setGenderWrap) {
             const canEditTree = !(Boolean(window.__IS_READ_ONLY__) || (typeof graphData !== 'undefined' && graphData && graphData.isReadOnly));
@@ -2785,7 +2787,27 @@
         const layoutNode = window.family && window.family.layout && window.family.layout.nodes 
             ? window.family.layout.nodes.find(n => String(n.id) === String(node.id)) 
             : null;
-        if (descendantsEl) descendantsEl.textContent = layoutNode ? layoutNode.descendantCount : 0;
+        let computedDescCount = layoutNode && typeof layoutNode.descendantCount === 'number' ? layoutNode.descendantCount : 0;
+        if (computedDescCount === 0 && window.family && Array.isArray(window.family.nodes)) {
+            const seenDesc = new Set();
+            const countChildren = (pid) => {
+                const pidStr = String(pid);
+                window.family.nodes.forEach(candidate => {
+                    const cid = String(candidate.id);
+                    if (seenDesc.has(cid) || cid === pidStr) return;
+                    const cFid = candidate.fid != null ? String(candidate.fid) : '';
+                    const cMid = candidate.mid != null ? String(candidate.mid) : '';
+                    const cPids = Array.isArray(candidate.pids) ? candidate.pids.map(String) : [];
+                    if (cFid === pidStr || cMid === pidStr || cPids.includes(pidStr)) {
+                        seenDesc.add(cid);
+                        countChildren(cid);
+                    }
+                });
+            };
+            countChildren(node.id);
+            computedDescCount = seenDesc.size;
+        }
+        if (descendantsEl) descendantsEl.textContent = computedDescCount;
 
         // Lifespan display in floating detail card
         const lifespanRow = document.getElementById('cardLifespanRow');
@@ -2812,26 +2834,12 @@
             occEl.textContent = occupationVal || 'Not specified';
         }
 
-        const emailVal = (node.email || (node.raw && node.raw.email) || '').trim();
         if (emailEl) {
-            if (emailVal) {
-                const safeEmail = encodeURI(emailVal);
-                const safeDisplay = typeof escapeHtmlText === 'function' ? escapeHtmlText(emailVal) : emailVal;
-                emailEl.innerHTML = `<a href="mailto:${safeEmail}" class="card-contact-link text-info text-decoration-none" title="Send email to ${safeEmail}">${safeDisplay}</a>`;
-            } else {
-                emailEl.innerHTML = `<span class="text-white-50 fst-italic">Not provided</span>`;
-            }
+            emailEl.innerHTML = `<span class="text-white-50 fst-italic"><i class="bi bi-shield-lock me-1"></i>Private (Protected)</span>`;
         }
 
-        const mobileVal = (node.mobile || (node.raw && node.raw.mobile) || '').trim();
         if (mobileEl) {
-            if (mobileVal) {
-                const safeMobile = encodeURI(mobileVal);
-                const safeDisplay = typeof escapeHtmlText === 'function' ? escapeHtmlText(mobileVal) : mobileVal;
-                mobileEl.innerHTML = `<a href="tel:${safeMobile}" class="card-contact-link text-success text-decoration-none" title="Call ${safeMobile}"><i class="bi bi-telephone-outbound me-1"></i>${safeDisplay}</a>`;
-            } else {
-                mobileEl.innerHTML = `<span class="text-white-50 fst-italic">Not provided</span>`;
-            }
+            mobileEl.innerHTML = `<span class="text-white-50 fst-italic"><i class="bi bi-shield-lock me-1"></i>Private (Protected)</span>`;
         }
 
         const isReadOnlyTree = Boolean(window.__IS_READ_ONLY__) || (typeof graphData !== 'undefined' && graphData && graphData.isReadOnly);
@@ -2995,11 +3003,11 @@
                         if (whatsappBtn) whatsappBtn.href = `https://api.whatsapp.com/send?text=${inviteMessage}`;
                         if (smsBtn) smsBtn.href = `sms:?body=${inviteMessage}`;
                     } else {
-                        console.error('[family tree] invite token generation failed', data);
+                        console.warn('[family tree] invite token unavailable, using fallback link');
                     }
                 })
-                .catch(err => {
-                    console.error('[family tree] invite token generation error:', err);
+                .catch(() => {
+                    console.warn('[family tree] invite token request skipped');
                 });
             }
         }
@@ -3028,7 +3036,7 @@
             const dnaMakeup = node.dna_makeup || (node.raw && node.raw.dna_makeup) || null;
 
             if (sharedBigPct) {
-                sharedBigPct.textContent = (!isBioKin || rawPct === 0) ? 'In-law' : dnaFormatted;
+                sharedBigPct.textContent = (!isBioKin || rawPct === 0) ? 'In-law' : ('~' + dnaFormatted + ' (Est.)');
                 sharedBigPct.style.color = (!isBioKin || rawPct === 0) ? '#cbd5e1' : (rawPct === 100 ? '#fde68a' : '#6ee7b7');
             }
 
@@ -3041,12 +3049,12 @@
                     sharedDnaBadge.style.background = 'rgba(120, 53, 15, 0.92)';
                     sharedDnaBadge.style.color = '#fde68a';
                     sharedDnaBadge.style.borderColor = '#fbbf24';
-                    sharedDnaBadge.textContent = '100% Reference DNA';
+                    sharedDnaBadge.textContent = '100% Reference Estimate';
                 } else if (isBioKin && rawPct > 0) {
                     sharedDnaBadge.style.background = 'rgba(6, 78, 59, 0.92)';
                     sharedDnaBadge.style.color = '#6ee7b7';
                     sharedDnaBadge.style.borderColor = '#10b981';
-                    sharedDnaBadge.textContent = dnaFormatted + ' Shared DNA';
+                    sharedDnaBadge.textContent = '~' + dnaFormatted + ' Est. Shared DNA';
                 } else {
                     sharedDnaBadge.style.background = 'rgba(30, 41, 59, 0.92)';
                     sharedDnaBadge.style.color = '#cbd5e1';
@@ -3057,10 +3065,10 @@
 
             if (consangText) {
                 if (rawPct === 100) {
-                    consangText.textContent = '6,800 cM · Primary Reference Genome (You)';
+                    consangText.textContent = 'Est. 6,800 cM · Primary Reference Genome (Tree Estimate)';
                 } else if (isBioKin && rawPct > 0) {
                     const degOrdinal = deg === 1 ? '1st Degree' : (deg === 2 ? '2nd Degree' : (deg === 3 ? '3rd Degree' : (deg ? deg + 'th Degree' : 'Biological Kin')));
-                    consangText.textContent = (cmRange ? cmRange + ' · ' : '') + degOrdinal + ' Consanguinity';
+                    consangText.textContent = (cmRange ? 'Est. ' + cmRange + ' · ' : '') + degOrdinal + ' Consanguinity (Tree Estimate)';
                 } else {
                     consangText.textContent = 'Connected via Marriage / Affinity (0% Shared Autosomal DNA)';
                 }
@@ -3541,12 +3549,15 @@
 
     window.centerOnMe = function() {
         if (!window.family) return;
-        const rootNodeId = getGraphNodeId(window.__ROOT_USER_ID__, '');
+        const rootNodeId = getGraphNodeId(window.__ROOT_USER_ID__, '') || (window.family.options && window.family.options.rootId);
         if (rootNodeId) {
+            if (typeof window.family.clearFocusMode === 'function' && window.family.focusedNodeId) {
+                window.family.clearFocusMode(false);
+            }
             if (window.innerWidth <= 640 && typeof window.family.fitFocusedLineage === 'function') {
                 window.family.fitFocusedLineage(rootNodeId, true);
             } else {
-                window.family.center(rootNodeId, 0.9);
+                window.family.center(rootNodeId, 0.88);
             }
         } else {
             window.family.fit('family');

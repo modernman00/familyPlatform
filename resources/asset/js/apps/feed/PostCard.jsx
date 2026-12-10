@@ -1525,9 +1525,24 @@ export const PostCard = memo(function PostCard({
                 return (
                 <div className="mb-3 px-1">
                     {isSingleBroken ? (
-                        <div className="post-media-stage__fallback" style={{ minHeight: '220px' }}>
-                            <i className="bi bi-image fs-3" aria-hidden="true" />
-                            <span>Photo unavailable</span>
+                        <div className="post-media-stage__fallback d-flex align-items-center justify-content-between gap-2 px-3 py-2 rounded-3 border" style={{ minHeight: '56px', background: 'rgba(148, 163, 184, 0.08)' }}>
+                            <span className="small text-muted d-inline-flex align-items-center gap-2">
+                                <i className="bi bi-image" aria-hidden="true" />
+                                <span>Photo unavailable</span>
+                            </span>
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                style={{ minHeight: '36px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                onClick={() => setBrokenPhotoUrls((prev) => {
+                                    const next = { ...prev };
+                                    delete next[images[0]];
+                                    delete next[singleImgUrl];
+                                    return next;
+                                })}
+                            >
+                                Retry
+                            </button>
                         </div>
                     ) : (
                         <div
@@ -1804,9 +1819,24 @@ export const PostCard = memo(function PostCard({
                                                     aria-label={`View photo ${idx + 1} of ${images.length}`}
                                                 >
                                                     {isBroken ? (
-                                                        <div className="post-media-stage__fallback" style={{ minHeight: '340px' }}>
-                                                            <i className="bi bi-image fs-3" aria-hidden="true" />
-                                                            <span>Photo unavailable</span>
+                                                        <div className="post-media-stage__fallback d-flex align-items-center justify-content-between gap-2 px-3 py-2 rounded-3 border" style={{ minHeight: '56px', background: 'rgba(148, 163, 184, 0.08)' }}>
+                                                            <span className="small text-muted d-inline-flex align-items-center gap-2">
+                                                                <i className="bi bi-image" aria-hidden="true" />
+                                                                <span>Photo unavailable</span>
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                                style={{ minHeight: '36px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                                                onClick={() => setBrokenPhotoUrls((prev) => {
+                                                                    const next = { ...prev };
+                                                                    delete next[src];
+                                                                    delete next[resolvedSrc];
+                                                                    return next;
+                                                                })}
+                                                            >
+                                                                Retry
+                                                            </button>
                                                         </div>
                                                     ) : (
                                                         <img

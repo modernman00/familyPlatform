@@ -113,10 +113,34 @@ final class ProfilePage extends ProcessImg
             $postAudiences = (new \App\services\FamilyPostAudienceService())->resolveUserAudiences((string)$this->id);
 
             $profileTourDismissed = false;
+            $guidedFirstRunDismissed = false;
             try {
-                $profileTourDismissed = (new \App\services\ProfileTourService())->isDismissed((string)$this->id);
+                $tourService = new \App\services\ProfileTourService();
+                $profileTourDismissed = $tourService->isDismissed((string)$this->id);
+                $guidedFirstRunDismissed = $tourService->isDismissed(
+                    (string)$this->id,
+                    \App\services\ProfileTourService::GUIDED_FIRST_RUN_KEY
+                );
             } catch (\Throwable $e) {
                 $profileTourDismissed = false;
+                $guidedFirstRunDismissed = false;
+            }
+
+            $unplacedRelativesCount = 0;
+            $firstRunFamCode = (string)($data['famCode'] ?? '');
+            if (empty($data['isPendingApproval']) && !$guidedFirstRunDismissed && $firstRunFamCode !== '') {
+                try {
+                    $unplacedRelativesCount = (int)\App\services\ProfileMicroCache::remember(
+                        'unplaced_cnt_' . md5((string)$this->id . '_' . $firstRunFamCode),
+                        120,
+                        function () use ($firstRunFamCode): int {
+                            $graph = \App\services\CollateralKinshipService::buildCollateralGraph($firstRunFamCode, (string)$this->id);
+                            return is_array($graph['unplaced_members'] ?? null) ? count($graph['unplaced_members']) : 0;
+                        }
+                    );
+                } catch (\Throwable $e) {
+                    $unplacedRelativesCount = 0;
+                }
             }
 
             $pinnedWishlists = [];
@@ -273,6 +297,14 @@ final class ProfilePage extends ProcessImg
                 'isPendingApproval' => $data['isPendingApproval'] ?? false,
                 'pendingApprovalData' => $data['pendingApprovalData'] ?? null,
                 'profileTourDismissed' => $profileTourDismissed,
+                'guidedFirstRun' => [
+                    'active' => empty($data['isPendingApproval']) && !$guidedFirstRunDismissed,
+                    'unplacedCount' => $unplacedRelativesCount,
+                    'hasOwnPosts' => !empty($data['posts']) || (is_array($initialPosts) && count(array_filter($initialPosts, fn ($p) => (string)($p['customer_id'] ?? $p['user_id'] ?? '') === (string)$this->id)) > 0),
+                    'treeUrl' => '/organogram/' . rawurlencode((string)$this->id) . '?mode=canvas',
+                    'famCode' => $firstRunFamCode,
+                    'userId' => (string)$this->id,
+                ],
                 'pinnedWishlists' => $pinnedWishlists,
                 'arcadeChampionsMap' => $arcadeChampionsMap
             ]);
