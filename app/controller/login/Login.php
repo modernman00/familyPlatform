@@ -495,7 +495,7 @@ final class Login
             return null;
         }
 
-        if (!is_array($rows) || count($rows) <= 1) {
+        if (count($rows) <= 1) {
             return null;
         }
 

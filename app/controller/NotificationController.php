@@ -184,7 +184,7 @@ final class NotificationController extends Select
         $staleNotifNos = [];
 
         foreach ($items as $item) {
-            if (is_array($item) && self::isStaleFamilyJoinRequestNotification($item)) {
+            if (self::isStaleFamilyJoinRequestNotification($item)) {
                 if (!empty($item['no']) && is_numeric($item['no'])) {
                     $staleNotifNos[] = (int) $item['no'];
                 }
