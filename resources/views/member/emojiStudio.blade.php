@@ -883,12 +883,13 @@ html.dark-mode .atg-group-action-pill.is-active {
         const base = window.FPStudioPip ? window.FPStudioPip.create({
             stageSelector: '#atgPhotoStageCard',
             canvasSelector: '#atgPhotoLivingCanvas',
-            storageKey: 'fp_pip_living_photo',
+            storageKey: 'fp_pip_living_photo_v2',
+            defaultMinimised: true,
             fps: 12,
         }) : {
             stageVisible: true,
             pipForced: false,
-            pipMinimised: false,
+            pipMinimised: true,
             pipExpanded: false,
             pipBottom: false,
             initPip: function () {},
@@ -911,7 +912,9 @@ html.dark-mode .atg-group-action-pill.is-active {
                 }
                 const syncTab = function (tabId) {
                     self.livingPhotoTabActive = (tabId === 'photo-avatar-tab');
-                    if (!self.livingPhotoTabActive) {
+                    if (self.livingPhotoTabActive) {
+                        self.stageVisible = true;
+                    } else {
                         self.pipExpanded = false;
                     }
                 };
@@ -1280,6 +1283,7 @@ html.dark-mode .atg-group-action-pill.is-active {
 <script type="module" nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-living-photo-avatar.js?v={{ assetVersion('js/atg-living-photo-avatar.js') }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}" src="/public/js/atg-avatar-styliser.js?v={{ assetVersion('js/atg-avatar-styliser.js') }}" defer></script>
 <script src="/public/js/atg-living-motion-engine.js?v={{ assetVersion('js/atg-living-motion-engine.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}" defer></script>
+<script src="/public/js/heritage-restore-onnx.js?v={{ assetVersion('js/heritage-restore-onnx.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script src="/public/js/heritage-restore-widget.js?v={{ assetVersion('js/heritage-restore-widget.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
     // Tier B: Neural Talking Movie Generator (Kokoro TTS + LivePortrait/MuseTalk sidecar)

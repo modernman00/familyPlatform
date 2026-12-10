@@ -303,8 +303,10 @@ if (php_sapi_name() !== 'cli') {
                     if (strpos($value, 'wasm-unsafe-eval') === false) {
                         $value = preg_replace('/script-src(?!-)([^;]*)/', "script-src$1 'wasm-unsafe-eval'", $value, 1) ?? $value;
                     }
-                    if (strpos($value, 'storage.googleapis.com') === false) {
-                        $value = preg_replace('/connect-src([^;]*)/', 'connect-src$1 https://storage.googleapis.com', $value, 1) ?? $value;
+                    foreach (['https://storage.googleapis.com', 'https://huggingface.co', 'https://*.huggingface.co', 'https://*.hf.co', 'blob:', 'data:'] as $extraConnect) {
+                        if (strpos($value, $extraConnect) === false) {
+                            $value = preg_replace('/connect-src([^;]*)/', 'connect-src$1 ' . $extraConnect, $value, 1) ?? $value;
+                        }
                     }
                 }
 
@@ -332,7 +334,7 @@ if (php_sapi_name() !== 'cli') {
                 || ($livingPortraitsEnabled && preg_match('#^/(organogram|familyStudio)(/|$)#', $cleanPath) === 1);
             if ($needsMediaPipeCsp) {
                 $scriptSrc .= " 'wasm-unsafe-eval'";
-                $connectSrc .= " https://storage.googleapis.com";
+                $connectSrc .= " https://storage.googleapis.com https://huggingface.co https://*.huggingface.co https://*.hf.co blob: data:";
             }
 
             $defaultCsp = "default-src 'self'; "

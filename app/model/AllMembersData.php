@@ -42,7 +42,7 @@ class AllMembersData extends InnerJoin
             $query = sprintf(
                 "SELECT DISTINCT p.id, p.firstName, p.lastName, p.famCode, p.created_at, 
                        ofm.father_name AS fatherName, ofm.mother_name AS motherName, ofm.spouse_name AS spouseName, 
-                       pp.img, c.email, c.country, c.mobile, 
+                       pp.img, '' AS email, c.country, '' AS mobile, 
                        CASE 
                            WHEN %s THEN 'family'
                            WHEN rm.requester_id = :id5 AND rm.approver_id = p.id AND LOWER(rm.status) IN ('approved', 'accepted') THEN 'approved_you'
@@ -347,9 +347,9 @@ class AllMembersData extends InnerJoin
                 ofm.mother_name AS motherName,
                 ofm.spouse_name AS spouseName,
                 pp.img,
-                COALESCE(c.email, acc.email, '') AS email,
+                '' AS email,
                 COALESCE(c.country, '') AS country,
-                COALESCE(c.mobile, '') AS mobile,
+                '' AS mobile,
                 CASE 
                     WHEN rm.requester_id = :req_case_approved_you
                          AND rm.approver_id = p.id
@@ -383,7 +383,7 @@ class AllMembersData extends InnerJoin
                 p.id != :userId_where_not_me
                 AND NOT (%s)
                 AND p.deleted_at IS NULL
-                AND (:is_super_admin = 1 OR LOWER(TRIM(COALESCE(c.show_my_profile, 'on'))) != 'off')
+                AND (:is_super_admin = 1 OR (LOWER(TRIM(COALESCE(c.show_my_profile, 'off'))) = 'on' AND COALESCE(c.profile_visibility, 'Family Only') = 'Public'))
             ORDER BY 
                 p.firstName ASC, 
                 p.lastName ASC
@@ -813,9 +813,9 @@ class AllMembersData extends InnerJoin
                 ofm.mother_name AS motherName,
                 ofm.spouse_name AS spouseName,
                 pp.img,
-                COALESCE(c.email, acc.email, '') AS email,
+                '' AS email,
                 COALESCE(c.country, '') AS country,
-                COALESCE(c.mobile, '') AS mobile,
+                '' AS mobile,
                 CASE 
                     WHEN %s THEN 'family'
                     WHEN rm.requester_id = :req_case_approved_you
@@ -851,7 +851,7 @@ class AllMembersData extends InnerJoin
                 AND p.deleted_at IS NULL
                 AND (
                     :is_super_admin = 1
-                    OR LOWER(TRIM(COALESCE(c.show_my_profile, 'on'))) != 'off'
+                    OR (LOWER(TRIM(COALESCE(c.show_my_profile, 'off'))) = 'on' AND COALESCE(c.profile_visibility, 'Family Only') = 'Public')
                     OR %s
                 )
                 AND (
@@ -859,10 +859,6 @@ class AllMembersData extends InnerJoin
                     OR p.lastName LIKE :search_lastName
                     OR CONCAT(p.firstName, ' ', p.lastName) LIKE :search_fullName
                     OR CONCAT(p.lastName, ' ', p.firstName) LIKE :search_fullNameRev
-                    OR c.email LIKE :search_email
-                    OR acc.email LIKE :search_acc_email
-                    OR c.mobile LIKE :search_mobile
-                    OR REPLACE(REPLACE(REPLACE(c.mobile, ' ', ''), '-', ''), '+', '') LIKE :search_mobile_digits
                     OR ((:is_super_admin_search = 1 OR %s) AND p.famCode LIKE :search_famCode)
                     OR %s
                     OR c.country LIKE :search_country
@@ -915,10 +911,6 @@ class AllMembersData extends InnerJoin
             $stmt->bindValue(':search_lastName', $like, PDO::PARAM_STR);
             $stmt->bindValue(':search_fullName', $like, PDO::PARAM_STR);
             $stmt->bindValue(':search_fullNameRev', $like, PDO::PARAM_STR);
-            $stmt->bindValue(':search_email', $like, PDO::PARAM_STR);
-            $stmt->bindValue(':search_acc_email', $like, PDO::PARAM_STR);
-            $stmt->bindValue(':search_mobile', $like, PDO::PARAM_STR);
-            $stmt->bindValue(':search_mobile_digits', $digitsLike, PDO::PARAM_STR);
             $stmt->bindValue(':search_famCode', $like, PDO::PARAM_STR);
             $stmt->bindValue(':search_uf_famCode', $like, PDO::PARAM_STR);
             $stmt->bindValue(':search_country', $like, PDO::PARAM_STR);

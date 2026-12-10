@@ -141,7 +141,10 @@ final class Login
             // Always require the 6-digit email verification code on email+password login
             // so users are directed to /login/code and receive their 6-digit code via email.
             try {
-                $result = LoginFunctionality::login(returnType: 'php', isCaptchaV3: $isCaptchaV3);
+                // Disambiguate duplicate account rows sharing the same email before
+                // delegating to shared-lib (which blindly picks $emailData[0]).
+                $disambiguatedResult = $this->attemptDisambiguatedLogin($inputData, $isCaptchaV3);
+                $result = $disambiguatedResult ?? LoginFunctionality::login(returnType: 'php', isCaptchaV3: $isCaptchaV3);
             } catch (RecaptchaException $recaptchaEx) {
                 throw new ValidationException('Security verification failed. Please refresh the page and try again.');
             } catch (\Throwable $loginEx) {
@@ -458,6 +461,148 @@ final class Login
         } catch (\Throwable $th) {
             showError($th);
         }
+    }
+
+    /**
+     * When multiple `account` rows share the same email address, shared-lib's
+     * `LoginUtility::useEmailToFindData()` blindly picks `$emailData[0]`, which
+     * can route a user into a secondary/test profile. This method selects the
+     * authoritative active account matching the password and initiates 2FA.
+     *
+     * @param array<string, mixed> $inputData
+     * @return array<string, mixed>|null
+     */
+    private function attemptDisambiguatedLogin(array $inputData, bool $isCaptchaV3): ?array
+    {
+        $email = strtolower(trim((string) ($inputData['email'] ?? '')));
+        $password = (string) ($inputData['password'] ?? '');
+        if ($email === '' || $password === '') {
+            return null;
+        }
+
+        try {
+            $pdo = \Src\Db::connect2();
+            $stmt = $pdo->prepare(
+                "SELECT a.*, p.firstName AS p_first_name, p.lastName AS p_last_name, p.famCode AS p_fam_code,
+                        p.deleted_at AS p_deleted_at
+                 FROM account a
+                 LEFT JOIN personal p ON p.id = a.id
+                 WHERE LOWER(TRIM(a.email)) = ?"
+            );
+            $stmt->execute([$email]);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        if (!is_array($rows) || count($rows) <= 1) {
+            return null;
+        }
+
+        $best = self::selectBestAccountRow($rows, $password);
+        if ($best === null) {
+            return null;
+        }
+
+        error_log(sprintf(
+            '[Login.php] Disambiguated %d account rows for %s -> selected id=%s (famCode=%s)',
+            count($rows),
+            $email,
+            (string) ($best['id'] ?? ''),
+            (string) ($best['p_fam_code'] ?? '')
+        ));
+
+        \Src\LoginUtility::checkIpBan(\Src\Utility::getUserIpAddr());
+        if ($isCaptchaV3) {
+            \Src\Recaptcha::verifyCaptchaEnterprise($inputData, 'LOGIN');
+        }
+        \Src\Limiter::limit($email);
+
+        if (isset($_SESSION['auth']) && is_array($_SESSION['auth'])) {
+            unset(
+                $_SESSION['auth']['codeVerified'],
+                $_SESSION['auth']['codeVerified_ts'],
+                $_SESSION['auth']['codeVerified_email'],
+                $_SESSION['auth']['codeVerified_purpose']
+            );
+        }
+
+        $userId = (string) ($best['id'] ?? '');
+        unset($best['password'], $best['p_first_name'], $best['p_last_name'], $best['p_fam_code'], $best['p_deleted_at']);
+
+        \Src\LoginUtility::logAudit($userId, (string) ($best['email'] ?? $email), 'success', $_SERVER['REMOTE_ADDR'] ?? null, $_SERVER['HTTP_USER_AGENT'] ?? null);
+        $_SESSION['auth']['pendingUser'] = $best;
+        $_SESSION['auth']['purpose'] = 'login_2fa';
+
+        $pathToSentCodeNotification = $_ENV['PATH_TO_SENT_CODE_NOTIFICATION'] ?? 'msg/code';
+        \Src\Token::generateSendTokenEmail($best, $pathToSentCodeNotification);
+
+        \Src\Limiter::$argLimiter?->reset();
+        \Src\Limiter::$ipLimiter?->reset();
+        unset($_SESSION['token']);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+
+        return [
+            'message' => 'Verification code sent to your email successfully',
+            'code' => 'xxxx',
+            'id' => $userId,
+        ];
+    }
+
+    /**
+     * Deterministically rank duplicate account rows sharing an email address.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<string, mixed>|null
+     */
+    public static function selectBestAccountRow(array $rows, string $password): ?array
+    {
+        $candidates = [];
+        foreach ($rows as $row) {
+            $hash = (string) ($row['password'] ?? '');
+            if ($hash === '' || !password_verify($password, $hash)) {
+                continue;
+            }
+            $status = strtolower(trim((string) ($row['status'] ?? '')));
+            if (in_array($status, ['suspended', 'banned', 'rejected', 'disabled', 'erased'], true)) {
+                continue;
+            }
+            if (!empty($row['deleted_at']) || !empty($row['p_deleted_at'])) {
+                continue;
+            }
+
+            $score = 0;
+            if ($status === 'approved') {
+                $score += 100;
+            }
+            $famCode = trim((string) ($row['p_fam_code'] ?? ''));
+            $firstName = strtoupper(trim((string) ($row['p_first_name'] ?? '')));
+            $lastName = strtoupper(trim((string) ($row['p_last_name'] ?? '')));
+
+            if ($famCode !== '') {
+                $score += 50;
+                if (in_array(strtoupper($famCode), ['TES356', 'TEST', 'TESTING'], true)) {
+                    $score -= 40;
+                }
+            }
+            if ($firstName !== '' || $lastName !== '') {
+                $score += 20;
+                if ($firstName === 'TEST' && $lastName === 'TEST') {
+                    $score -= 40;
+                }
+            }
+
+            $candidates[] = ['score' => $score, 'row' => $row];
+        }
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        usort($candidates, static fn(array $a, array $b): int => $b['score'] <=> $a['score']);
+        return $candidates[0]['row'];
     }
 
     /**

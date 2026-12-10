@@ -8,76 +8,77 @@
   <header class="doc-center-header">
     <div class="container">
       <h1>Privacy Policy</h1>
-      <p class="fs-5 text-white-50">Last updated: {{ date('F Y') }}</p>
+      <p class="fs-5 text-white-50">Last updated: 9 December 2026</p>
     </div>
   </header>
 
   <!-- Content Container -->
   <main class="container">
     <div class="doc-center-content">
-      
-      <p class="lead fw-bold text-dark">This policy sets out how we use and protect any personal information that you give us when you use this website.</p>
-      
-      <p>In this policy, "we", "us" and "our" means Our Family Network and "you" means the person using the Site.</p>
+      @php
+        $legalEntity = getenv('LEGAL_ENTITY_NAME') ?: 'FamilyPlatform';
+        $companyNumber = getenv('LEGAL_COMPANY_NUMBER') ?: '';
+        $registeredAddress = getenv('LEGAL_REGISTERED_ADDRESS') ?: 'London, United Kingdom';
+      @endphp
 
-      <p>The Data Protection Act requires us to manage all personal information we collect from you in accordance with Data Protection Laws and we are required to lawfully and fairly process your personal information. All our employees are responsible for maintaining customer confidentiality.</p>
+      <p class="lead fw-bold text-dark">This Privacy Policy explains how {{ $legalEntity }} ("FamilyPlatform", "we", "us", or "our") collects, uses, stores, and protects your personal information in accordance with the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018.</p>
 
-      <p>We may change these conditions at any time without notice and, where appropriate, notify you by e-mail.</p>
+      <h2>1. Data Controller &amp; Contact</h2>
+      <p>
+        <strong>Operator:</strong> {{ $legalEntity }}@if($companyNumber) (Company No. {{ $companyNumber }})@endif<br>
+        <strong>Location:</strong> {{ $registeredAddress }}<br>
+        <strong>Data Protection &amp; Privacy Contact:</strong> <a href="mailto:data@myfamilyplatform.com">data@myfamilyplatform.com</a><br>
+        <strong>General Support:</strong> <a href="mailto:general@myfamilyplatform.com">general@myfamilyplatform.com</a>
+      </p>
 
       <hr class="my-5">
 
-      <h2>1. Information We May Collect From You</h2>
-      <p>Our Family Network takes the protection of our customers' information seriously. We employ a number of technologies to protect your information. Information we collect includes:</p>
+      <h2>2. Information We Collect</h2>
+      <p>We only collect personal information necessary to provide your private family network:</p>
       <ul>
-        <li>Information that you provide by filling the application form on our Site.</li>
-        <li>Email and letter exchanges with us.</li>
-        <li>Information you provide during telephone calls and conversations with us.</li>
-        <li>Records of correspondence if you contact our customer services team or use our feedback form.</li>
-        <li>The details of your visits to our Site including but not limited to: IP Address, Location (country, city), URLs visited, Browser version, Session information, and duration of visit.</li>
-        <li>Information from transaction analysis of your payments and other transactions.</li>
-        <li>Information we receive from our business partners and from other organisations such as technical sub-contractors, analytics providers, and fraud prevention agencies.</li>
-      </ul>
-      <p>We will not retain your personal information for longer than is necessary for the maintenance of your account, or for legal or regulatory requirements.</p>
-
-      <h2>2. How We Use Your Personal Information</h2>
-      <p>We may use your personal information for a number of purposes:</p>
-      <ul>
-        <li>To provide you with the requested services such as processing membership applications and updating your account records.</li>
-        <li>To ensure that content from our Site is presented in the most effective manner for you.</li>
-        <li>To respond to your enquiries and complaints.</li>
-        <li>To provide you with information which we feel may interest you, where you have consented to be contacted.</li>
-        <li>To prevent and detect fraud, and for crime detection, prevention, and prosecution.</li>
-        <li>To manage your relationship with us and carry out our obligations arising from any contracts entered into between you and us.</li>
-        <li>To allow you to participate in interactive features of our Site.</li>
-        <li>To notify you about changes to our Site.</li>
+        <li><strong>Account &amp; Profile Details:</strong> Your name, email address, mobile number, date of birth (to enforce our 13+ independent registration rule), and family circle membership.</li>
+        <li><strong>Family Tree &amp; Shared Content:</strong> Kinship relationships, posts, photos, videos, voice notes, events, and comments you choose to share within your approved family circle.</li>
+        <li><strong>Technical &amp; Security Logs:</strong> IP address, browser type, session cookies, and sign-in verification logs used solely to protect your account against unauthorised access.</li>
+        <li><strong>Support Correspondence:</strong> Records of enquiries you send to our support or privacy team.</li>
       </ul>
 
-      <h2>3. Who Do We Share Your Information With</h2>
+      <h2>3. How We Use Your Data &amp; Lawful Bases</h2>
       <ul>
-        <li>If we are compelled to do so by law and for fraud prevention purposes.</li>
-        <li>To third parties to enable them to provide details of products or services you may be interested in (with your consent).</li>
-        <li>With a purchaser, in the event our business is acquired by a third party in which case personal information held about customers will be one of the transferred assets.</li>
+        <li><strong>Providing the Service (Contract):</strong> Creating and maintaining your account, private family feed, family tree, and event invitations.</li>
+        <li><strong>Security &amp; Fraud Prevention (Legitimate Interests / Legal Obligation):</strong> Email verification codes, rate limiting, and preventing abuse or unauthorised access.</li>
+        <li><strong>Notifications (Consent / Contract):</strong> Sending essential security alerts and family activity notifications you have opted into. You can manage notification preferences anytime in Account Settings.</li>
       </ul>
 
-      <h2>4. Marketing and Opt-Out Rights</h2>
-      <p>When you visit our Site, you agree that we may contact you through the email address and phone number on your application to assist you with your registration. In the case of marketing communication, you may opt-out by sending us an e-mail to <strong>stop@myfamilyplatform.com</strong> with the subject line: "unsubscribe".</p>
+      <h2>4. Zero Ad-Tracking &amp; No Third-Party Marketing</h2>
+      <p>Your family&rsquo;s photos, stories, and personal details belong strictly to you. We do <strong>not</strong> sell your personal data, we do <strong>not</strong> display third-party advertisements, and we do <strong>not</strong> share your personal information with third parties for marketing purposes.</p>
+      <p>We only disclose data where strictly necessary to trusted infrastructure sub-processors (such as encrypted hosting and transactional email delivery) bound by data processing agreements, or where required by UK law.</p>
 
-      <h2>5. Security of Information</h2>
-      <p>We maintain strict security standards and procedures with a view to preventing unauthorised access to your data by anyone. We use advanced technologies such as data encryption, firewalls and server authentication to protect the security of your data.</p>
-      <p>The data that we collect from you may be transferred to, and stored at, a destination outside the European Economic Area ('EEA'). By submitting your data, you agree to this transfer, storing and/or processing.</p>
+      <h2>5. Default Privacy &amp; Directory Controls</h2>
+      <p>New member profiles default to <strong>Family Only</strong> visibility and are hidden from public directory discovery unless you explicitly opt in via <strong>Account Settings &rarr; Privacy &amp; Security</strong>. Your personal email address and phone number are never displayed to other members in the directory.</p>
 
-      <h2>6. Your Rights</h2>
-      <p>The law gives you a number of important rights in relation to your personal data:</p>
+      <h2>6. Cookies &amp; Session Storage</h2>
+      <p>We use strictly necessary cookies and local storage to keep you signed in securely, protect forms against Cross-Site Request Forgery (CSRF), and remember your language or display preferences. We do not use third-party advertising or cross-site tracking cookies.</p>
+
+      <h2>7. International Data Transfers</h2>
+      <p>Where data is processed or stored outside the United Kingdom or the European Economic Area (EEA), we ensure appropriate safeguards are in place as required by the UK GDPR, including UK adequacy regulations or the UK International Data Transfer Addendum (IDTA) / Standard Contractual Clauses.</p>
+
+      <h2>8. Data Retention</h2>
+      <p>We retain your personal data only for as long as your account remains active or as required by law. If you request account deletion in Account Settings, your account enters a 30-day grace period before permanent erasure.</p>
+
+      <h2>9. Your UK GDPR Rights</h2>
+      <p>Under UK data protection law, you have the right to:</p>
       <ul>
-        <li><strong>The right of access:</strong> the right to request access to the data that we have about you.</li>
-        <li><strong>The right to be informed:</strong> the right to be informed about how we use your personal data.</li>
-        <li><strong>The right to rectification:</strong> the right to correct, amend or update your personal data if it is wrong.</li>
-        <li><strong>The right to erasure:</strong> the right to ask us to remove the data we hold about you.</li>
-        <li><strong>The right to restrict processing:</strong> the right to ask us to stop processing your personal data.</li>
+        <li><strong>Access</strong> a copy of the personal data we hold about you (including via our in-app Data Export tool).</li>
+        <li><strong>Rectification</strong> of inaccurate or incomplete personal information.</li>
+        <li><strong>Erasure</strong> (&ldquo;right to be forgotten&rdquo;) of your account and personal data.</li>
+        <li><strong>Restrict or Object</strong> to certain processing of your personal data.</li>
+        <li><strong>Data Portability</strong> in a structured, machine-readable format.</li>
+        <li><strong>Lodge a Complaint</strong> with the UK Information Commissioner&rsquo;s Office (ICO) at <a href="https://ico.org.uk" target="_blank" rel="noopener noreferrer">ico.org.uk</a> if you have concerns about how we handle your data.</li>
       </ul>
+      <p>To exercise any of these rights, email <a href="mailto:data@myfamilyplatform.com">data@myfamilyplatform.com</a>.</p>
 
-      <h2>7. Access To Your Data</h2>
-      <p>You have the right of access to your personal data. If you have any query, concerns and questions or if your personal information changes, you may update or correct it by emailing us at <a href="mailto:data@myfamilyplatform.com">data@myfamilyplatform.com</a>.</p>
+      <h2>10. Changes to This Policy</h2>
+      <p>If we make material changes to this Privacy Policy, we will update the &ldquo;Last updated&rdquo; date at the top of this page and notify registered members by email or in-app notice before the changes take effect.</p>
 
     </div>
   </main>

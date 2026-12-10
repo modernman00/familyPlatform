@@ -730,9 +730,50 @@
                 setRestoringBusy(true, 'Analysing photograph & framing borders…');
 
                 try {
-                    const detectedBoxes = (state.preDetectedForSrc === imgSrc && Array.isArray(state.preDetectedBoxes) && state.preDetectedBoxes.length > 0)
+                    let detectedBoxes = (state.preDetectedForSrc === imgSrc && Array.isArray(state.preDetectedBoxes) && state.preDetectedBoxes.length > 0)
                         ? state.preDetectedBoxes
                         : await detectFaceBoxesSafe(imgSrc);
+
+                    let requestPayload = {
+                        token: csrf,
+                        csrf_token: csrf,
+                        image_source: imgSrc,
+                        colourise: wantColour,
+                        auto_frame: wantAutoFrame,
+                        face_boxes: detectedBoxes,
+                        detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
+                    };
+
+                    const isHeifSrc = typeof imgSrc === 'string' && (/^data:image\/(heic|heif)/i.test(imgSrc) || /\.(heic|heif)(\?|#|$)/i.test(imgSrc));
+                    if (!isHeifSrc && window.HeritageRestoreOnnx && typeof window.HeritageRestoreOnnx.isSupported === 'function' && window.HeritageRestoreOnnx.isSupported()) {
+                        try {
+                            const clientRes = await window.HeritageRestoreOnnx.restoreInBrowser(imgSrc, {
+                                colourise: wantColour,
+                                autoFrame: wantAutoFrame,
+                                faceBoxes: detectedBoxes,
+                                onProgress: (pct, lbl) => updateProgress(pct, lbl)
+                            });
+                            if (clientRes && clientRes.restoredPngDataUrl) {
+                                const outBoxes = sanitiseFaceBoxes(clientRes.faceBoxes && clientRes.faceBoxes.length ? clientRes.faceBoxes : detectedBoxes);
+                                requestPayload = {
+                                    token: csrf,
+                                    csrf_token: csrf,
+                                    image_source: imgSrc,
+                                    colourise: wantColour,
+                                    auto_frame: wantAutoFrame,
+                                    client_engine: 'browser_onnx_opencv',
+                                    client_restored_image: clientRes.restoredPngDataUrl,
+                                    client_original_image: clientRes.originalJpegDataUrl || '',
+                                    client_metrics: clientRes.metrics || {},
+                                    face_boxes: outBoxes,
+                                    detected_faces_json: serialiseDetectedFacesJson(outBoxes)
+                                };
+                            }
+                        } catch (_) {
+                            // Fall back seamlessly to server-side ImageMagick + FFmpeg restoration
+                        }
+                    }
+
                     const resp = await fetch('/api/heirloom/restore-photo', {
                         method: 'POST',
                         credentials: 'same-origin',
@@ -742,15 +783,7 @@
                             'X-CSRF-TOKEN': csrf,
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: JSON.stringify({
-                            token: csrf,
-                            csrf_token: csrf,
-                            image_source: imgSrc,
-                            colourise: wantColour,
-                            auto_frame: wantAutoFrame,
-                            face_boxes: detectedBoxes,
-                            detected_faces_json: serialiseDetectedFacesJson(detectedBoxes)
-                        })
+                        body: JSON.stringify(requestPayload)
                     });
                     const body = await readJsonSafely(resp, 'Photo restoration');
                     if (resp.status === 429 || (body && body.quota_exceeded)) {
@@ -801,9 +834,16 @@
                     const modeLabel = finalRes.colourise === false ? 'Classic B&W' : 'Natural Colour';
                     const tierStr = String(finalRes.tier || '');
                     const engineUsed = String(finalRes.engine_used || '');
-                    const tierLabel = (engineUsed === 'gemini_restore' || tierStr === 'neural_gemini' || tierStr === 'neural_gemini_chroma_locked')
-                        ? 'Gemini AI'
-                        : 'In-House Sovereign';
+                    let tierLabel = 'In-House Sovereign';
+                    if (engineUsed === 'browser_onnx_opencv' || tierStr === 'browser_onnx_opencv') {
+                        tierLabel = 'Browser AI (OpenCV + ONNX)';
+                    } else if (engineUsed === 'fal_restore' || tierStr.indexOf('neural_fal') === 0) {
+                        tierLabel = 'Fal.ai Archival AI';
+                    } else if (engineUsed === 'replicate_restore' || tierStr.indexOf('neural_replicate') === 0) {
+                        tierLabel = 'Replicate Archival AI';
+                    } else if (engineUsed === 'gemini_restore' || tierStr.indexOf('neural_gemini') === 0) {
+                        tierLabel = 'Gemini AI';
+                    }
                     if (metaBadge) {
                         metaBadge.textContent = modeLabel + ' • ' + faceCount + (faceCount === 1 ? ' face' : ' faces') + ' • ' + tierLabel;
                     }

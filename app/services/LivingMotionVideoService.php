@@ -35,7 +35,11 @@ final class LivingMotionVideoService
     public const MEMORY_REEL_MAX_PHOTOS = 5;
     public const DEFAULT_DAILY_QUOTA_STANDARD = 10;
     public const DEFAULT_DAILY_QUOTA_PREMIUM = 50;
-    private const CHOREO_CACHE_VERSION = 'choreo_v20_voronoi_group_motion';
+    public const DEFAULT_CLOUD_VIDEO_DAILY_LIMIT_FREE = 1;
+    public const DEFAULT_CLOUD_VIDEO_DAILY_LIMIT_PREMIUM = 5;
+    public const DEFAULT_CLOUD_VIDEO_MONTHLY_GLOBAL_CAP = 50;
+    private const PAID_CLOUD_VIDEO_PROVIDERS = ['fal_kling', 'replicate', 'veo'];
+    private const CHOREO_CACHE_VERSION = 'choreo_v21_expressive_local_and_fal_cap';
     private const MEMORY_REEL_CACHE_VERSION = 'memory_reel_v2';
 
     public const TTS_VOICES = [
@@ -444,6 +448,84 @@ final class LivingMotionVideoService
         ];
     }
 
+    /**
+     * Enforce hard daily per-user + global monthly spend budget for paid Tier-1 cloud video
+     * providers (fal_kling, replicate, veo). In-house & self-hosted GPU sidecar renders are unlimited.
+     *
+     * @return array{
+     *     allowed: bool,
+     *     used: int,
+     *     limit: ?int,
+     *     remaining: ?int,
+     *     reset_at_utc: string,
+     *     monthly_global_used: int,
+     *     monthly_global_limit: ?int,
+     *     global_cap_reached: bool
+     * }
+     */
+    public function checkCloudVideoBudget(PDO $pdo, string $userId, bool $isAdmin = false, bool $isPremium = false): array
+    {
+        $this->ensureSchema($pdo);
+
+        $limit = null;
+        if ($isAdmin) {
+            $adminEnv = self::readEnv('LIVING_MOTION_CLOUD_VIDEO_DAILY_LIMIT_ADMIN');
+            if ($adminEnv !== '' && is_numeric($adminEnv) && (int)$adminEnv > 0) {
+                $limit = max(1, min(1000, (int)$adminEnv));
+            }
+        } elseif ($isPremium) {
+            $premEnv = self::readEnv('LIVING_MOTION_CLOUD_VIDEO_DAILY_LIMIT_PREMIUM');
+            $limit = ($premEnv !== '' && is_numeric($premEnv))
+                ? max(1, min(200, (int)$premEnv))
+                : self::DEFAULT_CLOUD_VIDEO_DAILY_LIMIT_PREMIUM;
+        } else {
+            $freeEnv = self::readEnv('LIVING_MOTION_CLOUD_VIDEO_DAILY_LIMIT_FREE');
+            $limit = ($freeEnv !== '' && is_numeric($freeEnv))
+                ? max(1, min(50, (int)$freeEnv))
+                : self::DEFAULT_CLOUD_VIDEO_DAILY_LIMIT_FREE;
+        }
+
+        $capEnv = self::readEnv('LIVING_MOTION_CLOUD_VIDEO_MONTHLY_GLOBAL_CAP');
+        $monthlyGlobalLimit = self::DEFAULT_CLOUD_VIDEO_MONTHLY_GLOBAL_CAP;
+        if ($capEnv !== '' && is_numeric($capEnv)) {
+            $parsed = (int)$capEnv;
+            $monthlyGlobalLimit = $parsed <= 0 ? null : min(10000, $parsed);
+        }
+
+        $placeholders = implode(', ', array_fill(0, count(self::PAID_CLOUD_VIDEO_PROVIDERS), '?'));
+        $dayStart = gmdate('Y-m-d 00:00:00');
+        $userSql = sprintf(
+            "SELECT COUNT(*) FROM family_living_motion_jobs WHERE user_id = ? AND motion_preset != ? AND status IN ('completed', 'processing') AND created_at >= ? AND provider IN (%s)",
+            $placeholders
+        );
+        $userStmt = $pdo->prepare($userSql);
+        $userStmt->execute(array_merge([$userId, HeritagePhotoRestoreService::MOTION_PRESET_KEY, $dayStart], self::PAID_CLOUD_VIDEO_PROVIDERS));
+        $used = max(0, (int)$userStmt->fetchColumn());
+
+        $monthStart = gmdate('Y-m-01 00:00:00');
+        $globalSql = sprintf(
+            "SELECT COUNT(*) FROM family_living_motion_jobs WHERE motion_preset != ? AND status IN ('completed', 'processing') AND created_at >= ? AND provider IN (%s)",
+            $placeholders
+        );
+        $globalStmt = $pdo->prepare($globalSql);
+        $globalStmt->execute(array_merge([HeritagePhotoRestoreService::MOTION_PRESET_KEY, $monthStart], self::PAID_CLOUD_VIDEO_PROVIDERS));
+        $monthlyGlobalUsed = max(0, (int)$globalStmt->fetchColumn());
+
+        $globalCapReached = ($monthlyGlobalLimit !== null && $monthlyGlobalUsed >= $monthlyGlobalLimit);
+        $userAllowed = ($limit === null || $used < $limit);
+
+        return [
+            'allowed'              => $userAllowed && !$globalCapReached,
+            'used'                 => $used,
+            'limit'                => $limit,
+            'remaining'            => $limit === null ? null : max(0, $limit - $used),
+            'reset_at_utc'         => gmdate('Y-m-d\T00:00:00\Z', time() + 86400),
+            'monthly_global_used'  => $monthlyGlobalUsed,
+            'monthly_global_limit' => $monthlyGlobalLimit,
+            'global_cap_reached'   => $globalCapReached,
+        ];
+    }
+
     private function updateJobProgress(PDO $pdo, string $jobId, int $percent, string $label): void
     {
         $clampedPct = max(0, min(100, $percent));
@@ -788,10 +870,21 @@ final class LivingMotionVideoService
         self::$schemaEnsured = true;
     }
 
+    private static function isCloudVideoEnabled(string $envFlag): bool
+    {
+        return in_array(strtolower(trim(self::readEnv($envFlag))), ['1', 'true', 'yes'], true);
+    }
+
     /**
      * Detect active Tier 1 / Tier 2 Photo-to-Video provider and host FFmpeg availability.
      *
-     * @return array{provider: string, label: string, tier: int, ffmpeg_available: bool, sidecar_configured: bool}
+     * @return array{
+     *     provider: string,
+     *     label: string,
+     *     tier: int,
+     *     ffmpeg_available: bool,
+     *     sidecar_configured: bool
+     * }
      */
     public function detectActiveProvider(): array
     {
@@ -808,7 +901,7 @@ final class LivingMotionVideoService
                 'sidecar_configured' => true,
             ];
         }
-        if (self::readEnv('FAL_KEY') !== '') {
+        if (self::readEnv('FAL_KEY') !== '' && self::isCloudVideoEnabled('LIVING_MOTION_USE_FAL_VIDEO')) {
             return [
                 'provider'           => 'fal_kling',
                 'label'              => 'Neural Diffusion Video (Fal Kling / OmniHuman)',
@@ -826,7 +919,7 @@ final class LivingMotionVideoService
                 'sidecar_configured' => false,
             ];
         }
-        if (self::readEnv('REPLICATE_API_TOKEN') !== '') {
+        if (self::readEnv('REPLICATE_API_TOKEN') !== '' && self::isCloudVideoEnabled('LIVING_MOTION_USE_REPLICATE_VIDEO')) {
             return [
                 'provider'           => 'replicate',
                 'label'              => 'Neural Diffusion Video (Replicate)',
@@ -1541,6 +1634,10 @@ final class LivingMotionVideoService
      * Synthesise 5 feathered local facial-motion keyframes (100% in-house, zero API spend) for
      * single-person presets whenever Gemini is offline, quota-limited, or force_local=true.
      *
+     * Synthesise local single-person living motion keyframes [F1..F5] at $0.00 cost using
+     * expressive anatomical warps (speech visemes, eye blinks, warm smiles, brow lift & micro head tilt/nod)
+     * feathered seamlessly back onto the base portrait with background & clothing locked.
+     *
      * @param list<array{x: float, y: float, w: float, h: float}> $faceBoxes
      * @return array{frames: list<string>, face_boxes_used: list<array{x: float, y: float, w: float, h: float}>}
      */
@@ -1549,9 +1646,16 @@ final class LivingMotionVideoService
         array $faceBoxes,
         string $preset,
         int $sourceW,
-        int $sourceH
+        int $sourceH,
+        bool $hasVoiceAudio = false
     ): array {
         $sanitised = GroupFaceTileCompositor::sanitiseFaceBoxes($faceBoxes);
+        if ($sanitised === [] && $basePortraitJpeg !== '') {
+            $detected = GroupFaceTileCompositor::detectFaceRegionsDeterministic($basePortraitJpeg, 1);
+            if ($detected !== []) {
+                $sanitised = GroupFaceTileCompositor::sanitiseFaceBoxes($detected);
+            }
+        }
         $box = $sanitised[0] ?? ['x' => 0.25, 'y' => 0.14, 'w' => 0.50, 'h' => 0.50];
 
         $rect = GroupFaceTileCompositor::computePaddedCropRect($box, $sourceW, $sourceH);
@@ -1561,29 +1665,68 @@ final class LivingMotionVideoService
         }
 
         $tileFaceBox = GroupFaceTileCompositor::mapFaceBoxToTileNormalized($box, $rect, $sourceW, $sourceH);
-        [$intensityA, $tiltA, $intensityB, $tiltB] = match ($preset) {
-            'joyful_laugh', 'celebrate_kiss'                     => [1.18, 0.75, 0.96, -0.55],
-            'loving_gaze', 'loving_blessing', 'vintage_heirloom' => [0.88, 0.30, 0.78, -0.25],
-            'talk_tribute'                                       => [1.06, 0.45, 0.86, -0.35],
-            default                                              => [1.04, 0.55, 0.90, -0.45],
-        };
 
-        $tileA = GroupFaceTileCompositor::synthesiseWarmSmileTile($cropJpeg, $tileFaceBox, $intensityA, $tiltA);
-        $tileB = GroupFaceTileCompositor::synthesiseWarmSmileTile($cropJpeg, $tileFaceBox, $intensityB, $tiltB);
-        if ($tileA === '' && $tileB === '') {
-            return ['frames' => [], 'face_boxes_used' => []];
+        // Slight padded blend ellipse so lowered-jaw visemes do not clip against tight chin box borders
+        $blendX = max(0.0, $box['x'] - ($box['w'] * 0.12));
+        $blendY = max(0.0, $box['y'] - ($box['h'] * 0.08));
+        $blendBox = [
+            'x' => round($blendX, 5),
+            'y' => round($blendY, 5),
+            'w' => round(min(1.0 - $blendX, $box['w'] * 1.24), 5),
+            'h' => round(min(1.0 - $blendY, $box['h'] * 1.18), 5),
+        ];
+
+        $isSpeaking = ($preset === 'talk_tribute' || $hasVoiceAudio);
+        $isCalmSmile = in_array($preset, ['warm_smile', 'vintage_heirloom', 'loving_gaze', 'loving_blessing'], true);
+
+        if ($isSpeaking) {
+            // Ordered to align 1:1 with compileOpticalFlowMp4() viseme map:
+            // validFrames[1]=open_vowel, validFrames[2]=wide_smile_spread, validFrames[3]=round_vowel, plus natural blink & calm smile
+            $paramSpecs = [
+                ['mouth_open' => 0.92, 'smile' => 0.35, 'brow_lift' => 0.45],
+                ['mouth_open' => 0.52, 'smile' => 1.28, 'brow_lift' => 0.35],
+                ['mouth_open' => 0.78, 'mouth_round' => 0.85, 'smile' => 0.20, 'brow_lift' => 0.60],
+                ['blink' => 0.95, 'mouth_open' => 0.10, 'smile' => 0.85],
+                ['mouth_open' => 0.0, 'smile' => 0.98],
+            ];
+        } elseif ($isCalmSmile) {
+            $paramSpecs = [
+                ['smile' => 0.78, 'brow_lift' => 0.30],
+                ['smile' => 1.35, 'mouth_open' => 0.28, 'brow_lift' => 0.45],
+                ['blink' => 0.95, 'smile' => 1.02],
+                ['smile' => 1.22, 'mouth_open' => 0.18],
+                ['smile' => 0.74],
+            ];
+        } else {
+            $paramSpecs = [
+                ['smile' => 1.12, 'mouth_open' => 0.45, 'brow_lift' => 0.55],
+                ['smile' => 1.40, 'mouth_open' => 0.85, 'brow_lift' => 0.70],
+                ['blink' => 0.95, 'smile' => 1.22, 'mouth_open' => 0.25],
+                ['smile' => 1.32, 'mouth_open' => 0.58, 'brow_lift' => 0.50],
+                ['smile' => 0.88],
+            ];
         }
 
-        $waveFrames = GroupFaceTileCompositor::buildStaggeredWaveFrames($basePortraitJpeg, [[
-            'rect'     => $rect,
-            'tile_a'   => $tileA !== '' ? $tileA : $tileB,
-            'tile_b'   => $tileB !== '' ? $tileB : $tileA,
-            'face_box' => $box,
-        ]]);
+        $frames = [];
+        foreach ($paramSpecs as $spec) {
+            $tile = GroupFaceTileCompositor::synthesiseExpressivePortraitTile($cropJpeg, $tileFaceBox, $spec);
+            if ($tile === '') {
+                continue;
+            }
+            $comp = GroupFaceTileCompositor::compositeFeatheredFaces($basePortraitJpeg, [[
+                'rect'     => $rect,
+                'jpeg'     => $tile,
+                'opacity'  => 1.0,
+                'face_box' => $blendBox,
+            ]]);
+            if (is_string($comp) && $comp !== '') {
+                $frames[] = $comp;
+            }
+        }
 
         return [
-            'frames'          => $waveFrames,
-            'face_boxes_used' => $waveFrames !== [] ? [$box] : [],
+            'frames'          => $frames,
+            'face_boxes_used' => $frames !== [] ? [$box] : [],
         ];
     }
 
@@ -3435,7 +3578,14 @@ final class LivingMotionVideoService
             $f0Url = '/public/uploads/heirloom-videos/' . $f0Name;
 
             // Tier 1 async/sync cloud diffusion or self-hosted GPU sidecar dispatch when configured
-            if (!$forceLocal && $caps['tier'] === 1) {
+            $cloudBudgetAllowed = true;
+            if (!$forceLocal && $caps['tier'] === 1 && in_array($activeProvider, self::PAID_CLOUD_VIDEO_PROVIDERS, true)) {
+                $isAdminCaller = !empty($payload['caller_is_admin']);
+                $isPremiumCaller = !empty($payload['caller_is_premium']);
+                $cloudBudget = $this->checkCloudVideoBudget($pdo, $userId, $isAdminCaller, $isPremiumCaller);
+                $cloudBudgetAllowed = $cloudBudget['allowed'];
+            }
+            if (!$forceLocal && $caps['tier'] === 1 && $cloudBudgetAllowed) {
                 $tier1Options = [
                     'job_id'           => $jobId,
                     'motion_preset'    => $preset,
@@ -3671,7 +3821,8 @@ final class LivingMotionVideoService
             }
 
             if (count($keyframeAbsPaths) < 2) {
-                $localSingle = $this->generateSingleFaceLocalKeyframes($basePortraitJpeg, $usedFaceBoxes, $preset, $sourceW, $sourceH);
+                $hasVoiceForLocal = ($audioAbsPath !== null && is_file($audioAbsPath) && filesize($audioAbsPath) > 0) || $tributeText !== '';
+                $localSingle = $this->generateSingleFaceLocalKeyframes($basePortraitJpeg, $usedFaceBoxes, $preset, $sourceW, $sourceH, $hasVoiceForLocal);
                 if (count($localSingle['frames']) >= 2) {
                     foreach ($localSingle['frames'] as $lIdx => $lBytes) {
                         $kfName = $prefix . '_f' . ($lIdx + 1) . '.jpg';
@@ -4547,7 +4698,8 @@ final class LivingMotionVideoService
                 }
 
                 if (count($keyframeAbsPaths) < 2) {
-                    $localSingle = $this->generateSingleFaceLocalKeyframes($basePortraitJpeg, $usedFaceBoxes, $preset, $sourceW, $sourceH);
+                    $hasVoiceForLocal = ($audioAbsPath !== null && is_file($audioAbsPath) && filesize($audioAbsPath) > 0) || $tributeText !== '';
+                    $localSingle = $this->generateSingleFaceLocalKeyframes($basePortraitJpeg, $usedFaceBoxes, $preset, $sourceW, $sourceH, $hasVoiceForLocal);
                     if (count($localSingle['frames']) >= 2) {
                         foreach ($localSingle['frames'] as $lIdx => $lBytes) {
                             $kfName = $cleanJobId . '_f' . ($lIdx + 1) . '.jpg';
@@ -5026,13 +5178,18 @@ final class LivingMotionVideoService
 
         if ($provider === 'fal_kling') {
             $falKey = self::readEnv('FAL_KEY');
-            if ($falKey === '') {
+            if ($falKey === '' || !self::isCloudVideoEnabled('LIVING_MOTION_USE_FAL_VIDEO')) {
                 return null;
             }
             $useAudio = $audioAbsPath !== null && is_file($audioAbsPath);
+            $defaultFalModel = 'fal-ai/kling-video/v2.1/standard/image-to-video';
+            $envFalModel = trim(self::readEnv('FAL_VIDEO_MODEL'));
+            $falModel = ($envFalModel !== '' && preg_match('#^[a-z0-9][a-z0-9._/-]{2,120}$#i', $envFalModel) === 1 && !str_contains($envFalModel, '..'))
+                ? ltrim($envFalModel, '/')
+                : $defaultFalModel;
             $endpoint = $useAudio
                 ? 'https://queue.fal.run/fal-ai/bytedance/omnihuman'
-                : 'https://queue.fal.run/fal-ai/kling-video/v2.1/standard/image-to-video';
+                : 'https://queue.fal.run/' . $falModel;
             $falAspect = $outputFormat === 'story_9_16' ? '9:16' : ($groupPhoto ? '16:9' : '3:4');
             $body = $useAudio
                 ? [
@@ -5086,7 +5243,7 @@ final class LivingMotionVideoService
             }
         } elseif ($provider === 'replicate') {
             $repKey = self::readEnv('REPLICATE_API_TOKEN');
-            if ($repKey === '') {
+            if ($repKey === '' || !self::isCloudVideoEnabled('LIVING_MOTION_USE_REPLICATE_VIDEO')) {
                 return null;
             }
             $endpoint = 'https://api.replicate.com/v1/models/kwaivgi/kling-v2.1/predictions';

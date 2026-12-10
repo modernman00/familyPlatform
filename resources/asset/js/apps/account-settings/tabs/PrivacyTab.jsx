@@ -29,8 +29,8 @@ export function PrivacyTab({
     onDirtyChange,
 }) {
     const [twoFactor, setTwoFactor] = useState((accountData.two_factor_auth || 'off') === 'on');
-    const [profileVisibility, setProfileVisibility] = useState(accountData.profile_visibility || 'Public');
-    const [showMyProfile, setShowMyProfile] = useState((accountData.show_my_profile || 'on') === 'on');
+    const [profileVisibility, setProfileVisibility] = useState(accountData.profile_visibility || 'Family Only');
+    const [showMyProfile, setShowMyProfile] = useState((accountData.show_my_profile || 'off') === 'on');
     const [showBirthYear, setShowBirthYear] = useState((accountData.show_birth_year || 'off') === 'on');
     const [appHandle, setAppHandle] = useState((accountData.app_handle || '').replace(/^@+/, ''));
     const [externalShareName, setExternalShareName] = useState(accountData.external_share_name || 'first_initial');
@@ -49,8 +49,8 @@ export function PrivacyTab({
 
     useEffect(() => {
         setTwoFactor((accountData.two_factor_auth || 'off') === 'on');
-        setProfileVisibility(accountData.profile_visibility || 'Public');
-        setShowMyProfile((accountData.show_my_profile || 'on') === 'on');
+        setProfileVisibility(accountData.profile_visibility || 'Family Only');
+        setShowMyProfile((accountData.show_my_profile || 'off') === 'on');
         setShowBirthYear((accountData.show_birth_year || 'off') === 'on');
         setAppHandle((accountData.app_handle || '').replace(/^@+/, ''));
         setExternalShareName(accountData.external_share_name || 'first_initial');
@@ -65,8 +65,8 @@ export function PrivacyTab({
 
     const isDirty =
         twoFactor !== ((accountData.two_factor_auth || 'off') === 'on') ||
-        profileVisibility !== (accountData.profile_visibility || 'Public') ||
-        showMyProfile !== ((accountData.show_my_profile || 'on') === 'on') ||
+        profileVisibility !== (accountData.profile_visibility || 'Family Only') ||
+        showMyProfile !== ((accountData.show_my_profile || 'off') === 'on') ||
         showBirthYear !== ((accountData.show_birth_year || 'off') === 'on') ||
         appHandle !== (accountData.app_handle || '').replace(/^@+/, '') ||
         externalShareName !== (accountData.external_share_name || 'first_initial');

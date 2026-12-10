@@ -484,6 +484,28 @@
     </div>
   </section>
 
+  <!-- Pricing Section -->
+  <section id="pricing" class="py-5 bg-white" style="border-top: 1px solid #e2e8f0;">
+    <div class="container py-4" style="max-width: 860px;">
+      <div class="text-center mb-4">
+        <div class="badge rounded-pill px-3 py-2 mb-2 fw-bold text-uppercase tracking-wider" style="background: rgba(163, 22, 33, 0.1); color: #a31621; font-size: 0.8rem;">
+          Simple, Transparent Pricing
+        </div>
+        <h2 class="fw-bold fs-1" style="color: #0f172a;">Completely Free for Families</h2>
+        <p class="fs-5 mt-2" style="color: #475569;">No subscriptions, no per-member charges, and zero third-party advertising.</p>
+      </div>
+      <div class="card border shadow-sm rounded-4 p-4 p-md-5 text-center" style="border-color: #e2e8f0 !important; background: #f8fafc;">
+        <div class="display-5 fw-bold mb-2" style="color: #a31621;">&pound;0 <span class="fs-5 fw-normal text-secondary">/ forever</span></div>
+        <p class="text-secondary mb-4">Create your private family tree, invite relatives across generations, share photos and stories, and plan reunions at no cost.</p>
+        <div class="d-flex flex-wrap justify-content-center gap-3">
+          <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Private by Default</span>
+          <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Unlimited Family Members</span>
+          <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Zero Ad-Tracking</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- FAQ Section -->
   <section class="py-5" style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
     <div class="container py-4" style="max-width: 860px;">
@@ -523,6 +545,26 @@
           </summary>
           <div class="mt-3 text-secondary lh-lg" itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
             <div itemprop="text">Use the Google Calendar link or download an .ics file for Apple Calendar. If an event changes in FamilyPlatform, update your external calendar separately.</div>
+          </div>
+        </details>
+
+        <details class="p-4 rounded-3 border bg-white shadow-sm" style="border-color: #e2e8f0;" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+          <summary class="fw-bold fs-5 text-dark cursor-pointer d-flex justify-content-between align-items-center" style="min-height: 44px; list-style: none;">
+            <span itemprop="name">How much does FamilyPlatform cost?</span>
+            <span class="text-muted ms-3 fs-6" aria-hidden="true">▼</span>
+          </summary>
+          <div class="mt-3 text-secondary lh-lg" itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+            <div itemprop="text">FamilyPlatform is completely free for families. There are no subscription fees and no third-party advertisements.</div>
+          </div>
+        </details>
+
+        <details class="p-4 rounded-3 border bg-white shadow-sm" style="border-color: #e2e8f0;" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+          <summary class="fw-bold fs-5 text-dark cursor-pointer d-flex justify-content-between align-items-center" style="min-height: 44px; list-style: none;">
+            <span itemprop="name">What is the minimum age to use FamilyPlatform?</span>
+            <span class="text-muted ms-3 fs-6" aria-hidden="true">▼</span>
+          </summary>
+          <div class="mt-3 text-secondary lh-lg" itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+            <div itemprop="text">You must be 13 or over to register an independent account. Children under 13 can only join via a supervised Family PIN account created by a parent or guardian.</div>
           </div>
         </details>
 

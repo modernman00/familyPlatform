@@ -75,8 +75,11 @@ final class Code
                 || (($_SESSION['auth']['flow'] ?? '') === 'login');
 
             if (PwdRecoveryCodeFunctionality::process()) {
-                if (isset($_SESSION['auth']['identifyCust'])) {
-                    $id = (string) $_SESSION['auth']['identifyCust'];
+                if (isset($_SESSION['auth']['identifyCust']) || !empty($preVerifyPendingUser['id'])) {
+                    $id = !empty($preVerifyPendingUser['id'])
+                        ? (string) $preVerifyPendingUser['id']
+                        : (string) $_SESSION['auth']['identifyCust'];
+                    $_SESSION['auth']['identifyCust'] = $id;
 
                     // Only elevate to a logged-in session during login flow, NEVER during forgot_password flow
                     $isLoginFlow = $wasLoginFlow || !empty($_SESSION['auth']['pendingUser']) || (($_SESSION['auth']['flow'] ?? '') === 'login');
@@ -121,6 +124,7 @@ final class Code
                             }
                         }
 
+                        unset($_SESSION['famCode'], $_SESSION['famCodes']);
                         $_SESSION['id'] = $id;
                         $_SESSION['loggedIn'] = true;
                         $_SESSION['auth']['flow'] = 'authenticated';

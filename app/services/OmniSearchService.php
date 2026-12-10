@@ -95,6 +95,20 @@ class OmniSearchService
         $treeUrl = $userId !== '' ? "/organogram/{$userId}?mode=canvas" : '/organogram';
 
         return [
+            [
+                'id' => 'act_pricing_free',
+                'title' => 'Pricing & Plans (Completely Free)',
+                'description' => 'FamilyPlatform is £0 forever for families — no subscriptions, no per-member charges, and zero ads',
+                'keywords' => ['pricing', 'price', 'cost', 'free', 'subscription', 'plan', 'plans', 'billing', 'payment'],
+                'category' => 'Platform & Policy',
+                'icon' => 'bi-tag-fill',
+                'iconColor' => '#059669',
+                'badge' => 'Free',
+                'url' => '/#pricing',
+                'targetElement' => '#pricing',
+                'actionType' => 'deep_link',
+                'priority' => 95,
+            ],
             // --- Lineage & Family Codes ---
             [
                 'id' => 'act_create_family_code',

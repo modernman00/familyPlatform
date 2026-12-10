@@ -12,6 +12,7 @@
         <h2 class="footer-heading">Platform</h2>
         <a href="/why-familyplatform" class="footer-link fw-semibold" style="color: var(--brand-primary, #a31621);"><i aria-hidden="true" class="bi bi-shield-check me-1"></i>Why Us vs WhatsApp</a>
         <a href="/playbook" class="footer-link fw-semibold" style="color: var(--brand-primary, #a31621);"><i aria-hidden="true" class="bi bi-book me-1"></i>Interactive Playbook</a>
+        <a href="/#pricing" class="footer-link"><i aria-hidden="true" class="bi bi-tag me-1"></i>Pricing (Free)</a>
         <a href="/blogs" class="footer-link"><i aria-hidden="true" class="bi bi-newspaper me-1 text-primary"></i>Blog &amp; Stories</a>
         <a href="/register" class="footer-link">Register</a>
         <a href="/login" class="footer-link">Log In</a>
@@ -32,10 +33,17 @@
         <h2 class="footer-heading">Support</h2>
         <a href="/contact" class="footer-link">Contact Us</a>
         <a href="/help" class="footer-link">Help Centre</a>
+        <a href="mailto:general@myfamilyplatform.com" class="footer-link">general@myfamilyplatform.com</a>
       </div>
     </div>
     <div class="footer-bottom">
-      <p>&copy; 2023-{{ date('Y') }} {{ getenv('APP_NAME') }}. All rights reserved.</p>
+      @php
+        $legalEntity = getenv('LEGAL_ENTITY_NAME') ?: 'FamilyPlatform';
+        $companyNumber = getenv('LEGAL_COMPANY_NUMBER') ?: '';
+        $registeredAddress = getenv('LEGAL_REGISTERED_ADDRESS') ?: (getenv('businessAddress') ?: 'London, United Kingdom');
+      @endphp
+      <p class="mb-1">&copy; 2023-{{ date('Y') }} {{ $legalEntity }}@if($companyNumber) (Company No. {{ $companyNumber }})@endif. All rights reserved.</p>
+      <p class="small text-muted mb-0">{{ $registeredAddress }} &bull; Support: <a href="mailto:general@myfamilyplatform.com" class="text-decoration-none">general@myfamilyplatform.com</a></p>
     </div>
   </div>
 </footer>

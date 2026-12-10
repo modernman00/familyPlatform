@@ -42,8 +42,8 @@ final class RegisterTableData {
                 'email_notifications' => $cleanPostData['email_notifications'] ?? 'on',
                 'post_email_notifications' => $cleanPostData['post_email_notifications'] ?? 'off',
                 'sms_notifications' => $cleanPostData['sms_notifications'] ?? 'on',
-                'profile_visibility' => $cleanPostData['profile_visibility'] ?? 'Public',
-                'show_my_profile' => $cleanPostData['show_my_profile'] ?? 'on',
+                'profile_visibility' => $cleanPostData['profile_visibility'] ?? 'Family Only',
+                'show_my_profile' => $cleanPostData['show_my_profile'] ?? 'off',
                 'id' => $cleanPostData['id'] ?? null,
             ],
             'account' => [

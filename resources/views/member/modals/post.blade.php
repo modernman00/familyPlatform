@@ -1080,6 +1080,7 @@
     </div>
 </div>
 
+<script src="/public/js/heritage-restore-onnx.js?v={{ assetVersion('js/heritage-restore-onnx.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script src="/public/js/heritage-restore-widget.js?v={{ assetVersion('js/heritage-restore-widget.js') }}" nonce="{{ csp_nonce($nonce ?? null) }}"></script>
 <script nonce="{{ csp_nonce($nonce ?? null) }}">
 // Global Drawer Mutual Exclusivity Coordinator (Prevents crowded modal drawers)

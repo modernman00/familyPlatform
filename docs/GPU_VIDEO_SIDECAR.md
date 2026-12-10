@@ -60,3 +60,48 @@ Available placeholders:
   - Async queue: `202 Accepted` with `{"status":"processing","job_id":"<remote_id>"}`.
 - **`GET /api/jobs/<remote_id>`** → Polled automatically by `GET /api/heirloom/video-status/{jobId}` until `completed` or `failed`.
 - **`GET /api/jobs/<remote_id>/video`** → Origin-pinned MP4 download verified for `ftyp` magic bytes & MIME type before storing locally or uploading to Cloudflare R2.
+
+---
+
+## 5. Quick Deploy: 100% Sovereign Open-Source Video (LivePortrait + SadTalker)
+
+The repository includes a ready-to-deploy bundle under `deploy/gpu-sidecar/` combining **LivePortrait** (MIT — natural eye blinks, warm smiles, laughs, head nods, 100% glasses & likeness lock) and **SadTalker** (Apache-2.0 — 3D voiceover lip-sync for `Speak Tribute`).
+
+### Option 1 — Modal Serverless (Recommended: \$0 Idle, Zero Docker Build)
+1. Install and authenticate Modal once:
+   ```bash
+   pip install modal
+   modal setup
+   ```
+2. Create your shared Bearer/HMAC secret:
+   ```bash
+   openssl rand -hex 32
+   modal secret create atg-sidecar-secret ATG_VIDEO_SIDECAR_TOKEN=<paste-generated-hex>
+   ```
+3. Deploy the sovereign GPU endpoint:
+   ```bash
+   modal deploy deploy/gpu-sidecar/modal_app.py
+   ```
+4. Paste the printed Modal HTTPS URL and token into `.env` (local & Namecheap live):
+   ```env
+   ATG_VIDEO_SIDECAR_URL=https://<your-workspace>--atg-living-motion-sidecar-fastapi-app.modal.run
+   ATG_VIDEO_SIDECAR_TOKEN=<paste-generated-hex>
+   ATG_VIDEO_SIDECAR_TIMEOUT=60
+   ```
+
+### Option 2 — Docker / RunPod / Vast.ai / Any NVIDIA GPU
+```bash
+docker build -f deploy/gpu-sidecar/Dockerfile -t atg-gpu-sidecar .
+docker run --gpus all -d -p 8787:8787 \
+  -v /data/models:/data/models \
+  -e ATG_VIDEO_SIDECAR_TOKEN=<paste-generated-hex> \
+  atg-gpu-sidecar
+```
+On first boot, `deploy/gpu-sidecar/start_sidecar.sh` caches model weights once into `/data/models` and binds `gpu_video_sidecar_server.py` directly to `liveportrait_sadtalker_runner.py`.
+
+### Honest Quality Expectations
+| Feature | Open-Source Engine | Visual Result |
+| :--- | :--- | :--- |
+| Smiles, blinks, laughs, head nods (`warm_smile`, `joyful_laugh`, `loving_gaze`, `vintage_heirloom`) | **LivePortrait** | High — realistic blinking eyelids, head turns, and true facial expression with strong identity & glasses preservation |
+| Talking voiceovers (`talk_tribute` + uploaded/TTS WAV) | **SadTalker** | High — natural jaw movement, 3D head sway, and voice-synchronised lip motion |
+| Offline / Cold GPU Fallback | **In-House PHP + FFmpeg** | Automatic fallback keeps service uninterrupted if the GPU node is offline |

@@ -88,25 +88,22 @@
 <div class="playbook-canvas py-4 py-lg-5">
     <div class="container-fluid px-lg-5">
 
-        <!-- Top Header & Governance Context -->
+        <!-- Top Header & User Guide Context -->
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 pb-3 border-bottom border-slate-200">
             <div>
                 <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
                     <span class="badge bg-primary text-white fw-bold px-3 py-2 rounded-pill">
-                        <i class="fas fa-shield-alt me-1"></i> Standard 19 DoD Universal Interactive Playbook
-                    </span>
-                    <span class="badge bg-info text-dark fw-bold px-3 py-2 rounded-pill">
-                        <i class="fas fa-users me-1"></i> Social Media &amp; Lifestyle Sovereign Board
+                        <i class="fas fa-book-open me-1"></i> FamilyPlatform User Guide
                     </span>
                     <span class="badge bg-light text-secondary border border-slate-200 fw-bold px-3 py-2 rounded-pill">
-                        Custodians: Noah Brooks, Isabella Torres &amp; Sarah (CPO)
+                        <i class="fas fa-lock me-1"></i> Private by Default &bull; Zero Ads
                     </span>
-                    <span class="badge bg-dark text-white fw-bold px-3 py-2 rounded-pill">
-                        <i class="fas fa-film me-1"></i> Ambient Heritage Video Live
+                    <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-3 py-2 rounded-pill">
+                        <i class="fas fa-check-circle me-1"></i> Completely Free for Families
                     </span>
                 </div>
-                <h1 class="h2 fw-bold text-slate-900 mb-1">FamilyPlatform Interactive Architecture &amp; Heritage Engine</h1>
-                <p class="text-slate-600 mb-0">Private family social network, interactive kinship tree, intergenerational memory sanctuary, and ambient heritage video.</p>
+                <h1 class="h2 fw-bold text-slate-900 mb-1">FamilyPlatform Interactive User Guide</h1>
+                <p class="text-slate-600 mb-0">Learn how your private family feed, interactive family tree, shared albums, and privacy controls work.</p>
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center flex-shrink-0">
                 <a href="/register" class="btn btn-outline-secondary rounded-pill px-4 touch-target-btn fw-semibold text-nowrap flex-shrink-0">
@@ -161,27 +158,27 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <div class="p-3 bg-white border border-slate-200 rounded-3">
-                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Operational Role &amp; Responsibility</div>
+                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Who Manages This</div>
                                     <span id="stageController" class="text-primary fw-bold">Family Founder / Circle Admin</span>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="p-3 bg-white border border-slate-200 rounded-3">
-                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">State Machine Transition</div>
-                                    <div id="stageState" class="fw-bold text-slate-900">NEW_GUEST &rarr; PROVISIONED_FAMILY</div>
+                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Step Outcome</div>
+                                    <div id="stageState" class="fw-bold text-slate-900">Private Family Circle Created</div>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="p-3 bg-white border border-slate-200 rounded-3">
-                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Domain Records Updated</div>
+                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Where It Lives</div>
                                     <div id="stageDb" class="text-slate-700 small fw-semibold">Family Sanctuary &amp; Member Directory</div>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="p-3 bg-white border border-slate-200 rounded-3">
-                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Privacy &amp; Safety Invariant</div>
+                                    <div class="text-slate-500 small fw-bold text-uppercase mb-1">Privacy Guarantee</div>
                                     <div id="stageCompliance" class="text-success fw-bold small">
-                                        <i class="fas fa-shield-alt me-1"></i> End-to-End Family Privacy Guarantee
+                                        <i class="fas fa-shield-alt me-1"></i> Private to Approved Relatives
                                     </div>
                                 </div>
                             </div>
@@ -200,87 +197,47 @@
                 </div>
             </div>
 
-            <!-- QUADRANT 2: FAMILY ENGAGEMENT & MEMORY DENSITY SIMULATOR -->
+            <!-- SECTION 2: WHAT'S INCLUDED FOR FAMILIES -->
             <div class="col-12 col-xl-5">
                 <div class="card-white p-4 p-lg-5 h-100">
                     <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-3">
-                            <span class="badge rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center fs-6" style="width: 36px; height: 36px;">Q2</span>
+                            <span class="badge rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center fs-6" style="width: 36px; height: 36px;">2</span>
                             <div>
-                                <h2 class="h5 fw-bold text-slate-900 mb-0">Heritage Density &amp; K-Factor Simulator</h2>
-                                <small class="text-slate-500">Live intergenerational engagement &amp; viral expansion math</small>
+                                <h2 class="h5 fw-bold text-slate-900 mb-0">What You Get &amp; Pricing</h2>
+                                <small class="text-slate-500">Everything included in your private family space</small>
                             </div>
                         </div>
                         <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-3 py-1 rounded-pill text-nowrap">
-                            Live Math O(1)
+                            Free Forever
                         </span>
                     </div>
 
-                    <!-- Results Card -->
-                    <div class="card bg-slate-50 border border-slate-200 rounded-4 p-4 text-center mb-4">
-                        <span class="text-slate-500 fw-bold small text-uppercase">Intergenerational Heritage Score</span>
-                        <div class="d-flex align-items-center justify-content-center gap-2 my-2">
-                            <span id="calculatedHeritageScore" class="display-4 fw-bold text-success">94</span>
-                            <span class="fs-4 text-slate-500 fw-bold">/ 100</span>
+                    <div class="card bg-slate-50 border border-slate-200 rounded-4 p-4 mb-4">
+                        <span class="text-slate-500 fw-bold small text-uppercase">Cost for Families</span>
+                        <div class="d-flex align-items-baseline gap-2 my-2">
+                            <span class="display-5 fw-bold text-success">&pound;0</span>
+                            <span class="text-slate-600 fw-semibold">No subscriptions, no hidden fees, no ads</span>
                         </div>
-                        <div class="d-flex justify-content-center gap-2 mb-3">
-                            <span id="heritageTierBadge" class="badge bg-success text-white px-3 py-2 rounded-pill fw-bold">
-                                Tier 1: Living Heritage Dynasty
-                            </span>
-                        </div>
-                        <div class="row g-2 pt-2 border-top border-slate-200 text-start">
-                            <div class="col-6">
-                                <small class="text-slate-500 d-block">Monthly Memory Density:</small>
-                                <strong id="memoryDensityDisplay" class="text-slate-900 fs-6">148 preserved / mo</strong>
-                            </div>
-                            <div class="col-6">
-                                <small class="text-slate-500 d-block">Viral Expansion (K-Factor):</small>
-                                <strong id="kFactorDisplay" class="text-success fs-6">1.72 (Viral Network)</strong>
-                            </div>
-                        </div>
+                        <p class="text-slate-600 small mb-0">FamilyPlatform is free for families to create a private tree, share photos and stories, organise reunions, and preserve memories across generations.</p>
                     </div>
 
-                    <!-- Simulator Controls -->
                     <div class="d-flex flex-column gap-3">
-                        <div>
-                            <div class="d-flex justify-content-between small fw-bold mb-1">
-                                <span class="text-slate-700">1. Active Family Members (Network Size)</span>
-                                <span id="valMembers" class="text-primary">18 members</span>
-                            </div>
-                            <input type="range" class="form-range custom-range" id="sliderMembers" min="4" max="60" value="18" oninput="calculateSimulator()">
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
+                            <strong class="text-slate-900 small d-block mb-1"><i class="fas fa-sitemap text-primary me-2"></i>Interactive Family Tree</strong>
+                            <span class="text-slate-600 small">Map parents, grandparents, children, and cousins across generations with panoramic, lineage, outline, and fan views.</span>
                         </div>
-
-                        <div>
-                            <div class="d-flex justify-content-between small fw-bold mb-1">
-                                <span class="text-slate-700">2. Generational Depth (Generations Spanned)</span>
-                                <span id="valGens" class="text-primary">4 Generations</span>
-                            </div>
-                            <input type="range" class="form-range custom-range" id="sliderGens" min="2" max="5" value="4" oninput="calculateSimulator()">
-                            <small class="text-slate-500 d-block">Spans Great-Grandparents down to Children &amp; Grandchildren.</small>
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
+                            <strong class="text-slate-900 small d-block mb-1"><i class="fas fa-lock text-success me-2"></i>Private Family Feed &amp; Albums</strong>
+                            <span class="text-slate-600 small">Share updates, photos, voice notes, and time capsules strictly with approved relatives &mdash; never public by default.</span>
                         </div>
-
-                        <div>
-                            <div class="d-flex justify-content-between small fw-bold mb-1">
-                                <span class="text-slate-700">3. Memory &amp; Story Frequency (Posts / Week)</span>
-                                <span id="valFrequency" class="text-primary">12 posts/wk</span>
-                            </div>
-                            <input type="range" class="form-range custom-range" id="sliderFrequency" min="1" max="40" value="12" oninput="calculateSimulator()">
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
+                            <strong class="text-slate-900 small d-block mb-1"><i class="fas fa-calendar-check text-warning me-2"></i>Events &amp; Reunion Planning</strong>
+                            <span class="text-slate-600 small">Coordinate birthdays, anniversaries, and multi-generational reunions with RSVPs and shared photo galleries.</span>
                         </div>
-
-                        <div>
-                            <div class="d-flex justify-content-between small fw-bold mb-1">
-                                <span class="text-slate-700">4. Reunion &amp; Milestone RSVP Rate</span>
-                                <span id="valRsvp" class="text-primary">85% attendance</span>
-                            </div>
-                            <input type="range" class="form-range custom-range" id="sliderRsvp" min="30" max="100" value="85" oninput="calculateSimulator()">
-                        </div>
-
-                        <div class="pt-2 border-top border-slate-200">
-                            <label class="small fw-bold text-slate-700 mb-1">Photo Vault Encryption &amp; Storage Tier</label>
-                            <select id="storageTierSelect" class="form-select form-select-sm rounded-pill" onchange="calculateSimulator()">
-                                <option value="standard" selected>AES-256 Vault: Standard Cloud (Instant CDN)</option>
-                                <option value="archival">AES-256 Vault: Cold Historical Heritage Storage</option>
-                            </select>
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
+                            <strong class="text-slate-900 small d-block mb-1"><i class="fas fa-child text-info me-2"></i>Age 13+ &amp; Supervised Family PIN</strong>
+                            <span class="text-slate-600 small">Independent registration is for ages 13 and over. Parents can create supervised Family PIN accounts for younger children.</span>
                         </div>
                     </div>
                 </div>
@@ -291,21 +248,18 @@
                 <div class="card-white p-4 p-lg-5 h-100">
                     <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-3">
-                            <span class="badge rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center fs-6" style="width: 36px; height: 36px;">Q3</span>
+                            <span class="badge rounded-circle bg-warning text-dark d-inline-flex align-items-center justify-content-center fs-6" style="width: 36px; height: 36px;">3</span>
                             <div>
-                                <h2 class="h5 fw-bold text-slate-900 mb-0">Kinship State Machine &amp; Domain Model Inspector</h2>
-                                <small class="text-slate-500">Inspect live entity transitions and family tree domain structures</small>
+                                <h2 class="h5 fw-bold text-slate-900 mb-0">How Family Invites &amp; Events Flow</h2>
+                                <small class="text-slate-500">Step-by-step lifecycle from invitation to shared memories</small>
                             </div>
                         </div>
                         <ul class="nav nav-pills" id="stateMachineTabs">
                             <li class="nav-item">
-                                <button class="nav-link active rounded-pill px-3 py-1 fw-bold small" onclick="switchStateTab('kinship')">Kinship Claim</button>
+                                <button class="nav-link active rounded-pill px-3 py-1 fw-bold small" onclick="switchStateTab('kinship')">Joining &amp; Tree</button>
                             </li>
                             <li class="nav-item">
                                 <button class="nav-link rounded-pill px-3 py-1 fw-bold small" onclick="switchStateTab('events')">Family Events</button>
-                            </li>
-                            <li class="nav-item">
-                                <button class="nav-link rounded-pill px-3 py-1 fw-bold small" onclick="switchStateTab('schema')">Domain Entities</button>
                             </li>
                         </ul>
                     </div>
@@ -325,72 +279,15 @@
 
                     <!-- Event State Flow (Hidden by default) -->
                     <div id="eventStateFlow" class="d-none flex-wrap align-items-center gap-2 mb-4">
-                        <span class="state-node active-node" id="node-DRAFT"><i class="fas fa-edit text-secondary"></i> DRAFT</span>
+                        <span class="state-node active-node" id="node-DRAFT"><i class="fas fa-edit text-secondary"></i> CREATE EVENT</span>
                         <i class="fas fa-arrow-right text-slate-500"></i>
-                        <span class="state-node" id="node-DISPATCHED"><i class="fas fa-paper-plane text-primary"></i> DISPATCHED</span>
+                        <span class="state-node" id="node-DISPATCHED"><i class="fas fa-paper-plane text-primary"></i> INVITE FAMILY</span>
                         <i class="fas fa-arrow-right text-slate-500"></i>
-                        <span class="state-node" id="node-RSVP_ACTIVE"><i class="fas fa-check-double text-warning"></i> RSVP ACTIVE</span>
+                        <span class="state-node" id="node-RSVP_ACTIVE"><i class="fas fa-check-double text-warning"></i> COLLECT RSVPS</span>
                         <i class="fas fa-arrow-right text-slate-500"></i>
-                        <span class="state-node" id="node-EVENT_LIVE"><i class="fas fa-glass-cheers text-success"></i> EVENT LIVE</span>
+                        <span class="state-node" id="node-EVENT_LIVE"><i class="fas fa-glass-cheers text-success"></i> CELEBRATE</span>
                         <i class="fas fa-arrow-right text-slate-500"></i>
-                        <span class="state-node" id="node-ARCHIVED"><i class="fas fa-box-archive text-info"></i> ARCHIVED MOMENT</span>
-                    </div>
-
-                    <!-- Domain Entities View (Hidden by default) -->
-                    <div id="schemaView" class="d-none mb-4">
-                        <div class="table-responsive">
-                            <table class="table table-sm table-bordered align-middle mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Domain Entity</th>
-                                        <th>Key Operational Attributes</th>
-                                        <th>Kinship &amp; Privacy Safeguards</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="small">
-                                    <tr>
-                                        <td class="fw-bold text-primary">Member Sanctuary Profile</td>
-                                        <td>Family code, verified identity, contact channels, member role</td>
-                                        <td>Strict family code isolation &amp; multi-tenant privacy boundaries</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Kinship Node Graph</td>
-                                        <td>Lineage profile, generational depth, family circle association</td>
-                                        <td>Node claim verification &amp; dynamic tree lineage protection</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Family Union Linkage</td>
-                                        <td>Partner linkages, union classification, reciprocal connections</td>
-                                        <td>Consensual marital and partnership graph synchronization</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Lineage Descendant Registry</td>
-                                        <td>Union attribution, descendant ties, biological/adoptive branches</td>
-                                        <td>Multigenerational lineage integrity &amp; historical heritage tree</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Private Memory Stream</td>
-                                        <td>Authored narratives, milestone stories, heirloom media associations</td>
-                                        <td>End-to-end family circle access control &amp; zero public leakage</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Family Hashtags &amp; Memory Pills</td>
-                                        <td>Family code, tag slug, usage count, polymorphic target links (post/reel/image/journal)</td>
-                                        <td>Strict family-level boundary partitioning ($O(1)$ lookups) &amp; zero public indexing</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Encrypted Photo Vault</td>
-                                        <td>Secure media assets, author attribution, circle visibility scope</td>
-                                        <td>Hardware-grade encrypted asset storage &amp; revocable access</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="fw-bold text-primary">Interactive Feed Arcade &amp; App Spotlights</td>
-                                        <td>12-game Daily Family Arcade horizontal slider, right-column Pinned Registry horizontal slider, Family Reels under Share a Moment &amp; 6 live feature sandboxes</td>
-                                        <td>Client-memory deterministic sandboxes and horizontal scroll-snap frames with zero cross-family data leakage</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <span class="state-node" id="node-ARCHIVED"><i class="fas fa-box-archive text-info"></i> SAVE ALBUM</span>
                     </div>
 
                     <!-- Interactive State Transition Simulator Card -->
@@ -426,7 +323,7 @@
                             <span class="badge rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center fs-6" style="width: 36px; height: 36px;">Q4</span>
                             <div>
                                 <h2 class="h5 fw-bold text-slate-900 mb-0">Cryptographic Anti-Tamper &amp; Privacy Guard</h2>
-                                <small class="text-slate-500">Live privacy invariants &amp; HMAC-SHA256 invite token seal</small>
+                                <small class="text-slate-500">Private-by-default privacy controls &amp; signed family invite protection</small>
                             </div>
                         </div>
                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-bold px-3 py-1 rounded-pill">
@@ -470,10 +367,10 @@
 
                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
                             <div class="d-flex align-items-center justify-content-between mb-1">
-                                <strong class="text-slate-900 small">5. Default Public Directory Discovery &amp; Opt-Out Control</strong>
-                                <span class="badge bg-success text-white rounded-pill px-2 py-1"><i class="fas fa-globe me-1"></i>PUBLIC BY DEFAULT</span>
+                                <strong class="text-slate-900 small">5. Private by Default &amp; Opt-In Directory Discovery</strong>
+                                <span class="badge bg-primary text-white rounded-pill px-2 py-1"><i class="fas fa-lock me-1"></i>PRIVATE BY DEFAULT</span>
                             </div>
-                            <p class="text-slate-500 small mb-0">All registered members default to Public profile visibility and can be found in the directory. In Family, open All Members and choose Connect to select your relationship, add an optional note and send a connection request. You can change who finds you in the directory by choosing Family Only or Private in Privacy settings.</p>
+                            <p class="text-slate-500 small mb-0">All newly registered members default to Family Only profile visibility and are hidden from the public directory. Personal email addresses and phone numbers are never shown to other members in the directory. You can opt in to public discovery anytime in Account Settings &rarr; Privacy &amp; Security.</p>
                         </div>
 
                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
@@ -501,22 +398,13 @@
                         </div>
                     </div>
 
-                    <!-- Live HMAC Anti-Tamper Invite Generator -->
+                    <!-- Plain-English Invite Security Summary -->
                     <div class="card bg-slate-50 border border-slate-200 rounded-4 p-4">
                         <div class="d-flex align-items-center justify-content-between mb-2">
-                            <strong class="text-slate-900 small text-uppercase">HMAC-SHA256 Relative Invite Token</strong>
-                            <button class="btn btn-outline-primary btn-sm rounded-pill fw-bold" onclick="generateInviteToken()">
-                                <i class="fas fa-rotate me-1"></i>Sign New Token
-                            </button>
+                            <strong class="text-slate-900 small text-uppercase">How Family Invites Work</strong>
+                            <span class="badge bg-primary text-white rounded-pill px-2 py-1"><i class="fas fa-shield-alt me-1"></i>Invite-Only</span>
                         </div>
-                        <p class="text-slate-500 small mb-2">Cryptographically signed token allowing relatives to claim designated kinship nodes without password friction:</p>
-                        <div class="p-2 bg-white border border-slate-200 rounded-3 font-monospace small text-primary text-break" id="cryptoTokenDisplay">
-                            eyJub2RlX2lkIjo0MiwiZmFtaWx5X2NvZGUiOiJGQU0tODQ5MiJ9.d41d8cd98f00b204e9800998ecf8427e5b6c7d8e
-                        </div>
-                        <div class="d-flex align-items-center gap-2 mt-2">
-                            <span class="badge bg-success text-white rounded-pill px-2 py-1"><i class="fas fa-check-circle me-1"></i>HMAC VERIFIED</span>
-                            <span class="text-slate-500 small" id="tokenTimestamp">Signed just now</span>
-                        </div>
+                        <p class="text-slate-600 small mb-0">When you invite a relative from All Members or the Family Tree, FamilyPlatform emails them a time-limited, single-use invitation link tied to your family code. Joining requests always require approval from an existing family member before full access is granted.</p>
                     </div>
                 </div>
             </div>
@@ -567,7 +455,7 @@
             controller: "Family Storyteller & Memory Contributor",
             state: "TREE_CONNECTED \u2192 MOMENT_PUBLISHED",
             db: "Family Feed, Encrypted Family Vault (AES-256-GCM + AAD), Auto-Curated Weekly Fun Facts Reels, Curated Video Content Engine, Family Historian Digest Cards, Then & Now Comparisons, OpenGraph 16:9 Preview Cache, Family Hashtags, Memory Links & Reels Sanctuary",
-            compliance: "Standard 19 Living Architecture & AES-256-GCM Family Vault Cryptographic Isolation"
+            compliance: "Private Family Architecture & AES-256-GCM Family Vault Isolation"
         },
         {
             num: 5,
@@ -656,80 +544,19 @@
         });
     }
 
-    // Quadrant 2: Simulator Calculation
-    function calculateSimulator() {
-        const members = parseInt(document.getElementById('sliderMembers').value, 10);
-        const gens = parseInt(document.getElementById('sliderGens').value, 10);
-        const freq = parseInt(document.getElementById('sliderFrequency').value, 10);
-        const rsvp = parseInt(document.getElementById('sliderRsvp').value, 10);
-
-        document.getElementById('valMembers').innerText = `${members} members`;
-        document.getElementById('valGens').innerText = `${gens} Generations`;
-        document.getElementById('valFrequency').innerText = `${freq} posts/wk`;
-        document.getElementById('valRsvp').innerText = `${rsvp}% attendance`;
-
-        // Monthly memory density calculation
-        const monthlyMemories = Math.round((members * 0.4) * (freq * 4.3));
-        document.getElementById('memoryDensityDisplay').innerText = `${monthlyMemories} preserved / mo`;
-
-        // Viral K-factor calculation
-        const kFactor = (1.0 + (gens * 0.12) + (members * 0.008) + ((rsvp / 100) * 0.2)).toFixed(2);
-        document.getElementById('kFactorDisplay').innerText = `${kFactor} (Viral Network)`;
-
-        // Heritage score calculation (0 - 100)
-        const heritageScore = Math.min(100, Math.round(
-            (members * 0.5) + (gens * 10) + (freq * 0.8) + (rsvp * 0.25)
-        ));
-        document.getElementById('calculatedHeritageScore').innerText = heritageScore;
-
-        const scoreEl = document.getElementById('calculatedHeritageScore');
-        const badge = document.getElementById('heritageTierBadge');
-
-        if (heritageScore >= 85) {
-            scoreEl.className = "display-4 fw-bold text-success";
-            badge.className = "badge bg-success text-white px-3 py-2 rounded-pill fw-bold";
-            badge.innerText = "Tier 1: Living Heritage Dynasty";
-        } else if (heritageScore >= 70) {
-            scoreEl.className = "display-4 fw-bold text-primary";
-            badge.className = "badge bg-primary text-white px-3 py-2 rounded-pill fw-bold";
-            badge.innerText = "Tier 2: Highly Connected Family";
-        } else if (heritageScore >= 50) {
-            scoreEl.className = "display-4 fw-bold text-warning";
-            badge.className = "badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold";
-            badge.innerText = "Tier 3: Emerging Family Circle";
-        } else {
-            scoreEl.className = "display-4 fw-bold text-secondary";
-            badge.className = "badge bg-secondary text-white px-3 py-2 rounded-pill fw-bold";
-            badge.innerText = "Tier 4: Early Stage Setup";
-        }
-
-        generateInviteToken();
-    }
-
-    // Quadrant 3: State Machine Switching
+    // Section 3: Journey Tab Switching
     function switchStateTab(tab) {
         document.querySelectorAll('#stateMachineTabs .nav-link').forEach(btn => btn.classList.remove('active'));
-        if (tab === 'kinship') {
-            document.querySelectorAll('#stateMachineTabs .nav-link')[0].classList.add('active');
-            document.getElementById('kinshipStateFlow').classList.remove('d-none');
-            document.getElementById('kinshipStateFlow').classList.add('d-flex');
-            document.getElementById('eventStateFlow').classList.add('d-none');
-            document.getElementById('eventStateFlow').classList.remove('d-flex');
-            document.getElementById('schemaView').classList.add('d-none');
-        } else if (tab === 'events') {
-            document.querySelectorAll('#stateMachineTabs .nav-link')[1].classList.add('active');
-            document.getElementById('kinshipStateFlow').classList.add('d-none');
-            document.getElementById('kinshipStateFlow').classList.remove('d-flex');
-            document.getElementById('eventStateFlow').classList.remove('d-none');
-            document.getElementById('eventStateFlow').classList.add('d-flex');
-            document.getElementById('schemaView').classList.add('d-none');
+        const kinshipFlow = document.getElementById('kinshipStateFlow');
+        const eventFlow = document.getElementById('eventStateFlow');
+        if (tab === 'events') {
+            document.querySelectorAll('#stateMachineTabs .nav-link')[1]?.classList.add('active');
+            if (kinshipFlow) { kinshipFlow.classList.add('d-none'); kinshipFlow.classList.remove('d-flex'); }
+            if (eventFlow) { eventFlow.classList.remove('d-none'); eventFlow.classList.add('d-flex'); }
         } else {
-            document.querySelectorAll('#stateMachineTabs .nav-link')[2].classList.add('active');
-            document.getElementById('kinshipStateFlow').classList.add('d-none');
-            document.getElementById('kinshipStateFlow').classList.remove('d-flex');
-            document.getElementById('eventStateFlow').classList.add('d-none');
-            document.getElementById('eventStateFlow').classList.remove('d-flex');
-            document.getElementById('schemaView').classList.remove('d-none');
+            document.querySelectorAll('#stateMachineTabs .nav-link')[0]?.classList.add('active');
+            if (kinshipFlow) { kinshipFlow.classList.remove('d-none'); kinshipFlow.classList.add('d-flex'); }
+            if (eventFlow) { eventFlow.classList.add('d-none'); eventFlow.classList.remove('d-flex'); }
         }
     }
 
@@ -745,26 +572,5 @@
             if (target) target.classList.add('active-node');
         }
     }
-
-    // Quadrant 4: Cryptographic HMAC Token Generator
-    function generateInviteToken() {
-        const members = document.getElementById('sliderMembers').value;
-        const payload = `{"node_id":42,"family_code":"FAM-8492","members":${members},"ts":${Date.now()}}`;
-        const b64 = btoa(payload).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-        
-        let hash = 0;
-        for (let i = 0; i < payload.length; i++) {
-            const char = payload.charCodeAt(i);
-            hash = ((hash << 5) - hash) + char;
-            hash |= 0;
-        }
-        const sig = Math.abs(hash).toString(16).padStart(8, '0') + "c7e2b1049fa89e41b2c3d4e5f6071829";
-        document.getElementById('cryptoTokenDisplay').innerText = `${b64}.${sig.substring(0, 32)}`;
-        document.getElementById('tokenTimestamp').innerText = `Signed at ${new Date().toLocaleTimeString()}`;
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-        calculateSimulator();
-    });
 </script>
 @endsection

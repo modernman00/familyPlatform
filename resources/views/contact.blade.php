@@ -33,15 +33,29 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-3 text-secondary"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
               <div>
                 <strong>Email Us</strong><br>
-                <a href="mailto:{{ getenv('CUST_EMAIL') ?: getenv('ADMIN_EMAIL') }}" class="text-decoration-none">{{ getenv('CUST_EMAIL') ?: getenv('ADMIN_EMAIL') ?: 'enquiries@myfamilyplatform.com' }}</a>
+                @php
+                  $supportEmail = getenv('SUPPORT_PUBLIC_EMAIL') ?: 'general@myfamilyplatform.com';
+                  $legalEntity = getenv('LEGAL_ENTITY_NAME') ?: 'FamilyPlatform';
+                  $companyNumber = getenv('LEGAL_COMPANY_NUMBER') ?: '';
+                  $registeredAddress = getenv('LEGAL_REGISTERED_ADDRESS') ?: (getenv('businessAddress') ?: 'London, United Kingdom');
+                @endphp
+                <a href="mailto:{{ $supportEmail }}" class="text-decoration-none">{{ $supportEmail }}</a>
+              </div>
+            </div>
+
+            <div class="d-flex align-items-center mb-3">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-3 text-secondary"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+              <div>
+                <strong>Operator &amp; Location</strong><br>
+                <span class="text-muted">{{ $legalEntity }}@if($companyNumber) (Company No. {{ $companyNumber }})@endif &bull; {{ $registeredAddress }}</span>
               </div>
             </div>
 
             <div class="d-flex align-items-center">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-3 text-secondary"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-3 text-secondary"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
               <div>
-                <strong>Headquarters</strong><br>
-                <span class="text-muted">{{ getenv('businessAddress') ?: 'London, United Kingdom' }}</span>
+                <strong>Support Hours</strong><br>
+                <span class="text-muted">Monday to Friday, 9:00 AM &ndash; 5:00 PM GMT/BST</span>
               </div>
             </div>
 

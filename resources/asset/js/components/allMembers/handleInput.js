@@ -371,9 +371,6 @@ export const createSearchHandler = ({
       const lName = (m.lastName || "").toLowerCase();
       const fullName = `${fName} ${lName}`.trim();
       const fullNameRev = `${lName} ${fName}`.trim();
-      const email = (m.email || "").toLowerCase();
-      const mobile = (m.mobile || "").toLowerCase();
-      const mobileDigits = mobile.replace(/[^0-9]/g, "");
       const famCode = m.relationType === "family" ? (m.famCode || "").toLowerCase() : "";
       const country = (m.country || "").toLowerCase();
 
@@ -382,9 +379,6 @@ export const createSearchHandler = ({
         lName.includes(q) ||
         fullName.includes(q) ||
         fullNameRev.includes(q) ||
-        email.includes(q) ||
-        mobile.includes(q) ||
-        (cleanDigits.length >= 3 && mobileDigits.includes(cleanDigits)) ||
         famCode.includes(q) ||
         country.includes(q)
       );

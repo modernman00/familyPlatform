@@ -55,7 +55,6 @@ export const renderHtml = (el) => {
     const location = esc(el.country ? toSentenceCase(el.country) : 'Location not set');
     const showFamCode = relType === 'family' && Boolean(el.famCode);
     const famCode = showFamCode ? esc(String(el.famCode).trim().toUpperCase()) : '';
-    const emailSafe = esc(el.email || 'Email not provided');
     const imgSafe = esc(theImg);
     const isDefaultAvatar = isDefaultAvatarSrc(theImg);
     let imgPortraitAttrs = '';
@@ -98,7 +97,7 @@ export const renderHtml = (el) => {
     `;
 
     const html = `
-    <div class="member-card member_profile_${idSafe}" id="${idSafe}" data-category="${categoryKey}" data-search="${esc(fullNameRaw.toLowerCase() + ' ' + (el.email || ''))}">
+    <div class="member-card member_profile_${idSafe}" id="${idSafe}" data-category="${categoryKey}" data-search="${esc(fullNameRaw.toLowerCase())}">
         <div class="card-cover"></div>
 
         <div class="avatar-wrapper">
@@ -121,10 +120,6 @@ export const renderHtml = (el) => {
                     <span class="fw-bold">${famCode}</span>
                 </div>
                 ` : ''}
-                <div class="member-detail">
-                    <i class="bi bi-envelope"></i>
-                    <span class="text-truncate">${emailSafe}</span>
-                </div>
                 ${relType !== 'other' ? `
                 <div class="member-detail">
                     <i class="bi bi-calendar-check"></i> 

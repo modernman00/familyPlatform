@@ -241,4 +241,329 @@ final class GroupFaceTileCompositor extends \Src\Media\LivingMotion\GroupFaceTil
 
         return parent::synthesiseWarmSmileTile($baseCropJpeg, $tileFaceBox, $intensity, $tilt);
     }
+
+    /**
+     * Synthesise an expressive $0.00 in-house portrait tile supporting mouth opening,
+     * lip rounding (speech visemes), upper-eyelid blinks, warm smiles, brow lift, and C1 head micro-tilt/nod.
+     * Outer tile margins stay 100% locked at zero warp so clothing/headwear/background never smear.
+     *
+     * @param array{x: float, y: float, w: float, h: float}|null $tileFaceBox
+     * @param array{
+     *     smile?: float,
+     *     mouth_open?: float,
+     *     mouth_round?: float,
+     *     blink?: float,
+     *     brow_lift?: float,
+     *     tilt_deg?: float,
+     *     nod_px?: float
+     * } $params
+     */
+    public static function synthesiseExpressivePortraitTile(
+        string $baseCropJpeg,
+        ?array $tileFaceBox = null,
+        array $params = []
+    ): string {
+        if ($baseCropJpeg === '') {
+            return $baseCropJpeg;
+        }
+        $src = @imagecreatefromstring($baseCropJpeg);
+        if (!$src instanceof \GdImage) {
+            return $baseCropJpeg;
+        }
+
+        $w = imagesx($src);
+        $h = imagesy($src);
+        if ($w < 32 || $h < 32) {
+            imagedestroy($src);
+            return $baseCropJpeg;
+        }
+
+        $dst = imagecreatetruecolor($w, $h);
+        if (!$dst instanceof \GdImage) {
+            imagedestroy($src);
+            return $baseCropJpeg;
+        }
+        imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
+
+        $fx = $tileFaceBox['x'] ?? 0.22;
+        $fy = $tileFaceBox['y'] ?? 0.20;
+        $fw = $tileFaceBox['w'] ?? 0.56;
+        $fh = $tileFaceBox['h'] ?? 0.56;
+
+        $fbX = $fx * $w;
+        $fbY = $fy * $h;
+        $fbW = max(24.0, $fw * $w);
+        $fbH = max(24.0, $fh * $h);
+
+        // Anchor anatomical landmarks inside BlazeFace/MediaPipe face box
+        $fcx = $fbX + ($fbW * 0.50);
+        $fcy = $fbY + ($fbH * 0.52);
+        $rx = max(16.0, $fbW * 0.62);
+        $ry = max(16.0, $fbH * 0.64);
+        $invRx = 1.0 / $rx;
+        $invRy = 1.0 / $ry;
+
+        $mouthCx = $fbX + ($fbW * 0.50);
+        $mouthCy = $fbY + ($fbH * 0.76);
+        $eyeY = $fbY + ($fbH * 0.31);
+        $leftEyeX = $fbX + ($fbW * 0.31);
+        $rightEyeX = $fbX + ($fbW * 0.69);
+
+        // Snap mouth anchor toward strongest horizontal lip-crease within lower mouth band
+        $detectedMouth = self::detectLocalLipCrease($src, $w, $h, $fbX, $fbY, $fbW, $fbH);
+        if ($detectedMouth !== null) {
+            $mouthCx = ($mouthCx * 0.25) + ($detectedMouth[0] * 0.75);
+            $mouthCy = ($mouthCy * 0.20) + ($detectedMouth[1] * 0.80);
+        }
+
+        $smile = max(0.0, min(1.5, (float)($params['smile'] ?? 0.0)));
+        $mouthOpen = max(0.0, min(1.0, (float)($params['mouth_open'] ?? 0.0)));
+        $mouthRound = max(0.0, min(1.0, (float)($params['mouth_round'] ?? 0.0)));
+        $blink = max(0.0, min(1.0, (float)($params['blink'] ?? 0.0)));
+        $browLift = max(0.0, min(1.0, (float)($params['brow_lift'] ?? 0.0)));
+        $tiltDeg = max(-4.0, min(4.0, (float)($params['tilt_deg'] ?? 0.0)));
+        $nodPx = max(-8.0, min(8.0, (float)($params['nod_px'] ?? 0.0)));
+
+        $tiltRad = deg2rad($tiltDeg);
+        $cosT = cos($tiltRad);
+        $sinT = sin($tiltRad);
+
+        $jawDropPx = $fbH * 0.095 * $mouthOpen;
+        $upperLipLiftPx = $fbH * 0.026 * $mouthOpen;
+        $smileLiftPx = $fbH * 0.042 * $smile;
+        $smileSpreadPx = $fbW * 0.024 * $smile;
+        $cheekLiftPx = 0.0;
+        $mouthPinchPx = $fbW * 0.036 * $mouthRound;
+        $browShiftPx = $fbH * 0.014 * $browLift;
+        $blinkDropPx = $fbH * 0.022 * $blink;
+        $blinkLowerLiftPx = $fbH * 0.008 * $blink;
+
+        $eyeHalfW = max(5.0, $fbW * 0.085);
+        $eyeHalfH = max(3.0, $fbH * 0.030);
+
+        $yMin = max(1, (int)floor($fcy - $ry));
+        $yMax = min($h - 2, (int)ceil($fcy + $ry));
+        $xMin = max(1, (int)floor($fcx - $rx));
+        $xMax = min($w - 2, (int)ceil($fcx + $rx));
+
+        // Guard plane: prevent mouth/jaw warps from pulling pixels above nostrils/lower glasses rim
+        $mouthUpperGuardY = $mouthCy - ($fbH * 0.14);
+
+        for ($py = $yMin; $py <= $yMax; $py++) {
+            $ny = ($py - $fcy) * $invRy;
+            $ny2 = $ny * $ny;
+            if ($ny2 >= 1.0) {
+                continue;
+            }
+
+            $mouthGuard = ($py <= $mouthUpperGuardY)
+                ? exp(-((($mouthUpperGuardY - $py) / max(4.0, $fbH * 0.035)) ** 2))
+                : 1.0;
+
+            $dyMouthNorm = ($py - $mouthCy) / max(6.0, $fbH * 0.095);
+            $dyJawNorm = ($py - ($mouthCy + ($fbH * 0.085))) / max(8.0, $fbH * 0.14);
+            $dyUpperLipNorm = ($py - ($mouthCy - ($fbH * 0.02))) / max(4.0, $fbH * 0.055);
+            $dyCheekNorm = ($py - ($mouthCy - ($fbH * 0.04))) / max(7.0, $fbH * 0.10);
+            $dyBrowNorm = ($py - ($fbY + ($fbH * 0.15))) / max(4.0, $fbH * 0.06);
+            $dyUpperLidNorm = ($py - ($eyeY - ($fbH * 0.008))) / max(3.0, $fbH * 0.024);
+            $dyLowerLidNorm = ($py - ($eyeY + ($fbH * 0.018))) / max(3.0, $fbH * 0.022);
+
+            for ($px = $xMin; $px <= $xMax; $px++) {
+                $nx = ($px - $fcx) * $invRx;
+                $r2 = ($nx * $nx) + $ny2;
+                if ($r2 >= 1.0) {
+                    continue;
+                }
+
+                // Smooth C1 outer mask (100% locked at ellipse boundary r2 = 1.0)
+                $env = 1.0 - $r2;
+                $envSmooth = $env * $env;
+
+                $dxMouthNorm = ($px - $mouthCx) / max(8.0, $fbW * 0.20);
+                $dxLm = ($px - ($mouthCx - ($fbW * 0.18))) / max(5.0, $fbW * 0.105);
+                $dxRm = ($px - ($mouthCx + ($fbW * 0.18))) / max(5.0, $fbW * 0.105);
+                $wLm = exp(-($dxLm * $dxLm) - ($dyMouthNorm * $dyMouthNorm));
+                $wRm = exp(-($dxRm * $dxRm) - ($dyMouthNorm * $dyMouthNorm));
+
+                // 1. Jaw drop + upper-lip lift for open-mouth visemes (guarded below glasses/nostrils)
+                $wJaw = exp(-(($dxMouthNorm * $dxMouthNorm) * 1.15) - ($dyJawNorm * $dyJawNorm)) * $mouthGuard;
+                $wUpperLip = exp(-(($dxMouthNorm * $dxMouthNorm) * 1.6) - ($dyUpperLipNorm * $dyUpperLipNorm)) * $mouthGuard;
+
+                // 2. Horizontal mouth-corner pinch for rounded vowels ("O/OO")
+                $wRoundCorner = exp(-((abs($px - $mouthCx) - ($fbW * 0.15)) ** 2) / max(10.0, ($fbW * 0.10) ** 2))
+                    * exp(-($dyMouthNorm * $dyMouthNorm)) * $mouthGuard;
+                $pinchDir = ($px >= $mouthCx) ? 1.0 : -1.0;
+
+                // 3. Lower-cheek glow weight, brow & tight inner-eyelid warps
+                $dxLc = ($px - ($fbX + ($fbW * 0.26))) / max(7.0, $fbW * 0.14);
+                $dxRc = ($px - ($fbX + ($fbW * 0.74))) / max(7.0, $fbW * 0.14);
+                $wCheek = exp(-($dxLc * $dxLc) - ($dyCheekNorm * $dyCheekNorm))
+                    + exp(-($dxRc * $dxRc) - ($dyCheekNorm * $dyCheekNorm));
+
+                $dxLb = ($px - $leftEyeX) / max(4.0, $fbW * 0.08);
+                $dxRb = ($px - $rightEyeX) / max(4.0, $fbW * 0.08);
+                $wEyesHoriz = exp(-($dxLb * $dxLb)) + exp(-($dxRb * $dxRb));
+                $wBrow = $wEyesHoriz * exp(-($dyBrowNorm * $dyBrowNorm));
+                $wUpperLid = $wEyesHoriz * exp(-($dyUpperLidNorm * $dyUpperLidNorm));
+                $wLowerLid = $wEyesHoriz * exp(-($dyLowerLidNorm * $dyLowerLidNorm));
+
+                // Inverse-warp offset (source px = target px + warp)
+                $dxWarp = (
+                    (($wLm - $wRm) * $smileSpreadPx * $mouthGuard)
+                    + ($pinchDir * $wRoundCorner * $mouthPinchPx)
+                ) * $envSmooth;
+                $dyWarp = (
+                    (($wLm + $wRm) * $smileLiftPx * $mouthGuard)
+                    + ($wCheek * $cheekLiftPx * $mouthGuard)
+                    + ($wBrow * $browShiftPx)
+                    + ($wUpperLip * $upperLipLiftPx)
+                    + ($wLowerLid * $blinkLowerLiftPx)
+                    - ($wJaw * $jawDropPx)
+                    - ($wUpperLid * $blinkDropPx)
+                ) * $envSmooth;
+
+                // Rigid micro-tilt/nod disabled by default when tiltDeg/nodPx == 0 to protect glasses frames
+                $rotDx = 0.0;
+                $rotDy = 0.0;
+                if (abs($tiltDeg) > 0.01 || abs($nodPx) > 0.01) {
+                    $relX = $px - $fcx;
+                    $relY = $py - $fcy;
+                    $headWeight = $envSmooth * 0.65;
+                    $rotDx = (($relX * ($cosT - 1.0)) - ($relY * $sinT)) * $headWeight;
+                    $rotDy = (($relX * $sinT) + ($relY * ($cosT - 1.0)) - $nodPx) * $headWeight;
+                }
+
+                $sx = max(0.0, min((float)($w - 2), $px + $dxWarp + $rotDx));
+                $sy = max(0.0, min((float)($h - 2), $py + $dyWarp + $rotDy));
+
+                [$rVal, $gVal, $bVal] = self::sampleBilinearRgb($src, $sx, $sy);
+
+                // Warm zygomatic cheek highlight on smile
+                $photoEnv = max(0.0, 1.0 - ($r2 * $r2));
+                if ($smile > 0.05) {
+                    $rVal += $wCheek * $smile * $photoEnv * 11.5;
+                    $gVal += $wCheek * $smile * $photoEnv * 9.5;
+                    $bVal += $wCheek * $smile * $photoEnv * 7.0;
+                }
+
+                // Subtle lash-line fold darkening when eyelids close geometrically (multiplicative -> safe over glasses)
+                if ($blink > 0.25) {
+                    $eyeFold = 0.0;
+                    foreach ([$leftEyeX, $rightEyeX] as $ex) {
+                        $enx = ($px - $ex) / $eyeHalfW;
+                        $eny = ($py - ($eyeY + ($fbH * 0.015))) / $eyeHalfH;
+                        $eDist2 = ($enx * $enx) + ($eny * $eny);
+                        if ($eDist2 < 1.0) {
+                            $eyeFold = max($eyeFold, 1.0 - $eDist2);
+                        }
+                    }
+                    if ($eyeFold > 0.0) {
+                        $lidShade = 1.0 - ($eyeFold * 0.24 * $blink);
+                        $rVal *= $lidShade;
+                        $gVal *= $lidShade;
+                        $bVal *= $lidShade;
+                    }
+                }
+
+                $outR = (int)max(0, min(255, round($rVal)));
+                $outG = (int)max(0, min(255, round($gVal)));
+                $outB = (int)max(0, min(255, round($bVal)));
+                imagesetpixel($dst, $px, $py, ($outR << 16) | ($outG << 8) | $outB);
+            }
+        }
+
+        imagedestroy($src);
+        ob_start();
+        imagejpeg($dst, null, 94);
+        $outJpeg = (string)ob_get_clean();
+        imagedestroy($dst);
+
+        return $outJpeg !== '' ? $outJpeg : $baseCropJpeg;
+    }
+
+    /**
+     * @return array{0: float, 1: float, 2: float}
+     */
+    private static function sampleBilinearRgb(\GdImage $src, float $sx, float $sy): array
+    {
+        $ix = (int)floor($sx);
+        $iy = (int)floor($sy);
+        $fxW = $sx - $ix;
+        $fyW = $sy - $iy;
+        $invFx = 1.0 - $fxW;
+        $invFy = 1.0 - $fyW;
+
+        $c00 = imagecolorat($src, $ix, $iy);
+        $c10 = imagecolorat($src, $ix + 1, $iy);
+        $c01 = imagecolorat($src, $ix, $iy + 1);
+        $c11 = imagecolorat($src, $ix + 1, $iy + 1);
+
+        $w00 = $invFx * $invFy;
+        $w10 = $fxW * $invFy;
+        $w01 = $invFx * $fyW;
+        $w11 = $fxW * $fyW;
+
+        $r = ($c00 !== false ? (($c00 >> 16) & 0xFF) * $w00 : 0.0)
+            + ($c10 !== false ? (($c10 >> 16) & 0xFF) * $w10 : 0.0)
+            + ($c01 !== false ? (($c01 >> 16) & 0xFF) * $w01 : 0.0)
+            + ($c11 !== false ? (($c11 >> 16) & 0xFF) * $w11 : 0.0);
+        $g = ($c00 !== false ? (($c00 >> 8) & 0xFF) * $w00 : 0.0)
+            + ($c10 !== false ? (($c10 >> 8) & 0xFF) * $w10 : 0.0)
+            + ($c01 !== false ? (($c01 >> 8) & 0xFF) * $w01 : 0.0)
+            + ($c11 !== false ? (($c11 >> 8) & 0xFF) * $w11 : 0.0);
+        $b = ($c00 !== false ? ($c00 & 0xFF) * $w00 : 0.0)
+            + ($c10 !== false ? ($c10 & 0xFF) * $w10 : 0.0)
+            + ($c01 !== false ? ($c01 & 0xFF) * $w01 : 0.0)
+            + ($c11 !== false ? ($c11 & 0xFF) * $w11 : 0.0);
+
+        return [$r, $g, $b];
+    }
+
+    /**
+     * Find strongest horizontal lip-slit contrast inside lower face ROI so mouth warps
+     * align on both frontal and 3/4 poses without ever hitting cheek skin.
+     *
+     * @return array{0: float, 1: float}|null
+     */
+    private static function detectLocalLipCrease(\GdImage $src, int $w, int $h, float $fbX, float $fbY, float $fbW, float $fbH): ?array
+    {
+        $x0 = max(2, (int)floor($fbX + ($fbW * 0.26)));
+        $x1 = min($w - 3, (int)ceil($fbX + ($fbW * 0.84)));
+        $y0 = max(4, (int)floor($fbY + ($fbH * 0.70)));
+        $y1 = min($h - 5, (int)ceil($fbY + ($fbH * 0.88)));
+        if ($x1 <= $x0 || $y1 <= $y0) {
+            return null;
+        }
+
+        $bestScore = -1.0;
+        $bestX = 0.0;
+        $bestY = 0.0;
+        $stepY = max(1, (int)floor(($y1 - $y0) / 30));
+        $stepX = max(1, (int)floor(($x1 - $x0) / 30));
+
+        for ($py = $y0; $py <= $y1; $py += $stepY) {
+            for ($px = $x0; $px <= $x1; $px += $stepX) {
+                $cU = imagecolorat($src, $px, $py - 3);
+                $cC = imagecolorat($src, $px, $py);
+                $cD = imagecolorat($src, $px, $py + 3);
+                if ($cU === false || $cC === false || $cD === false) {
+                    continue;
+                }
+                $yU = 0.299 * (($cU >> 16) & 0xFF) + 0.587 * (($cU >> 8) & 0xFF) + 0.114 * ($cU & 0xFF);
+                $yC = 0.299 * (($cC >> 16) & 0xFF) + 0.587 * (($cC >> 8) & 0xFF) + 0.114 * ($cC & 0xFF);
+                $yD = 0.299 * (($cD >> 16) & 0xFF) + 0.587 * (($cD >> 8) & 0xFF) + 0.114 * ($cD & 0xFF);
+                if ($yU < 38.0 || $yD < 38.0) {
+                    continue;
+                }
+                $score = ($yU - $yC) + ($yD - $yC);
+                if ($score > $bestScore) {
+                    $bestScore = $score;
+                    $bestX = (float)$px;
+                    $bestY = (float)$py;
+                }
+            }
+        }
+
+        return $bestScore >= 16.0 ? [$bestX, $bestY] : null;
+    }
 }

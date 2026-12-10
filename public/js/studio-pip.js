@@ -41,13 +41,14 @@
         create: function (opts) {
             opts = opts || {};
             var storageKey = opts.storageKey || 'fp_studio_pip_min';
+            var defaultMinimised = Boolean(opts.defaultMinimised);
             var fps = opts.fps || 10;
             var intervalMs = Math.max(16, Math.round(1000 / fps));
 
             return {
                 stageVisible: true,
                 pipForced: false,
-                pipMinimised: safeReadBool(storageKey, false),
+                pipMinimised: safeReadBool(storageKey, defaultMinimised),
                 pipExpanded: false,
                 pipBottom: false,
                 pipPlaying: false,
@@ -60,7 +61,12 @@
                     var stageEl = opts.stageSelector ? document.querySelector(opts.stageSelector) : null;
                     if (stageEl && 'IntersectionObserver' in window) {
                         var observer = new IntersectionObserver(function (entries) {
-                            self.stageVisible = entries[0].isIntersecting;
+                            var entry = entries && entries[0];
+                            if (!entry) return;
+                            self.stageVisible = Boolean(
+                                entry.isIntersecting
+                                || (entry.boundingClientRect && entry.boundingClientRect.top > 0)
+                            );
                         }, { threshold: 0.12 });
                         observer.observe(stageEl);
                     }

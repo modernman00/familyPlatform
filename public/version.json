@@ -1,11 +1,11 @@
 {
     "version": "v1.5.7",
-    "title": "Feat(living-motion): Voronoi group photo motion, Heritage Photo Restore & UI polish",
+    "title": "Feat(heirloom): hybrid heritage photo restore, 4 group action presets & portrait stage framing",
     "notes": [
-        "Feat(living-motion): Voronoi group photo motion, Heritage Photo Restore & UI polish",
-        "Sec(auth): fix logout cookie fallback and remove unprefixed admin shadow routes",
-        "Feat(living-motion): shared-lib extraction, memory reels, music moods & clean watermark"
+        "Feat(heirloom): hybrid heritage photo restore, 4 group action presets & portrait stage framing",
+        "Refactor(auth): retire duplicate AdminGuardMiddleware and no-op limiter fallback",
+        "Feat(living-motion): Voronoi group photo motion, Heritage Photo Restore & UI polish"
     ],
-    "released_at": "2026-12-08",
-    "commit": "33b387ea"
+    "released_at": "2026-12-09",
+    "commit": "c3443468"
 }

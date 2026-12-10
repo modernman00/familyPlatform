@@ -181,8 +181,15 @@ final class NotificationController extends Select
     {
         $enriched = [];
         $hasAnniversary = false;
+        $staleNotifNos = [];
 
         foreach ($items as $item) {
+            if (is_array($item) && self::isStaleFamilyJoinRequestNotification($item)) {
+                if (!empty($item['no']) && is_numeric($item['no'])) {
+                    $staleNotifNos[] = (int) $item['no'];
+                }
+                continue;
+            }
             $item['action_url'] = self::resolveNotificationActionUrl($item, $userId);
             if (self::isAnniversaryNotification($item)) {
                 $hasAnniversary = true;
@@ -202,7 +209,78 @@ final class NotificationController extends Select
             unset($item);
         }
 
+        if ($staleNotifNos !== []) {
+            try {
+                $db = \Src\Db::connect2();
+                $ph = implode(',', array_fill(0, count($staleNotifNos), '?'));
+                $upd = $db->prepare("UPDATE notification SET notification_status = 'deleted', updated_at = NOW() WHERE no IN ($ph)");
+                $upd->execute($staleNotifNos);
+            } catch (\Throwable) {}
+        }
+
         return $enriched;
+    }
+
+    /**
+     * Checks whether a persisted 'Family Join Request' notification is stale
+     * (requester is already an approved member of the family code, or no
+     * pending approval request remains).
+     *
+     * @param array<string, mixed> $item
+     */
+    private static function isStaleFamilyJoinRequestNotification(array $item): bool
+    {
+        $name = (string) ($item['notification_name'] ?? '');
+        $content = (string) ($item['notification_content'] ?? '');
+        if (stripos($name, 'Family Join Request') === false && stripos($content, 'wants to join your') === false) {
+            return false;
+        }
+
+        $senderId = trim((string) ($item['sender_id'] ?? ''));
+        if ($senderId === '' || $senderId === 'system') {
+            return false;
+        }
+
+        $familyCode = '';
+        if (preg_match('/wants to join your\s+([A-Za-z0-9_-]+)\s+family network/i', $content, $m)) {
+            $familyCode = strtoupper(trim($m[1]));
+        }
+
+        try {
+            $db = \Src\Db::connect2();
+            if ($familyCode !== '') {
+                $chkMember = $db->prepare(
+                    "SELECT 1 FROM user_families WHERE user_id = ? AND UPPER(family_code) = ? AND status = 'approved' LIMIT 1"
+                );
+                $chkMember->execute([$senderId, $familyCode]);
+                if ($chkMember->fetchColumn()) {
+                    return true;
+                }
+
+                $chkPersonal = $db->prepare(
+                    "SELECT 1 FROM personal WHERE id = ? AND UPPER(famCode) = ? AND deleted_at IS NULL LIMIT 1"
+                );
+                $chkPersonal->execute([$senderId, $familyCode]);
+                if ($chkPersonal->fetchColumn()) {
+                    return true;
+                }
+
+                $chkPending = $db->prepare(
+                    "SELECT 1 FROM family_approval_requests
+                     WHERE id = ? AND UPPER(family_code) = ? AND status = 'pending'
+                       AND (request_expires_at IS NULL OR request_expires_at > NOW())
+                     LIMIT 1"
+                );
+                $chkPending->execute([$senderId, $familyCode]);
+                if (!$chkPending->fetchColumn()) {
+                    return true;
+                }
+            }
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return false;
     }
 
     /**
@@ -571,13 +649,36 @@ final class NotificationController extends Select
                 $requesterName = (string)($req['requesterName'] ?? 'New Member');
                 $code = (string)($req['family_code'] ?? '');
 
+                // Skip if the requester is already an approved member of this family code
+                if ($senderId !== '' && $senderId !== 'system' && $code !== '') {
+                    $db = \Src\Db::connect2();
+                    $chkUf = $db->prepare("SELECT 1 FROM user_families WHERE user_id = ? AND UPPER(family_code) = UPPER(?) AND status = 'approved' LIMIT 1");
+                    $chkUf->execute([$senderId, $code]);
+                    if ($chkUf->fetchColumn()) {
+                        continue;
+                    }
+                    $chkPers = $db->prepare("SELECT 1 FROM personal WHERE id = ? AND UPPER(famCode) = UPPER(?) AND deleted_at IS NULL LIMIT 1");
+                    $chkPers->execute([$senderId, $code]);
+                    if ($chkPers->fetchColumn()) {
+                        continue;
+                    }
+                }
+
+                $expiresSuffix = '';
+                if (!empty($req['request_expires_at'])) {
+                    $expTs = strtotime((string) $req['request_expires_at']);
+                    if ($expTs !== false && $expTs > 0) {
+                        $expiresSuffix = ' (Expires ' . date('j M Y', $expTs) . ')';
+                    }
+                }
+
                 $notifications[] = [
                     'no' => $farNo,
                     'sender_id' => $senderId,
                     'sender_name' => $requesterName,
                     'notification_name' => 'Family Join Request',
                     'notification_type' => 'Family Request',
-                    'notification_content' => "{$requesterName} wants to join your {$code} family network.",
+                    'notification_content' => "{$requesterName} wants to join your {$code} family network.{$expiresSuffix}",
                     'notification_status' => 'new',
                     'notification_date' => (string)($req['created_at'] ?? date('Y-m-d H:i:s')),
                     'created_at' => (string)($req['created_at'] ?? date('Y-m-d H:i:s')),

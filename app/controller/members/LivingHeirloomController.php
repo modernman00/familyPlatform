@@ -934,6 +934,8 @@ final class LivingHeirloomController extends BaseController
     private function applyDailyQuotaFallbackIfNeeded(\PDO $pdo, LivingMotionVideoService $service, array &$payload): array
     {
         $priv = $this->resolveCallerQuotaPrivilege($pdo);
+        $payload['caller_is_admin'] = $priv['is_admin'];
+        $payload['caller_is_premium'] = $priv['is_premium'];
         $quota = $service->checkDailyQuota($pdo, $this->userId, $priv['is_admin'], $priv['is_premium']);
         if (!$quota['allowed']) {
             $payload['force_local'] = true;

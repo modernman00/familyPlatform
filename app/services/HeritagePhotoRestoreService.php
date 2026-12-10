@@ -30,7 +30,20 @@ final class HeritagePhotoRestoreService
     public const STORAGE_SUBDIR = 'public/uploads/heirloom-videos';
     public const TMP_STAGE_SUBDIR = 'storage/tmp/heirloom-restore';
     public const MOTION_PRESET_KEY = 'heritage_restore';
+    public const DEFAULT_FAL_RESTORE_MODEL = 'fal-ai/image-editing/photo-restoration';
+    public const DEFAULT_REPLICATE_RESTORE_MODEL = 'flux-kontext-apps/restore-image';
+    public const DEFAULT_DAILY_NEURAL_LIMIT_FREE = 3;
+    public const DEFAULT_DAILY_NEURAL_LIMIT_PREMIUM = 15;
+    public const DEFAULT_MONTHLY_GLOBAL_NEURAL_CAP = 500;
     private const STALE_PROCESSING_TIMEOUT_SEC = 120;
+    private const NEURAL_RESTORE_PROVIDERS = [
+        'neural_fal',
+        'neural_fal_chroma_locked',
+        'neural_replicate',
+        'neural_replicate_chroma_locked',
+        'neural_gemini',
+        'neural_gemini_chroma_locked',
+    ];
 
     /** @var string|false|null */
     private static string|false|null $resolvedPythonBin = null;
@@ -66,14 +79,96 @@ final class HeritagePhotoRestoreService
     }
 
     /**
-     * Enforce and report daily per-user quota from family_living_motion_jobs.
+     * Resolve external UI engine identifier from persistence/result tier string.
+     */
+    public static function resolveEngineUsedFromTier(string $tier): string
+    {
+        return match ($tier) {
+            'browser_onnx_opencv'                                => 'browser_onnx_opencv',
+            'neural_fal', 'neural_fal_chroma_locked'             => 'fal_restore',
+            'neural_replicate', 'neural_replicate_chroma_locked' => 'replicate_restore',
+            'neural_gemini', 'neural_gemini_chroma_locked'       => 'gemini_restore',
+            default                                              => 'inhouse_sovereign',
+        };
+    }
+
+    /**
+     * Enforce and report daily per-user neural restore quota plus global monthly neural cap
+     * from family_living_motion_jobs. In-house Sovereign restores do not consume neural budget.
      *
-     * @return array{allowed: bool, used: int, limit: ?int, remaining: ?int, reset_at_utc: string}
+     * @return array{
+     *     allowed: bool,
+     *     used: int,
+     *     limit: ?int,
+     *     remaining: ?int,
+     *     reset_at_utc: string,
+     *     monthly_global_used: int,
+     *     monthly_global_limit: ?int,
+     *     global_cap_reached: bool
+     * }
      */
     public function checkDailyQuota(PDO $pdo, string $userId, bool $isAdmin = false, bool $isPremium = false): array
     {
         (new LivingMotionVideoService())->ensureSchema($pdo);
-        return LivingMotionMediaPrimitives::checkDailyQuota($pdo, 'family_living_motion_jobs', $userId, $isAdmin, $isPremium);
+
+        $limit = null;
+        if ($isAdmin) {
+            $adminEnv = LivingMotionMediaPrimitives::readEnv('HERITAGE_NEURAL_DAILY_LIMIT_ADMIN');
+            if ($adminEnv !== '' && is_numeric($adminEnv) && (int)$adminEnv > 0) {
+                $limit = max(1, min(5000, (int)$adminEnv));
+            }
+        } elseif ($isPremium) {
+            $premEnv = LivingMotionMediaPrimitives::readEnv('HERITAGE_NEURAL_DAILY_LIMIT_PREMIUM');
+            $limit = ($premEnv !== '' && is_numeric($premEnv))
+                ? max(1, min(1000, (int)$premEnv))
+                : self::DEFAULT_DAILY_NEURAL_LIMIT_PREMIUM;
+        } else {
+            $freeEnv = LivingMotionMediaPrimitives::readEnv('HERITAGE_NEURAL_DAILY_LIMIT_FREE');
+            $limit = ($freeEnv !== '' && is_numeric($freeEnv))
+                ? max(1, min(500, (int)$freeEnv))
+                : self::DEFAULT_DAILY_NEURAL_LIMIT_FREE;
+        }
+
+        $capEnv = LivingMotionMediaPrimitives::readEnv('HERITAGE_NEURAL_MONTHLY_GLOBAL_CAP');
+        $monthlyGlobalLimit = self::DEFAULT_MONTHLY_GLOBAL_NEURAL_CAP;
+        if ($capEnv !== '' && is_numeric($capEnv)) {
+            $parsedCap = (int)$capEnv;
+            $monthlyGlobalLimit = $parsedCap <= 0 ? null : min(100000, $parsedCap);
+        }
+
+        $placeholders = implode(', ', array_fill(0, count(self::NEURAL_RESTORE_PROVIDERS), '?'));
+        $dayStart = gmdate('Y-m-d 00:00:00');
+        $userSql = sprintf(
+            "SELECT COUNT(*) FROM family_living_motion_jobs WHERE user_id = ? AND motion_preset = ? AND status IN ('completed', 'processing') AND created_at >= ? AND provider IN (%s)",
+            $placeholders
+        );
+        $userStmt = $pdo->prepare($userSql);
+        $userStmt->execute(array_merge([$userId, self::MOTION_PRESET_KEY, $dayStart], self::NEURAL_RESTORE_PROVIDERS));
+        $used = max(0, (int)$userStmt->fetchColumn());
+
+        $monthStart = gmdate('Y-m-01 00:00:00');
+        $globalSql = sprintf(
+            "SELECT COUNT(*) FROM family_living_motion_jobs WHERE motion_preset = ? AND status IN ('completed', 'processing') AND created_at >= ? AND provider IN (%s)",
+            $placeholders
+        );
+        $globalStmt = $pdo->prepare($globalSql);
+        $globalStmt->execute(array_merge([self::MOTION_PRESET_KEY, $monthStart], self::NEURAL_RESTORE_PROVIDERS));
+        $monthlyGlobalUsed = max(0, (int)$globalStmt->fetchColumn());
+
+        $globalCapReached = ($monthlyGlobalLimit !== null && $monthlyGlobalUsed >= $monthlyGlobalLimit);
+        $userAllowed = ($limit === null || $used < $limit);
+        $allowed = $userAllowed && !$globalCapReached;
+
+        return [
+            'allowed'              => $allowed,
+            'used'                 => $used,
+            'limit'                => $limit,
+            'remaining'            => $limit === null ? null : max(0, $limit - $used),
+            'reset_at_utc'         => gmdate('Y-m-d\T00:00:00\Z', time() + 86400),
+            'monthly_global_used'  => $monthlyGlobalUsed,
+            'monthly_global_limit' => $monthlyGlobalLimit,
+            'global_cap_reached'   => $globalCapReached,
+        ];
     }
 
     /**
@@ -179,6 +274,13 @@ final class HeritagePhotoRestoreService
             throw new InvalidArgumentException('Please choose or upload a family photograph to restore.');
         }
 
+        if (
+            trim((string)($payload['client_engine'] ?? '')) === 'browser_onnx_opencv'
+            && trim((string)($payload['client_restored_image'] ?? '')) !== ''
+        ) {
+            return $this->persistBrowserRestoredPhoto($pdo, $userId, $famCode, $payload);
+        }
+
         $colourise = array_key_exists('colourise', $payload)
             ? filter_var($payload['colourise'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
             : true;
@@ -199,7 +301,7 @@ final class HeritagePhotoRestoreService
         $this->assertPreDecodeSafety($rawBytes);
 
         $jobId = 'lm_' . bin2hex(random_bytes(8));
-        $cacheKey = hash('sha256', 'restore_v3|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
+        $cacheKey = hash('sha256', 'restore_v4|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
 
         $ins = $pdo->prepare(
             'INSERT INTO family_living_motion_jobs
@@ -255,9 +357,7 @@ final class HeritagePhotoRestoreService
             $originalUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $origFilename;
             $restoredUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $restoredFilename;
 
-            $engineUsed = in_array($restored['tier'], ['neural_gemini', 'neural_gemini_chroma_locked'], true)
-                ? 'gemini_restore'
-                : 'inhouse_sovereign';
+            $engineUsed = self::resolveEngineUsedFromTier((string)$restored['tier']);
 
             $meta = [
                 'original_url'           => $originalUrl,
@@ -329,6 +429,157 @@ final class HeritagePhotoRestoreService
     }
 
     /**
+     * Validate, re-encode, and persist a client-side OpenCV.js + ONNX restored portrait ($0.00 cost).
+     * Never trusts raw browser binary chunks without passing decompression-bomb guard & GD re-encoding.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function persistBrowserRestoredPhoto(PDO $pdo, string $userId, string $famCode, array $payload): array
+    {
+        $clientRestoredRaw = trim((string)($payload['client_restored_image'] ?? ''));
+        if (!str_starts_with($clientRestoredRaw, 'data:image/')) {
+            throw new InvalidArgumentException('Invalid client restored photograph payload.');
+        }
+
+        $colourise = array_key_exists('colourise', $payload)
+            ? filter_var($payload['colourise'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
+            : true;
+        $autoFrame = array_key_exists('auto_frame', $payload)
+            ? filter_var($payload['auto_frame'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
+            : true;
+
+        $restRawBytes = self::downscaleOversizedCameraPhotoIfSafe($this->resolveSafeImageBytes($clientRestoredRaw));
+        $this->assertPreDecodeSafety($restRawBytes);
+
+        $restImg = @imagecreatefromstring($restRawBytes);
+        if (!$restImg instanceof GdImage) {
+            throw new InvalidArgumentException('Unsupported or corrupted client restored photograph.');
+        }
+
+        $restImg = $this->resizeToMaxDimension($restImg, self::MAX_WORKING_DIMENSION);
+        if (!$colourise) {
+            imagefilter($restImg, IMG_FILTER_GRAYSCALE);
+        }
+        $w = max(1, imagesx($restImg));
+        $h = max(1, imagesy($restImg));
+        $restoredPng = $this->encodeGdToPng($restImg);
+        imagedestroy($restImg);
+
+        $clientOrigRaw = trim((string)($payload['client_original_image'] ?? ''));
+        $origSource = str_starts_with($clientOrigRaw, 'data:image/')
+            ? $clientOrigRaw
+            : trim((string)($payload['image_source'] ?? ''));
+        $origRawBytes = self::downscaleOversizedCameraPhotoIfSafe($this->resolveSafeImageBytes($origSource));
+        $this->assertPreDecodeSafety($origRawBytes);
+
+        $origImg = @imagecreatefromstring($origRawBytes);
+        if (!$origImg instanceof GdImage) {
+            throw new InvalidArgumentException('Unsupported original photograph payload.');
+        }
+        if (imagesx($origImg) !== $w || imagesy($origImg) !== $h) {
+            $resizedOrig = imagecreatetruecolor($w, $h);
+            if ($resizedOrig instanceof GdImage) {
+                imagecopyresampled($resizedOrig, $origImg, 0, 0, 0, 0, $w, $h, imagesx($origImg), imagesy($origImg));
+                imagedestroy($origImg);
+                $origImg = $resizedOrig;
+            }
+        }
+        $originalJpeg = $this->encodeGdToJpeg($origImg, 92);
+        imagedestroy($origImg);
+
+        $rawFaces = !empty($payload['detected_faces_json'])
+            ? $payload['detected_faces_json']
+            : ($payload['face_boxes'] ?? []);
+        $faceBoxes = self::sanitiseFaceBoxes($rawFaces);
+        if (count($faceBoxes) <= 1) {
+            $detBoxes = self::detectUpperBodyGroupFaceBoxes($originalJpeg);
+            if (count($detBoxes) >= 2) {
+                $faceBoxes = $detBoxes;
+            }
+        }
+        $faceCount = max(1, count($faceBoxes));
+        $recommendedPreset = $faceCount >= 2 ? 'group_warm_smiles' : 'vintage_portrait';
+
+        $clientMetricsRaw = is_array($payload['client_metrics'] ?? null) ? $payload['client_metrics'] : [];
+        $restorationMetrics = [
+            'scratches_repaired' => max(0, (int)($clientMetricsRaw['scratches_repaired'] ?? 0)),
+            'stains_repaired'    => max(0, (int)($clientMetricsRaw['stains_repaired'] ?? 0)),
+            'border_trimmed'     => !empty($clientMetricsRaw['border_trimmed']),
+            'onnx_face_restored' => max(0, (int)($clientMetricsRaw['onnx_face_restored'] ?? 0)),
+            'onnx_colourised'    => !empty($clientMetricsRaw['onnx_colourised']),
+            'exif_rotated'       => false,
+        ];
+
+        $this->ensureStorageDirectory();
+        $jobId = 'lm_' . bin2hex(random_bytes(8));
+        $origFilename = $jobId . '_orig.jpg';
+        $restoredFilename = $jobId . '_restored.png';
+        $origPath = $this->storageDir . '/' . $origFilename;
+        $restoredPath = $this->storageDir . '/' . $restoredFilename;
+
+        if (@file_put_contents($origPath, $originalJpeg) === false) {
+            throw new RuntimeException('Unable to persist normalised original snapshot.');
+        }
+        if (@file_put_contents($restoredPath, $restoredPng) === false) {
+            @unlink($origPath);
+            throw new RuntimeException('Unable to persist client restored heritage PNG.');
+        }
+
+        $originalUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $origFilename;
+        $restoredUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $restoredFilename;
+        $cacheKey = hash('sha256', 'restore_v4_browser|' . hash('sha256', $restoredPng) . '|' . ($colourise ? '1' : '0'));
+
+        $meta = [
+            'original_url'           => $originalUrl,
+            'restored_url'           => $restoredUrl,
+            'colourise'              => $colourise,
+            'auto_frame'             => $autoFrame,
+            'width'                  => $w,
+            'height'                 => $h,
+            'face_count'             => $faceCount,
+            'face_boxes'             => $faceBoxes,
+            'recommended_preset'     => $recommendedPreset,
+            'tier'                   => 'browser_onnx_opencv',
+            'engine_used'            => 'browser_onnx_opencv',
+            'quota_fallback'         => false,
+            'neural_fallback_reason' => null,
+            'neural_error'           => null,
+            'restoration_metrics'    => $restorationMetrics,
+        ];
+
+        $ins = $pdo->prepare(
+            'INSERT INTO family_living_motion_jobs
+             (job_id, user_id, fam_code, cache_key, provider, motion_preset, status, progress_percent, progress_label, video_url, poster_url, audio_url, keyframes_json, meta_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $ins->execute([
+            $jobId,
+            $userId,
+            $famCode,
+            $cacheKey,
+            'browser_onnx_opencv',
+            self::MOTION_PRESET_KEY,
+            'completed',
+            100,
+            'Heritage restoration complete',
+            null,
+            $restoredUrl,
+            null,
+            null,
+            json_encode($meta, JSON_UNESCAPED_SLASHES) ?: '{}',
+        ]);
+
+        return array_merge([
+            'success'          => true,
+            'job_id'           => $jobId,
+            'status'           => 'completed',
+            'progress_percent' => 100,
+            'progress_label'   => 'Heritage restoration complete',
+        ], $meta);
+    }
+
+    /**
      * Poll a restoration job status strictly scoped to caller's family (anti-IDOR).
      *
      * @return array<string, mixed>|null
@@ -396,7 +647,7 @@ final class HeritagePhotoRestoreService
             'face_boxes'          => is_array($meta['face_boxes'] ?? null) ? $meta['face_boxes'] : [],
             'recommended_preset'     => (string)($meta['recommended_preset'] ?? 'vintage_portrait'),
             'tier'                   => (string)($meta['tier'] ?? ($row['provider'] ?? 'sovereign_gd')),
-            'engine_used'            => (string)($meta['engine_used'] ?? (in_array((string)($meta['tier'] ?? ''), ['neural_gemini', 'neural_gemini_chroma_locked'], true) ? 'gemini_restore' : 'inhouse_sovereign')),
+            'engine_used'            => (string)($meta['engine_used'] ?? self::resolveEngineUsedFromTier((string)($meta['tier'] ?? ''))),
             'quota_fallback'         => !empty($meta['quota_fallback']),
             'neural_fallback_reason' => isset($meta['neural_fallback_reason']) && is_string($meta['neural_fallback_reason'])
                 ? $meta['neural_fallback_reason']
@@ -426,6 +677,13 @@ final class HeritagePhotoRestoreService
         $imageSource = trim((string)($payload['image_source'] ?? ''));
         if ($imageSource === '') {
             throw new InvalidArgumentException('Please choose or upload a family photograph to restore.');
+        }
+
+        if (
+            trim((string)($payload['client_engine'] ?? '')) === 'browser_onnx_opencv'
+            && trim((string)($payload['client_restored_image'] ?? '')) !== ''
+        ) {
+            return $this->persistBrowserRestoredPhoto($pdo, $userId, $famCode, $payload);
         }
 
         $colourise = array_key_exists('colourise', $payload)
@@ -474,7 +732,7 @@ final class HeritagePhotoRestoreService
         }
         @chmod($srcPath, 0600);
 
-        $cacheKey = hash('sha256', 'restore_v3|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
+        $cacheKey = hash('sha256', 'restore_v4|' . hash('sha256', $rawBytes) . '|' . ($colourise ? '1' : '0') . '|' . ($autoFrame ? '1' : '0'));
         $jobMeta = [
             'colourise'      => $colourise,
             'auto_frame'     => $autoFrame,
@@ -633,9 +891,7 @@ final class HeritagePhotoRestoreService
             $originalUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $origFilename;
             $restoredUrl = '/' . trim(self::STORAGE_SUBDIR, '/') . '/' . $restoredFilename;
 
-            $engineUsed = in_array($restored['tier'], ['neural_gemini', 'neural_gemini_chroma_locked'], true)
-                ? 'gemini_restore'
-                : 'inhouse_sovereign';
+            $engineUsed = self::resolveEngineUsedFromTier((string)$restored['tier']);
 
             $finalMeta = [
                 'original_url'           => $originalUrl,
@@ -876,7 +1132,7 @@ final class HeritagePhotoRestoreService
             $onProgress(52, 'Eradicating scratches, creases and water stains…');
         }
 
-        // 4. Gentle specular de-glare + Optional Live Gemini Neural Restoration FIRST on untouched original (prevents stain heuristic from blurring hands/faces)
+        // 4. Gentle specular de-glare + Optional Neural Restoration FIRST on untouched original (prevents stain heuristic from blurring hands/faces)
         $this->applyGentleDeGlare($r, $g, $b, $y, $w, $h);
         $cleanY = $y;
         $cleanR = $r;
@@ -886,12 +1142,12 @@ final class HeritagePhotoRestoreService
         $emptyDefectMask = array_fill(0, $nPixels, false);
         $repairStats = ['scratches_repaired' => 0, 'stains_repaired' => 0, 'defect_mask' => $emptyDefectMask];
         $tier = 'sovereign_gd';
-        $usedGemini = false;
+        $usedNeural = false;
 
-        $canTryGemini = !$forceLocal && ($this->httpTransport !== null || $this->hasGeminiApiKey());
-        if ($canTryGemini) {
+        $canTryNeural = !$forceLocal && ($this->httpTransport !== null || $this->hasAnyNeuralRestoreProvider());
+        if ($canTryNeural) {
             if ($onProgress !== null) {
-                $onProgress(64, $colourise ? 'Restoring crisp details & lifelike natural colours…' : 'Refining archival monochrome clarity…');
+                $onProgress(64, $colourise ? 'Restoring crisp details & lifelike natural colours…' : 'Refining archival monochrome tones…');
             }
             $preCleanImg = $this->buildGdFromRgb($cleanR, $cleanG, $cleanB, $w, $h);
             $preCleanJpeg = $this->encodeGdToJpeg($preCleanImg, 95);
@@ -904,9 +1160,11 @@ final class HeritagePhotoRestoreService
                 }
             }
 
-            $geminiRaw = $this->callGeminiArchivalRestore($preCleanJpeg, $colourise);
-            if ($geminiRaw !== null) {
-                $gemImg = @imagecreatefromstring($geminiRaw);
+            $neuralResult = $this->callNeuralArchivalRestore($preCleanJpeg, $colourise);
+            $neuralRaw = $neuralResult['bytes'];
+            $neuralProvider = $neuralResult['provider'] ?? 'gemini';
+            if ($neuralRaw !== null) {
+                $gemImg = @imagecreatefromstring($neuralRaw);
                 if ($gemImg instanceof GdImage) {
                     if (imagesx($gemImg) !== $w || imagesy($gemImg) !== $h) {
                         $resizedGem = imagecreatetruecolor(max(1, $w), max(1, $h));
@@ -946,18 +1204,21 @@ final class HeritagePhotoRestoreService
                     }
                     imagedestroy($gemResizedImg);
 
+                    $neuralTier = 'neural_' . $neuralProvider;
+                    $neuralChromaTier = $neuralTier . '_chroma_locked';
+
                     if ($colourise) {
                         if ($bestSsim >= 0.70 || $bestCorr >= 0.66) {
                             $r = $gemBuf['r'];
                             $g = $gemBuf['g'];
                             $b = $gemBuf['b'];
                             $y = $gemBuf['y'];
-                            $tier = 'neural_gemini';
-                            $usedGemini = true;
+                            $tier = $neuralTier;
+                            $usedNeural = true;
                         } elseif ($meanSatBefore < 0.14 && $corr0 >= 0.65) {
                             $this->applyChromaTransfer($cleanY, $gemBuf['r'], $gemBuf['g'], $gemBuf['b'], $r, $g, $b, $y, $w, $h);
-                            $tier = 'neural_gemini_chroma_locked';
-                            $usedGemini = true;
+                            $tier = $neuralChromaTier;
+                            $usedNeural = true;
                         }
                     } else {
                         if ($bestSsim >= 0.70 || $bestCorr >= 0.66) {
@@ -965,16 +1226,16 @@ final class HeritagePhotoRestoreService
                             $g = $gemBuf['g'];
                             $b = $gemBuf['b'];
                             $y = $gemBuf['y'];
-                            $tier = 'neural_gemini';
-                            $usedGemini = true;
+                            $tier = $neuralTier;
+                            $usedNeural = true;
                         }
                     }
                 }
             }
         }
 
-        // 5. Deterministic High-Precision Scratch, Crease, Dust & Dark Stain Eradication when Gemini unavailable/rejected
-        if (!$usedGemini) {
+        // 5. Deterministic High-Precision Scratch, Crease, Dust & Dark Stain Eradication when neural engine unavailable/rejected
+        if (!$usedNeural) {
             if ($onProgress !== null) {
                 $onProgress(52, 'Eradicating scratches, creases and water stains…');
             }
@@ -987,7 +1248,7 @@ final class HeritagePhotoRestoreService
 
         // 7. Colourisation / Classic B&W Enforcement & Calibration Guard (KPI 4)
         if ($colourise) {
-            if (!$usedGemini) {
+            if (!$usedNeural) {
                 if ($meanSatBefore < 0.14) {
                     // Monochrome / sepia archival input -> deterministic lifelike portrait colourisation
                     $this->applyDeterministicPortraitColourisation($r, $g, $b, $y, $w, $h, $faceBoxes);
@@ -998,7 +1259,7 @@ final class HeritagePhotoRestoreService
                 }
             }
             // Calibrate per-face skin ROI chroma/hue so edges & children match centre face parity
-            if (!$usedGemini || $meanSatBefore < 0.14) {
+            if (!$usedNeural || $meanSatBefore < 0.14) {
                 $this->calibrateNaturalSkinColourisation($r, $g, $b, $y, $w, $h, $faceBoxes, $meanSatBefore < 0.14);
             }
         } else {
@@ -1014,7 +1275,7 @@ final class HeritagePhotoRestoreService
         $restoredPng = $this->encodeGdToPng($outImg);
         imagedestroy($outImg);
 
-        if (!$usedGemini && !$forcePhpGd) {
+        if (!$usedNeural && !$forcePhpGd) {
             $ffOffline = $this->applyFfmpegOfflineArchivalRestore($restoredPng, $colourise);
             if ($ffOffline !== null) {
                 $restoredPng = $ffOffline;
@@ -1035,7 +1296,7 @@ final class HeritagePhotoRestoreService
             'face_boxes'          => $faceBoxes,
             'recommended_preset'  => $recommendedPreset,
             'tier'                => $tier,
-            'engine_used'         => $usedGemini ? 'gemini_restore' : 'inhouse_sovereign',
+            'engine_used'         => self::resolveEngineUsedFromTier($tier),
             'restoration_metrics' => [
                 'scratches_repaired' => $repairStats['scratches_repaired'],
                 'stains_repaired'    => $repairStats['stains_repaired'],
@@ -1572,7 +1833,8 @@ final class HeritagePhotoRestoreService
                 return null;
             }
 
-            $canTryGemini = !$forceLocal && ($this->httpTransport !== null || $this->hasGeminiApiKey());
+            $canTryNeural = !$forceLocal && ($this->httpTransport !== null || $this->hasAnyNeuralRestoreProvider());
+            $neuralProvider = null;
             $runPreclean = function (bool $skipInpaint) use ($pythonBin, $inputPath, $origPath, $precleanJpgPath, $cleanPngPath, $maskPath, $autoFrame, $providedFaceBoxes): ?array {
                 $preOpts = json_encode([
                     'auto_frame' => $autoFrame,
@@ -1595,7 +1857,7 @@ final class HeritagePhotoRestoreService
                 return $this->runPythonAccelerator($pythonBin, $args, 18);
             };
 
-            if ($canTryGemini) {
+            if ($canTryNeural) {
                 if ($onProgress !== null) {
                     $onProgress(42, 'Framing photograph & preparing high-clarity restoration…');
                 }
@@ -1625,9 +1887,9 @@ final class HeritagePhotoRestoreService
                     }
                 }
 
-                $tonedForGemini = $this->applyFfmpegPreCleanTone($preCleanJpeg, $colourise);
-                if ($tonedForGemini !== null) {
-                    $preCleanJpeg = $tonedForGemini;
+                $tonedForNeural = $this->applyFfmpegPreCleanTone($preCleanJpeg, $colourise);
+                if ($tonedForNeural !== null) {
+                    $preCleanJpeg = $tonedForNeural;
                 }
 
                 if ($onProgress !== null) {
@@ -1635,11 +1897,13 @@ final class HeritagePhotoRestoreService
                 }
 
                 $geminiArgs = [];
-                $geminiRaw = $this->callGeminiArchivalRestore($preCleanJpeg, $colourise);
-                if ($geminiRaw !== null && @file_put_contents($geminiPath, $geminiRaw) !== false) {
+                $neuralResult = $this->callNeuralArchivalRestore($preCleanJpeg, $colourise);
+                $neuralRaw = $neuralResult['bytes'];
+                $neuralProvider = $neuralResult['provider'];
+                if ($neuralRaw !== null && @file_put_contents($geminiPath, $neuralRaw) !== false) {
                     $geminiArgs[] = '--gemini-in=' . $geminiPath;
                 } else {
-                    // Gemini offline / quota-exhausted -> run deterministic Python scratch & stain eradication pass
+                    // Neural providers offline / quota-exhausted -> run deterministic Python scratch & stain eradication pass
                     if ($onProgress !== null) {
                         $onProgress(52, 'Eradicating scratches, creases and water stains…');
                     }
@@ -1710,9 +1974,9 @@ final class HeritagePhotoRestoreService
                 return null;
             }
 
-            // If Gemini was supplied (after --skip-inpaint preclean) but rejected by structural alignment,
+            // If neural output was supplied (after --skip-inpaint preclean) but rejected by structural alignment,
             // run full deterministic scratch/stain/glare/border preclean before finalising so defects are repaired.
-            if ($canTryGemini && $geminiArgs !== [] && (string)($finalMeta['tier'] ?? '') === 'sovereign_python_numpy') {
+            if ($canTryNeural && $geminiArgs !== [] && (string)($finalMeta['tier'] ?? '') === 'sovereign_python_numpy') {
                 if ($onProgress !== null) {
                     $onProgress(78, 'Eradicating scratches, creases and water stains…');
                 }
@@ -1750,6 +2014,13 @@ final class HeritagePhotoRestoreService
             }
 
             $finalTier = (string)($finalMeta['tier'] ?? 'sovereign_python_numpy');
+            if ($neuralProvider !== null && $neuralProvider !== 'gemini') {
+                if ($finalTier === 'neural_gemini') {
+                    $finalTier = 'neural_' . $neuralProvider;
+                } elseif ($finalTier === 'neural_gemini_chroma_locked') {
+                    $finalTier = 'neural_' . $neuralProvider . '_chroma_locked';
+                }
+            }
             if ($finalTier === 'sovereign_python_numpy' && $usedImageMagickPreclean) {
                 $ffOffline = $this->applyFfmpegOfflineArchivalRestore($restoredPng, $colourise);
                 if ($ffOffline !== null) {
@@ -1772,7 +2043,7 @@ final class HeritagePhotoRestoreService
                 'face_boxes'          => $faceBoxesOut,
                 'recommended_preset'  => $recommendedPreset,
                 'tier'                => $finalTier,
-                'engine_used'         => in_array($finalTier, ['neural_gemini', 'neural_gemini_chroma_locked'], true) ? 'gemini_restore' : 'inhouse_sovereign',
+                'engine_used'         => self::resolveEngineUsedFromTier($finalTier),
                 'restoration_metrics' => [
                     'scratches_repaired' => (int)($preMeta['scratches_repaired'] ?? 0),
                     'stains_repaired'    => (int)($preMeta['stains_repaired'] ?? 0),
@@ -2227,7 +2498,7 @@ final class HeritagePhotoRestoreService
                 '-fuzz', '14%',
                 '-trim',
                 '+repage',
-                '-shave', '2x2',
+                '-shave', '2%x2%',
                 '+repage',
                 '-quality', '94',
                 $outPath,
@@ -4214,10 +4485,369 @@ final class HeritagePhotoRestoreService
         return [$ssim, $corr];
     }
 
+    private function hasFalApiKey(): bool
+    {
+        return LivingMotionMediaPrimitives::readEnv('FAL_KEY') !== '';
+    }
+
+    private function hasReplicateApiKey(): bool
+    {
+        return LivingMotionMediaPrimitives::readEnv('REPLICATE_API_TOKEN') !== '';
+    }
+
     private function hasGeminiApiKey(): bool
     {
         return LivingMotionMediaPrimitives::readEnv('GEMINI_API_KEY') !== ''
             || LivingMotionMediaPrimitives::readEnv('GOOGLE_AI_STUDIO_API_KEY') !== '';
+    }
+
+    private function hasAnyNeuralRestoreProvider(): bool
+    {
+        return $this->hasFalApiKey()
+            || $this->hasReplicateApiKey()
+            || $this->hasGeminiApiKey();
+    }
+
+    /**
+     * Strict host allowlist for remote neural restoration image downloads (blocks SSRF/redirects/IP literals).
+     */
+    public static function isTrustedNeuralOutputUrl(string $url, string $provider): bool
+    {
+        $trimmed = trim($url);
+        if ($trimmed === '' || strlen($trimmed) > 8192 || str_contains($trimmed, "\0")) {
+            return false;
+        }
+        if (preg_match('#^data:image/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$#i', $trimmed) === 1) {
+            return true;
+        }
+
+        $parts = @parse_url($trimmed);
+        if (!is_array($parts)) {
+            return false;
+        }
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        $host = strtolower((string)($parts['host'] ?? ''));
+        $path = (string)($parts['path'] ?? '');
+        if ($scheme !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+        if (isset($parts['port']) && (int)$parts['port'] !== 443) {
+            return false;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return false;
+        }
+
+        if ($provider === 'fal') {
+            if ($host === 'fal.media' || str_ends_with($host, '.fal.media') || $host === 'fal.ai' || str_ends_with($host, '.fal.ai')) {
+                return true;
+            }
+            if ($host === 'storage.googleapis.com' && (str_starts_with($path, '/falserverless/') || str_starts_with($path, '/fal-'))) {
+                return true;
+            }
+            return false;
+        }
+
+        if ($provider === 'replicate') {
+            return $host === 'replicate.delivery' || str_ends_with($host, '.replicate.delivery');
+        }
+
+        return false;
+    }
+
+    /**
+     * Orchestrate Option A archival neural restoration: Fal.ai -> Replicate -> Gemini (with HERITAGE_RESTORE_PROVIDER override).
+     *
+     * @return array{bytes: ?string, provider: ?string}
+     */
+    private function callNeuralArchivalRestore(string $jpegBytes, bool $colourise): array
+    {
+        $preferred = strtolower(trim(LivingMotionMediaPrimitives::readEnv('HERITAGE_RESTORE_PROVIDER')));
+        $explicitProvider = in_array($preferred, ['fal', 'replicate', 'gemini'], true) ? $preferred : null;
+
+        if ($explicitProvider === null || $explicitProvider === 'fal') {
+            if ($this->hasFalApiKey()) {
+                $falBytes = $this->callFalArchivalRestore($jpegBytes, $colourise);
+                if ($falBytes !== null) {
+                    return ['bytes' => $falBytes, 'provider' => 'fal'];
+                }
+            }
+        }
+
+        if ($explicitProvider === null || $explicitProvider === 'replicate') {
+            if ($this->hasReplicateApiKey()) {
+                $repBytes = $this->callReplicateArchivalRestore($jpegBytes, $colourise);
+                if ($repBytes !== null) {
+                    return ['bytes' => $repBytes, 'provider' => 'replicate'];
+                }
+            }
+        }
+
+        $allowTransportGeminiFallback = ($this->httpTransport !== null && !$this->hasFalApiKey() && !$this->hasReplicateApiKey() && $explicitProvider === null);
+        if ($explicitProvider === null || $explicitProvider === 'gemini') {
+            if ($this->hasGeminiApiKey() || $allowTransportGeminiFallback) {
+                $gemBytes = $this->callGeminiArchivalRestore($jpegBytes, $colourise);
+                if ($gemBytes !== null) {
+                    return ['bytes' => $gemBytes, 'provider' => 'gemini'];
+                }
+            }
+        }
+
+        return ['bytes' => null, 'provider' => null];
+    }
+
+    private function callFalArchivalRestore(string $jpegBytes, bool $colourise): ?string
+    {
+        $falKey = LivingMotionMediaPrimitives::readEnv('FAL_KEY');
+        if ($falKey === '') {
+            return null;
+        }
+
+        $envModel = trim(LivingMotionMediaPrimitives::readEnv('FAL_RESTORE_MODEL'));
+        $model = ($envModel !== '' && preg_match('#^[a-z0-9][a-z0-9._/-]{2,120}$#i', $envModel) === 1 && !str_contains($envModel, '..'))
+            ? $envModel
+            : self::DEFAULT_FAL_RESTORE_MODEL;
+
+        $endpoint = 'https://fal.run/' . ltrim($model, '/');
+        $body = [
+            'image_url'     => 'data:image/jpeg;base64,' . base64_encode($jpegBytes),
+            'output_format' => 'png',
+        ];
+        $lowerModel = strtolower($model);
+        if (str_contains($lowerModel, 'kontext') || str_contains($lowerModel, 'flux')) {
+            $body['prompt'] = $this->buildNeuralRestorePrompt($colourise);
+            $body['guidance_scale'] = 3.5;
+        }
+
+        $payload = json_encode($body, JSON_UNESCAPED_SLASHES);
+        if (!is_string($payload)) {
+            return null;
+        }
+
+        $resp = $this->httpPostJson($endpoint, [
+            'Content-Type: application/json',
+            'Authorization: Key ' . $falKey,
+        ], $payload, 35);
+
+        if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
+            $errDecoded = $resp['body'] !== '' ? json_decode($resp['body'], true) : null;
+            $errMsg = is_array($errDecoded)
+                ? (string)($errDecoded['detail'] ?? ($errDecoded['error']['message'] ?? ($errDecoded['message'] ?? $resp['body'])))
+                : ($resp['body'] !== '' ? $resp['body'] : 'empty_response_body');
+            $cleanErr = mb_substr(preg_replace('/\s+/', ' ', trim($errMsg)) ?? $errMsg, 0, 220);
+            $this->lastNeuralError = sprintf('fal %s HTTP %d: %s', $model, $resp['code'], $cleanErr);
+            if ($this->httpTransport === null) {
+                error_log(sprintf('[HeritagePhotoRestoreService::callFalArchivalRestore] %s', $this->lastNeuralError));
+            }
+            $this->lastNeuralFallbackReason = in_array($resp['code'], [402, 429], true)
+                ? 'fal_quota_exceeded'
+                : 'fal_unavailable';
+            return null;
+        }
+
+        $decoded = json_decode($resp['body'], true);
+        if (!is_array($decoded)) {
+            $this->lastNeuralFallbackReason = 'fal_unavailable';
+            return null;
+        }
+
+        $outUrl = '';
+        if (isset($decoded['images'][0]['url']) && is_string($decoded['images'][0]['url'])) {
+            $outUrl = $decoded['images'][0]['url'];
+        } elseif (isset($decoded['image']['url']) && is_string($decoded['image']['url'])) {
+            $outUrl = $decoded['image']['url'];
+        }
+
+        if ($outUrl === '') {
+            $this->lastNeuralError = sprintf('fal %s returned no image url', $model);
+            $this->lastNeuralFallbackReason = 'fal_unavailable';
+            return null;
+        }
+
+        $imgBytes = $this->fetchNeuralOutputImageBytes($outUrl, 'fal', 20);
+        if ($imgBytes === null) {
+            $this->lastNeuralError = sprintf('fal %s output image failed validation or download', $model);
+            $this->lastNeuralFallbackReason = 'fal_unavailable';
+            return null;
+        }
+
+        $this->lastNeuralFallbackReason = null;
+        return $imgBytes;
+    }
+
+    private function callReplicateArchivalRestore(string $jpegBytes, bool $colourise): ?string
+    {
+        $repKey = LivingMotionMediaPrimitives::readEnv('REPLICATE_API_TOKEN');
+        if ($repKey === '') {
+            return null;
+        }
+
+        $envModel = trim(LivingMotionMediaPrimitives::readEnv('REPLICATE_RESTORE_MODEL'));
+        $model = ($envModel !== '' && preg_match('#^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$#i', $envModel) === 1 && !str_contains($envModel, '..'))
+            ? $envModel
+            : self::DEFAULT_REPLICATE_RESTORE_MODEL;
+
+        $dataUri = 'data:image/jpeg;base64,' . base64_encode($jpegBytes);
+        $lowerModel = strtolower($model);
+        if (str_contains($lowerModel, 'codeformer')) {
+            $input = [
+                'image'              => $dataUri,
+                'codeformer_fidelity' => 0.78,
+                'upscale'            => 1,
+                'face_upsample'      => true,
+                'background_enhance' => true,
+            ];
+        } else {
+            $input = [
+                'input_image'   => $dataUri,
+                'output_format' => 'png',
+            ];
+            if ($colourise && str_contains($lowerModel, 'restore-image')) {
+                $input['safety_tolerance'] = 2;
+            }
+        }
+
+        $payload = json_encode(['input' => $input], JSON_UNESCAPED_SLASHES);
+        if (!is_string($payload)) {
+            return null;
+        }
+
+        $endpoint = 'https://api.replicate.com/v1/models/' . $model . '/predictions';
+        $headers = [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $repKey,
+            'Prefer: wait=30',
+        ];
+        $resp = $this->httpPostJson($endpoint, $headers, $payload, 35);
+        if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
+            $errDecoded = $resp['body'] !== '' ? json_decode($resp['body'], true) : null;
+            $errMsg = is_array($errDecoded)
+                ? (string)($errDecoded['detail'] ?? ($errDecoded['error'] ?? $resp['body']))
+                : ($resp['body'] !== '' ? $resp['body'] : 'empty_response_body');
+            $cleanErr = mb_substr(preg_replace('/\s+/', ' ', trim($errMsg)) ?? $errMsg, 0, 220);
+            $this->lastNeuralError = sprintf('replicate %s HTTP %d: %s', $model, $resp['code'], $cleanErr);
+            if ($this->httpTransport === null) {
+                error_log(sprintf('[HeritagePhotoRestoreService::callReplicateArchivalRestore] %s', $this->lastNeuralError));
+            }
+            $this->lastNeuralFallbackReason = in_array($resp['code'], [402, 429], true)
+                ? 'replicate_quota_exceeded'
+                : 'replicate_unavailable';
+            return null;
+        }
+
+        $decoded = json_decode($resp['body'], true);
+        if (!is_array($decoded)) {
+            $this->lastNeuralFallbackReason = 'replicate_unavailable';
+            return null;
+        }
+
+        $status = strtolower((string)($decoded['status'] ?? ''));
+        $pollUrl = is_string($decoded['urls']['get'] ?? null) ? (string)$decoded['urls']['get'] : '';
+        $polls = 0;
+        while (
+            in_array($status, ['starting', 'processing'], true)
+            && str_starts_with($pollUrl, 'https://api.replicate.com/v1/predictions/')
+            && $polls < 4
+        ) {
+            if ($this->httpTransport === null) {
+                usleep(1500 * 1000);
+            }
+            $pollResp = $this->httpGetBinary($pollUrl, [
+                'Authorization: Bearer ' . $repKey,
+                'Accept: application/json',
+            ], 12, 1048576);
+            $polls++;
+            if ($pollResp['code'] < 200 || $pollResp['code'] >= 300 || $pollResp['body'] === '') {
+                break;
+            }
+            $pollDecoded = json_decode($pollResp['body'], true);
+            if (!is_array($pollDecoded)) {
+                break;
+            }
+            $decoded = $pollDecoded;
+            $status = strtolower((string)($decoded['status'] ?? ''));
+        }
+
+        if ($status !== 'succeeded') {
+            $this->lastNeuralError = sprintf('replicate %s ended with status=%s', $model, $status !== '' ? $status : 'unknown');
+            $this->lastNeuralFallbackReason = 'replicate_unavailable';
+            return null;
+        }
+
+        $outRaw = $decoded['output'] ?? null;
+        $outUrl = '';
+        if (is_string($outRaw)) {
+            $outUrl = $outRaw;
+        } elseif (is_array($outRaw) && isset($outRaw[0]) && is_string($outRaw[0])) {
+            $outUrl = $outRaw[0];
+        }
+
+        if ($outUrl === '') {
+            $this->lastNeuralError = sprintf('replicate %s returned empty output', $model);
+            $this->lastNeuralFallbackReason = 'replicate_unavailable';
+            return null;
+        }
+
+        $imgBytes = $this->fetchNeuralOutputImageBytes($outUrl, 'replicate', 20);
+        if ($imgBytes === null) {
+            $this->lastNeuralError = sprintf('replicate %s output image failed validation or download', $model);
+            $this->lastNeuralFallbackReason = 'replicate_unavailable';
+            return null;
+        }
+
+        $this->lastNeuralFallbackReason = null;
+        return $imgBytes;
+    }
+
+    private function fetchNeuralOutputImageBytes(string $urlOrDataUri, string $provider, int $timeoutSec = 20): ?string
+    {
+        if (!self::isTrustedNeuralOutputUrl($urlOrDataUri, $provider)) {
+            return null;
+        }
+
+        $rawBytes = '';
+        if (preg_match('#^data:image/(?:png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$#i', trim($urlOrDataUri), $m) === 1) {
+            $decoded = base64_decode($m[1], true);
+            if (!is_string($decoded)) {
+                return null;
+            }
+            $rawBytes = $decoded;
+        } else {
+            $resp = $this->httpGetBinary($urlOrDataUri, [
+                'Accept: image/png,image/jpeg,image/webp,*/*',
+            ], $timeoutSec, 12582912);
+            if ($resp['code'] < 200 || $resp['code'] >= 300 || $resp['body'] === '') {
+                return null;
+            }
+            $rawBytes = $resp['body'];
+        }
+
+        $len = strlen($rawBytes);
+        if ($len < 64 || $len > 12582912) {
+            return null;
+        }
+
+        $isPng = str_starts_with($rawBytes, "\x89PNG\r\n\x1a\n");
+        $isJpeg = str_starts_with($rawBytes, "\xFF\xD8\xFF");
+        $isWebp = (strlen($rawBytes) >= 12 && str_starts_with($rawBytes, 'RIFF') && substr($rawBytes, 8, 4) === 'WEBP');
+        if (!$isPng && !$isJpeg && !$isWebp) {
+            return null;
+        }
+
+        return $rawBytes;
+    }
+
+    private function buildNeuralRestorePrompt(bool $colourise): string
+    {
+        if ($colourise) {
+            return 'Act as a master archival photo restorer. Completely inpaint and erase ALL physical damage and foreign marks: remove any blue or red ink marks, pen/marker stains, smudges near waists/shirts, eliminate all milky glass reflection glare and haze in the upper background, and remove all dust speckles, scratches, fold creases, and print grain. '
+                . 'Crop out any white, grey, or wooden border strips around the edges so the photograph fills 100% of the frame edge-to-edge while keeping all subjects completely uncropped from head to hem. '
+                . 'Re-render as a crisp, clean, studio-developed colour photograph with deep true blacks (dark trousers, dark hair, rich background shadows), sharp natural eyes and facial features, crisp clothing weaves (striped shirts, ankara/lace dress patterns), and warm, natural melanin skin tones (zero grey/ashy or orange cast) while preserving 100% of every person\'s exact facial bone structure, identity, and expressions. Output only the clean photograph.';
+        }
+
+        return 'Act as a master archival photo restorer. Completely inpaint and erase ALL physical damage and foreign marks: remove any ink marks, smudges, glass reflections, milky flash glare, dust speckles, fold creases, scratches, and vintage paper grain. '
+            . 'Crop out any white, grey, or wooden border strips around the edges so the photograph fills 100% of the frame edge-to-edge while keeping all subjects completely uncropped from head to hem. '
+            . 'Re-render as a crisp, clean, museum-grade neutral black-and-white photograph with zero colour tint or sepia cast, deep true blacks, sharp eyes and facial features, crisp fabric patterns, and balanced studio contrast while preserving 100% of every person\'s exact facial bone structure, identity, and expressions. Output only the clean monochrome photograph.';
     }
 
     /**
@@ -4233,15 +4863,7 @@ final class HeritagePhotoRestoreService
             return null;
         }
 
-        if ($colourise) {
-            $prompt = 'Act as a master archival photo restorer. Completely inpaint and erase ALL physical damage and foreign marks: remove any blue or red ink marks, pen/marker stains, smudges near waists/shirts, eliminate all milky glass reflection glare and haze in the upper background, and remove all dust speckles, scratches, fold creases, and print grain. '
-                . 'Crop out any white, grey, or wooden border strips around the edges so the photograph fills 100% of the frame edge-to-edge while keeping all subjects completely uncropped from head to hem. '
-                . 'Re-render as a crisp, clean, studio-developed colour photograph with deep true blacks (dark trousers, dark hair, rich background shadows), sharp natural eyes and facial features, crisp clothing weaves (striped shirts, ankara/lace dress patterns), and warm, natural melanin skin tones (zero grey/ashy or orange cast) while preserving 100% of every person\'s exact facial bone structure, identity, and expressions. Output only the clean photograph.';
-        } else {
-            $prompt = 'Act as a master archival photo restorer. Completely inpaint and erase ALL physical damage and foreign marks: remove any ink marks, smudges, glass reflections, milky flash glare, dust speckles, fold creases, scratches, and vintage paper grain. '
-                . 'Crop out any white, grey, or wooden border strips around the edges so the photograph fills 100% of the frame edge-to-edge while keeping all subjects completely uncropped from head to hem. '
-                . 'Re-render as a crisp, clean, museum-grade neutral black-and-white photograph with zero colour tint or sepia cast, deep true blacks, sharp eyes and facial features, crisp fabric patterns, and balanced studio contrast while preserving 100% of every person\'s exact facial bone structure, identity, and expressions. Output only the clean monochrome photograph.';
-        }
+        $prompt = $this->buildNeuralRestorePrompt($colourise);
 
         $payload = json_encode([
             'contents' => [
@@ -4386,6 +5008,56 @@ final class HeritagePhotoRestoreService
         return [
             'code' => $code,
             'body' => is_string($respBody) ? $respBody : '',
+        ];
+    }
+
+    /**
+     * Bounded HTTPS-only GET helper (no redirects) for downloading trusted CDN neural outputs & polling predictions.
+     *
+     * @param list<string> $headers
+     * @return array{code: int, body: string}
+     */
+    private function httpGetBinary(string $url, array $headers, int $timeoutSec, int $maxBytes = 12582912): array
+    {
+        if ($this->httpTransport !== null) {
+            return ($this->httpTransport)($url, $headers, '', $timeoutSec);
+        }
+
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return ['code' => 0, 'body' => ''];
+        }
+
+        $buffer = '';
+        $overflow = false;
+        curl_setopt_array($ch, [
+            CURLOPT_HTTPGET        => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+            CURLOPT_TIMEOUT        => $timeoutSec,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_WRITEFUNCTION  => static function ($curl, string $chunk) use (&$buffer, &$overflow, $maxBytes): int {
+                $len = strlen($chunk);
+                if (strlen($buffer) + $len > $maxBytes) {
+                    $overflow = true;
+                    return 0;
+                }
+                $buffer .= $chunk;
+                return $len;
+            },
+        ]);
+        $ok = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        unset($ch);
+
+        if ($ok === false || $overflow) {
+            return ['code' => 0, 'body' => ''];
+        }
+
+        return [
+            'code' => $code,
+            'body' => $buffer,
         ];
     }
 
