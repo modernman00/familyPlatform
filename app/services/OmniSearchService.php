@@ -270,9 +270,9 @@ class OmniSearchService
             ],
             [
                 'id' => 'act_video_studio',
-                'title' => '4K Family Video Studio',
-                'description' => 'Edit, narrate, and produce cinematic 4K family archive reels',
-                'keywords' => ['video studio', '4k studio', 'edit video', 'create video', 'cinematic reel', 'family video studio'],
+                'title' => 'Living Archives & 4K Video Studio',
+                'description' => 'Edit, narrate, and produce cinematic 4K family archive reels in Living Archives',
+                'keywords' => ['living archives', 'archives', 'video studio', '4k studio', 'edit video', 'create video', 'cinematic reel', 'family video studio'],
                 'category' => 'Functions & Tools',
                 'icon' => 'bi-film',
                 'iconColor' => '#e11d48',

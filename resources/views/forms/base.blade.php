@@ -390,8 +390,8 @@
                                 <i class="fas fa-shield-halved fs-5"></i>
                             </div>
                             <div>
-                                <h6 class="text-white fw-bold mb-0" style="font-size: 0.95rem;">Private Family Circles &amp; Zero Ad-Tracking</h6>
-                                <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Your family tree, posts, and messages stay within your approved circles, with configurable profile visibility and zero third-party ads.</p>
+                                <h6 class="text-white fw-bold mb-0" style="font-size: 0.95rem;">Protected Family Circles &amp; Configurable Visibility</h6>
+                                <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Your family tree, private posts, email and phone number stay protected, with configurable profile visibility.</p>
                             </div>
                         </div>
 
@@ -414,8 +414,8 @@
                         <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Vault Encryption</p>
                     </div>
                     <div class="col-4 border-start border-secondary border-opacity-25 ps-4">
-                        <h4 class="fw-bold text-white mb-1 brand-font">100%</h4>
-                        <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Ad-Free Privacy</p>
+                        <h4 class="fw-bold text-white mb-1 brand-font">Code-Locked</h4>
+                        <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Tree &amp; Contacts</p>
                     </div>
                     <div class="col-4 border-start border-secondary border-opacity-25 ps-4">
                         <h4 class="fw-bold text-white mb-1 brand-font">Heritage</h4>

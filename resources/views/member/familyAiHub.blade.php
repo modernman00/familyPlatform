@@ -1045,6 +1045,17 @@ body.dark-theme .fhub #familyAiContent .form-select option { background: #0f172a
                     </button>
                 </li>
             @endforeach
+            <li class="nav-item" role="presentation">
+                <a class="nav-link fhub-tile text-decoration-none"
+                   href="/family-studio"
+                   style="--fhub-from: #be123c; --fhub-to: #9f1239;">
+                    <span class="fhub-tile-icon" aria-hidden="true"><i class="bi bi-film"></i></span>
+                    <span class="fhub-tile-text">
+                        <span class="fhub-tile-label">Living Archives</span>
+                        <span class="fhub-tile-sub">4K Reel Studio &amp; Vault</span>
+                    </span>
+                </a>
+            </li>
         </ul>
     </nav>
     </ul>

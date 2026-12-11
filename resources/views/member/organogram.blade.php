@@ -64,6 +64,7 @@
                         <li><h6 class="dropdown-header">Grow your tree</h6></li>
                         <li><button type="button" class="dropdown-item" onclick="openInviteFamilyModal()"><i class="bi bi-send-fill"></i> Invite family</button></li>
                         <li><button type="button" class="dropdown-item" onclick="openLineageQuestModal()"><i class="bi bi-whatsapp"></i> WhatsApp quests</button></li>
+                        <li><a class="dropdown-item" href="/family-studio"><i class="bi bi-film"></i> Living Archives</a></li>
                         <li><button type="button" class="dropdown-item" onclick="openFamilyFlyerModal()"><i class="bi bi-card-image"></i> Family status flyer</button></li>
                         <li><button type="button" class="dropdown-item" onclick="openTimeCapsuleModal()"><i class="bi bi-hourglass-split"></i> Time capsule</button></li>
                         <li><hr class="dropdown-divider"></li>
@@ -1629,14 +1630,14 @@
                             else if (p2Gender === 'female') mid = p2.id;
                         }
 
-                        // Defensive fallback: single-parent or unspecified gender unions
-                        if (p1 && !fid && !mid) {
-                            if (p1Gender === 'female') mid = p1.id;
-                            else fid = p1.id;
+                        // Defensive fallback: assign any remaining parent (including 'Other' / unspecified gender)
+                        if (p1 && fid !== p1.id && mid !== p1.id) {
+                            if (!fid) fid = p1.id;
+                            else if (!mid) mid = p1.id;
                         }
-                        if (p2 && !fid && !mid) {
-                            if (p2Gender === 'female') mid = p2.id;
-                            else fid = p2.id;
+                        if (p2 && fid !== p2.id && mid !== p2.id && String(p2.id) !== String(p1 ? p1.id : '')) {
+                            if (!fid) fid = p2.id;
+                            else if (!mid) mid = p2.id;
                         }
                         
                         childToParents[child.child_id] = { fid, mid };

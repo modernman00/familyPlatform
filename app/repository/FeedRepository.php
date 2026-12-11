@@ -119,13 +119,14 @@ class FeedRepository
         $decodedCursor = self::decodeCursor($cursor);
         $effectiveOffset = $decodedCursor !== null ? 0 : max(0, $offset);
 
-        $rows = $this->fetchFeedRows($userId, $famCodes, $safeLimit + 1, $effectiveOffset, $filter, $decodedCursor, $personId);
-        $hasMore = count($rows) > $safeLimit;
-        if ($hasMore) {
-            $rows = array_slice($rows, 0, $safeLimit);
-        }
+        $isFirstUnfilteredPage = ($effectiveOffset === 0 && $decodedCursor === null && $filter === '' && ($personId === null || $personId === ''));
+        $fetchCount = $isFirstUnfilteredPage ? max($safeLimit + 1, 80) : ($safeLimit + 1);
 
-        if (empty($rows)) {
+        $candidates = $this->fetchFeedRows($userId, $famCodes, $fetchCount, $effectiveOffset, $filter, $decodedCursor, $personId);
+        $hasMore = count($candidates) > $safeLimit;
+        $chronologicalPage = $hasMore ? array_slice($candidates, 0, $safeLimit) : $candidates;
+
+        if (empty($chronologicalPage)) {
             return [
                 'posts' => [],
                 'has_more' => false,
@@ -135,7 +136,7 @@ class FeedRepository
 
         $nextCursor = null;
         if ($hasMore) {
-            $lastRow = $rows[count($rows) - 1];
+            $lastRow = $chronologicalPage[count($chronologicalPage) - 1];
             $lastDate = (string)($lastRow['date_created'] ?? '');
             $lastPostNo = (int)($lastRow['post_no'] ?? 0);
             if ($lastDate !== '' && $lastPostNo > 0) {
@@ -143,9 +144,9 @@ class FeedRepository
             }
         }
 
-        if ($effectiveOffset === 0 && $decodedCursor === null && $filter === '' && ($personId === null || $personId === '')) {
-            $rows = self::diversifyFirstPage($rows, 3);
-        }
+        $rows = $isFirstUnfilteredPage
+            ? self::diversifyFirstPage($candidates, 3, $safeLimit)
+            : $chronologicalPage;
 
         $this->hydrateEngagement($rows, $userId, $allowNetworkPreviewFetch);
         $posts = array_map(
@@ -163,39 +164,49 @@ class FeedRepository
     /**
      * Deterministic author-diversity pass for the first feed page.
      * Caps consecutive posts by the same author at $maxConsecutive while
-     * preserving newest-first order within each author and across deferred items.
+     * interleaving other authors from the recent candidate pool and preserving
+     * newest-first order within each author.
      *
-     * @param array<int, array<string, mixed>> $rows
+     * @param array<int, array<string, mixed>> $candidates
      * @return array<int, array<string, mixed>>
      */
-    public static function diversifyFirstPage(array $rows, int $maxConsecutive = 3): array
+    public static function diversifyFirstPage(array $candidates, int $maxConsecutive = 3, int $targetLimit = 15): array
     {
-        if (count($rows) <= $maxConsecutive || $maxConsecutive < 1) {
-            return $rows;
+        if (count($candidates) <= $maxConsecutive || $maxConsecutive < 1) {
+            return array_slice($candidates, 0, $targetLimit);
         }
 
+        $remaining = array_values($candidates);
         $result = [];
-        $deferred = [];
         $lastAuthor = null;
         $runLength = 0;
 
-        foreach ($rows as $row) {
-            $authorId = (string)($row['id'] ?? '');
-            if ($authorId !== '' && $authorId === $lastAuthor && $runLength >= $maxConsecutive) {
-                $deferred[] = $row;
-                continue;
+        while (count($result) < $targetLimit && !empty($remaining)) {
+            $pickedIdx = null;
+            foreach ($remaining as $idx => $row) {
+                $authorId = (string)($row['id'] ?? '');
+                if ($authorId !== '' && $authorId === $lastAuthor && $runLength >= $maxConsecutive) {
+                    continue;
+                }
+                $pickedIdx = $idx;
+                break;
             }
-            $result[] = $row;
-            if ($authorId !== '' && $authorId === $lastAuthor) {
+
+            if ($pickedIdx === null) {
+                $pickedIdx = 0;
+            }
+
+            $picked = $remaining[$pickedIdx];
+            array_splice($remaining, $pickedIdx, 1);
+            $result[] = $picked;
+
+            $pickedAuthor = (string)($picked['id'] ?? '');
+            if ($pickedAuthor !== '' && $pickedAuthor === $lastAuthor) {
                 $runLength++;
             } else {
-                $lastAuthor = $authorId;
+                $lastAuthor = $pickedAuthor;
                 $runLength = 1;
             }
-        }
-
-        foreach ($deferred as $row) {
-            $result[] = $row;
         }
 
         return $result;

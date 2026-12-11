@@ -1371,7 +1371,7 @@ export function FeedShell({ bootstrap = {} }) {
                         <div className="d-flex align-items-center gap-2 flex-wrap">
                             <i className="bi bi-people-fill text-primary" style={{ fontSize: '1rem' }} aria-hidden="true" />
                             <span className="fw-bold small" style={{ fontSize: '0.88rem', color: 'var(--text-main, #0f172a)' }}>
-                                Filter by Person
+                                Filter by Person{' '}
                             </span>
                             {Number.isFinite(Number(profileBootstrap?.sameFamilyMemberCount)) && (
                                 <span className="text-muted" style={{ fontSize: '0.75rem' }}>
