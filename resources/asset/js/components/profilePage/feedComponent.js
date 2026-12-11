@@ -2684,7 +2684,7 @@ export function profileFeed(opts = {}) {
                     const shieldIcon = document.createElement('i');
                     shieldIcon.className = 'bi bi-shield-check text-success me-1';
                     shieldRow.appendChild(shieldIcon);
-                    shieldRow.appendChild(document.createTextNode(' Connected Kin: Both family trees remain 100% private to your family codes.'));
+                    shieldRow.appendChild(document.createTextNode(' Connected Kin: Your family tree, private posts, email and phone number stay protected.'));
                     textWrap.appendChild(shieldRow);
 
                     left.appendChild(avatar);

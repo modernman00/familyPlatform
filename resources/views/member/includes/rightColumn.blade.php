@@ -71,13 +71,20 @@ foreach(($eventData ?? []) as $event) {
             }
 
             $memberCount = isset($totalFamilyMembers) ? (int)$totalFamilyMembers : count($roster);
+            $sameFamCount = isset($sameFamilyMemberCount) ? (int)$sameFamilyMemberCount : $memberCount;
+            $kinCount = isset($connectedKinCount) ? (int)$connectedKinCount : max(0, $memberCount - $sameFamCount);
             $previewCount = 5;
             $previewMembers = array_slice($roster, 0, $previewCount);
             $overflowCount = max(0, $memberCount - count($previewMembers));
         @endphp
 
-        <div class="display-4 fw-bold mb-0 text-white" style="letter-spacing: -0.02em;">{{ $memberCount }}</div>
-        <p class="mb-3 text-white-50" style="font-size: 0.95rem;">Connected Members</p>
+        <div class="display-4 fw-bold mb-0 text-white" style="letter-spacing: -0.02em;">{{ $sameFamCount }}</div>
+        <p class="mb-2 text-white-50" style="font-size: 0.95rem;">Family (same code)</p>
+        <div class="d-inline-flex align-items-center justify-content-center gap-2 mb-3 px-3 py-1 rounded-pill mx-auto" style="background: rgba(255,255,255,0.12); font-size: 0.76rem; color: #fef3c7;">
+            <span>{{ $kinCount }} Connected Kin</span>
+            <span aria-hidden="true">&middot;</span>
+            <span>{{ $memberCount }} All Connected</span>
+        </div>
 
         @if(!empty($previewMembers))
             <div class="d-flex align-items-center justify-content-center mb-3 pt-1">

@@ -104,7 +104,7 @@
                 🛡️ Your Sovereign Privacy Safeguards (Your Control)
             </h3>
             <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #1e293b; line-height: 1.55;">
-                <li style="margin-bottom: 4px;"><strong>Your Family Tree is 100% Private:</strong> Only relatives sharing your family code (#{{ $approverFamCode }}) can view your family tree. Connected Kin cannot access your tree.</li>
+                <li style="margin-bottom: 4px;"><strong>Your Family Tree is Protected:</strong> Only relatives sharing your family code (#{{ $approverFamCode }}) can view your family tree. Connected Kin cannot access your tree.</li>
                 <li style="margin-bottom: 4px;"><strong>Lineage Posts are Locked:</strong> Posts you mark as <em>Birth Family</em> or <em>Married Family</em> remain completely hidden from {{ $data['firstName'] }}.</li>
                 <li style="margin-bottom: 4px;"><strong>Contact Details Protected:</strong> Your phone number and private contacts stay confidential.</li>
                 <li><strong>Revocable Anytime:</strong> You can disconnect or remove this connection at any time in 1-click.</li>

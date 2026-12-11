@@ -121,7 +121,7 @@
                 <i class="bi bi-grid-fill"></i> Explore All Prompts
               </a>
             </div>
-            <p class="text-muted small mt-3 mb-0">100% private. No algorithms. Ad-free generational sanctuary.</p>
+            <p class="text-muted small mt-3 mb-0">Your family tree, private posts, email and phone number stay protected. Ad-free generational sanctuary.</p>
           </div>
         </section>
 

@@ -162,11 +162,22 @@ final class ProfilepageService
         }
 
         $allFamilyMembers = !$isPendingApproval ? (new DataAll())->getAllMembers($userId) : [];
+        $sameFamilyCount = 0;
+        $connectedKinCount = 0;
+        foreach ($allFamilyMembers as $fm) {
+            $rel = strtolower((string)($fm['relationType'] ?? ''));
+            if ($rel === 'family') {
+                $sameFamilyCount++;
+            } elseif ($rel === 'approved_you' || $rel === 'you_approved') {
+                $connectedKinCount++;
+            }
+        }
         $rawFamilyRoster = array_values(array_map(static fn(array $m): array => [
             'id' => (string)($m['id'] ?? ''),
             'firstName' => (string)($m['firstName'] ?? ''),
             'lastName' => (string)($m['lastName'] ?? ''),
             'img' => (string)($m['img'] ?? ($m['profilePics'] ?? '')),
+            'relationType' => (string)($m['relationType'] ?? 'family'),
         ], $allFamilyMembers));
         $familyRoster = !$isPendingApproval
             ? KinshipHonorificService::enrichRosterForViewer($userId, $rawFamilyRoster)
@@ -188,6 +199,8 @@ final class ProfilepageService
             'post2Id' => $includeFeedPayload ? Post::postLink2Id($userId) : [],
             'pics' => $includeFeedPayload ? Post::getAllPostPics($userId) : [],
             'totalFamilyMembers' => count($allFamilyMembers),
+            'sameFamilyMemberCount' => $sameFamilyCount,
+            'connectedKinCount' => $connectedKinCount,
             'familyRoster' => $familyRoster,
             'unclaimedMatch' => !$isPendingApproval ? ProfileMicroCache::remember(
                 'unclaimed_match_' . $userId . '_' . $famCode,

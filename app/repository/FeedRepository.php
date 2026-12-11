@@ -133,12 +133,6 @@ class FeedRepository
             ];
         }
 
-        $this->hydrateEngagement($rows, $userId, $allowNetworkPreviewFetch);
-        $posts = array_map(
-            fn(array $row) => PostDto::fromDatabaseRow($row, $userId)->toArray(),
-            $rows
-        );
-
         $nextCursor = null;
         if ($hasMore) {
             $lastRow = $rows[count($rows) - 1];
@@ -149,11 +143,62 @@ class FeedRepository
             }
         }
 
+        if ($effectiveOffset === 0 && $decodedCursor === null && $filter === '' && ($personId === null || $personId === '')) {
+            $rows = self::diversifyFirstPage($rows, 3);
+        }
+
+        $this->hydrateEngagement($rows, $userId, $allowNetworkPreviewFetch);
+        $posts = array_map(
+            fn(array $row) => PostDto::fromDatabaseRow($row, $userId)->toArray(),
+            $rows
+        );
+
         return [
             'posts' => $posts,
             'has_more' => $hasMore,
             'next_cursor' => $nextCursor,
         ];
+    }
+
+    /**
+     * Deterministic author-diversity pass for the first feed page.
+     * Caps consecutive posts by the same author at $maxConsecutive while
+     * preserving newest-first order within each author and across deferred items.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    public static function diversifyFirstPage(array $rows, int $maxConsecutive = 3): array
+    {
+        if (count($rows) <= $maxConsecutive || $maxConsecutive < 1) {
+            return $rows;
+        }
+
+        $result = [];
+        $deferred = [];
+        $lastAuthor = null;
+        $runLength = 0;
+
+        foreach ($rows as $row) {
+            $authorId = (string)($row['id'] ?? '');
+            if ($authorId !== '' && $authorId === $lastAuthor && $runLength >= $maxConsecutive) {
+                $deferred[] = $row;
+                continue;
+            }
+            $result[] = $row;
+            if ($authorId !== '' && $authorId === $lastAuthor) {
+                $runLength++;
+            } else {
+                $lastAuthor = $authorId;
+                $runLength = 1;
+            }
+        }
+
+        foreach ($deferred as $row) {
+            $result[] = $row;
+        }
+
+        return $result;
     }
 
     /**

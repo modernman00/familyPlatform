@@ -1101,7 +1101,7 @@ html.dark-mode #inviteFamilyModal .btn-link.text-danger {
                             Personalise a private link for your <span id="modalFamilyLineageTypeLabel" class="ifm-lineage-highlight fw-semibold">Marital / Household family</span> (<span class="font-monospace fw-bold" id="modalFamilyCodeBadge">#{{ $data['famCode'] ?? '...' }}</span>)
                         </p>
                         <p class="ifm-subtitle d-none" id="modalFriendsContextSub">Recommend friends &amp; in-laws to start their own private family network</p>
-                        <span class="d-none" id="modalFamilyContextHeading">100% Private Family Network</span>
+                        <span class="d-none" id="modalFamilyContextHeading">Protected Family Network</span>
                     </div>
                 </div>
                 <button type="button" class="ifm-close-btn" data-bs-dismiss="modal" aria-label="Close">
@@ -1490,7 +1490,7 @@ html.dark-mode #inviteFamilyModal .btn-link.text-danger {
                             Enter Private Family Sanctuary
                         </span>
                         <span class="text-muted small text-truncate" style="font-size: 0.75rem; font-weight: 500;">
-                            myfamilyplatform.com • 100% Private
+                            myfamilyplatform.com • Protected Family Network
                         </span>
                     </div>
 

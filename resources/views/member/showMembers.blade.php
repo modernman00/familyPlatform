@@ -8,8 +8,14 @@
 <div class="container py-4">
 
     @php
-        $connectedCountLabel = isset($connectedMemberCount) && (int)$connectedMemberCount > 0
+        $connectedCountLabel = isset($connectedMemberCount) && (int)$connectedMemberCount >= 0
             ? number_format((int)$connectedMemberCount)
+            : '&mdash;';
+        $sameFamilyCountLabel = isset($sameFamilyCount) && (int)$sameFamilyCount >= 0
+            ? number_format((int)$sameFamilyCount)
+            : '&mdash;';
+        $connectedKinCountLabel = isset($connectedKinCount) && (int)$connectedKinCount >= 0
+            ? number_format((int)$connectedKinCount)
             : '&mdash;';
     @endphp
     <!-- Google Stitch Hero Header -->
@@ -39,25 +45,25 @@
                     <div class="col-6">
                         <div class="stat-badge-card">
                             <div class="stat-badge-val" id="memberCountDisplay" aria-busy="true">{!! $connectedCountLabel !!}</div>
-                            <div class="stat-badge-lbl">Members Connected</div>
+                            <div class="stat-badge-lbl">All Connected</div>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="stat-badge-card">
-                            <div class="stat-badge-val" id="statFamilyBranches">1</div>
-                            <div class="stat-badge-lbl">Family Branches</div>
+                            <div class="stat-badge-val" id="sameFamilyStatDisplay" aria-busy="true">{!! $sameFamilyCountLabel !!}</div>
+                            <div class="stat-badge-lbl">Family (Same Code)</div>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="stat-badge-card">
-                            <div class="stat-badge-val" id="statActiveNetwork">100%</div>
-                            <div class="stat-badge-lbl">Network Trust</div>
+                            <div class="stat-badge-val" id="connectedKinStatDisplay" aria-busy="true">{!! $connectedKinCountLabel !!}</div>
+                            <div class="stat-badge-lbl">Connected Kin</div>
                         </div>
                     </div>
                     <div class="col-6">
                         <div class="stat-badge-card">
-                            <div class="stat-badge-val"><i class="bi bi-shield-check" style="color:#fff"></i> Verified</div>
-                            <div class="stat-badge-lbl">Privacy Protected</div>
+                            <div class="stat-badge-val"><i class="bi bi-shield-lock-fill" style="color:#fff"></i> Code-Locked</div>
+                            <div class="stat-badge-lbl">Tree &amp; Contacts</div>
                         </div>
                     </div>
                 </div>
@@ -75,10 +81,10 @@
                 <i class="bi bi-grid-fill me-1"></i> All Connected (<span id="memberCount" aria-busy="true">{!! $connectedCountLabel !!}</span>)
             </button>
             <button type="button" class="filter-pill-btn" data-filter="family">
-                <i class="bi bi-house-heart-fill me-1"></i> Same Family
+                <i class="bi bi-house-heart-fill me-1"></i> Same Family (<span id="sameFamilyCount" aria-busy="true">{!! $sameFamilyCountLabel !!}</span>)
             </button>
             <button type="button" class="filter-pill-btn" data-filter="connected">
-                <i class="bi bi-link-45deg me-1"></i> Connected Kin
+                <i class="bi bi-link-45deg me-1"></i> Connected Kin (<span id="connectedKinCount" aria-busy="true">{!! $connectedKinCountLabel !!}</span>)
             </button>
             <button type="button" class="filter-pill-btn" data-filter="explore">
                 <i class="bi bi-globe2 me-1"></i> Explore Network

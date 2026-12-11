@@ -8,7 +8,7 @@
     {{-- Referral landing page: high-converting rich-preview card for WhatsApp / iMessage / Telegram --}}
     @php
         $ogTitle    = "Don't Let Family Memories Get Lost in Chat Feeds 📜";
-        $ogDesc     = "Your family's private, forever sanctuary — living family tree, oral history voice vault, and cherished milestone heirlooms. 100% private. Ad-free.";
+        $ogDesc     = "Your family's sanctuary — living family tree, oral history voice vault, and cherished milestone heirlooms. Your family tree, private posts, email and phone number stay protected.";
         $ogImageUrl = rtrim(getenv('APP_URL') ?: 'https://myfamilyplatform.com', '/') . '/public/img/og-invite.jpg';
         $ogUrl      = rtrim(getenv('APP_URL') ?: 'https://myfamilyplatform.com', '/') . '/join' . (!empty($refToken) ? '?ref=' . urlencode($refToken) : '');
     @endphp

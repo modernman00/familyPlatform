@@ -202,7 +202,7 @@ final class ProfilePage extends ProcessImg
                     $initialFeedPage = (new \App\repository\FeedRepository())->getFeedPostsPage(
                         (string)$this->id,
                         is_array($bootstrapFamCodes) ? $bootstrapFamCodes : [(string)$bootstrapFamCodes],
-                        12,
+                        15,
                         0
                     );
                     $initialPosts = \App\controller\members\PostMessage::hydrateCommentsOnPosts(
@@ -244,6 +244,8 @@ final class ProfilePage extends ProcessImg
                 'csrfToken' => (string)($_SESSION['token'] ?? ''),
                 'kinshipHonorifics' => $kinshipHonorificsPref,
                 'totalFamilyMembers' => (int)($data['totalFamilyMembers'] ?? 0),
+                'sameFamilyMemberCount' => (int)($data['sameFamilyMemberCount'] ?? 0),
+                'connectedKinCount' => (int)($data['connectedKinCount'] ?? 0),
                 'familyRoster' => $data['familyRoster'] ?? [],
                 'mentionDirectory' => $mentionDirectory,
                 'postAudiences' => $postAudiences,
@@ -284,6 +286,8 @@ final class ProfilePage extends ProcessImg
                 'eventData' => $data['events'],
                 'requestData' => $data['friendRequests'],
                 'totalFamilyMembers' => (int)($data['totalFamilyMembers'] ?? 0),
+                'sameFamilyMemberCount' => (int)($data['sameFamilyMemberCount'] ?? 0),
+                'connectedKinCount' => (int)($data['connectedKinCount'] ?? 0),
                 'familyRoster' => $data['familyRoster'] ?? [],
                 'unclaimedMatch' => $data['unclaimedMatch'] ?? null,
                 'pendingFamilyRequests' => $data['pendingFamilyRequests'] ?? [],

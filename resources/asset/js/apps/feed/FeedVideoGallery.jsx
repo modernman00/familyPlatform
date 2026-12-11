@@ -286,7 +286,9 @@ function SingleDirectVideo({ vid, allVideos, onOpenVideo, playerId }) {
         }
         if (vid?.provider === 'instagram' || vid?.sourceUrl) {
             setStreamFailed(true);
+            return;
         }
+        setStreamFailed(true);
     };
 
     const togglePlay = () => {
@@ -366,6 +368,37 @@ function SingleDirectVideo({ vid, allVideos, onOpenVideo, playerId }) {
                         </span>
                     </div>
                 </a>
+            ) : streamFailed ? (
+                <div
+                    data-testid="video-unavailable-fallback-card"
+                    className="link-preview-card rounded-3 overflow-hidden shadow-sm d-flex align-items-center justify-content-between gap-3 p-3"
+                    style={{ backgroundColor: '#0b0f19', color: '#f8fafc', border: '1px solid rgba(148, 163, 184, 0.25)' }}
+                >
+                    <div className="d-flex align-items-center gap-3 min-w-0">
+                        <span
+                            className="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+                            style={{ width: '44px', height: '44px', background: 'rgba(255,255,255,0.1)' }}
+                            aria-hidden="true"
+                        >
+                            <i className="bi bi-film fs-5" />
+                        </span>
+                        <div className="min-w-0">
+                            <div className="fw-bold small text-white">Video unavailable</div>
+                            <div className="small text-white-50">This video file could not be loaded right now.</div>
+                        </div>
+                    </div>
+                    {fallbackOriginal && fallbackOriginal.startsWith('http') && (
+                        <a
+                            href={fallbackOriginal}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-sm btn-outline-light rounded-pill px-3 flex-shrink-0"
+                            style={{ minHeight: '44px', display: 'inline-flex', alignItems: 'center', whiteSpace: 'nowrap' }}
+                        >
+                            Open original
+                        </a>
+                    )}
+                </div>
             ) : isDirect ? (
                 <div className="position-relative feed-media-aura-container">
                     {thumbUrl && (

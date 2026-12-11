@@ -8,7 +8,7 @@
   @include('components.urlLinkPill', [
       'url'      => $shareUrl,
       'title'    => 'Enter Private Family Sanctuary',
-      'subtitle' => 'myfamilyplatform.com • 100% Private',
+      'subtitle' => 'myfamilyplatform.com • Protected Family Network',
       'icon'     => '🔗',
       'id'       => 'sanctuarySharePill'
   ])

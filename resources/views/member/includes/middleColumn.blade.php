@@ -392,7 +392,7 @@
                   </p>
                 @endif
                 <div class="small" style="font-size: 0.78rem; color: #475569 !important;">
-                  <i class="bi bi-shield-check text-success me-1"></i> Connected Kin: Both family trees remain 100% private to your family codes.
+                  <i class="bi bi-shield-check text-success me-1"></i> Connected Kin: Your family tree, private posts, email and phone number stay protected.
                 </div>
               </div>
             </div>

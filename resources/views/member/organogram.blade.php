@@ -2789,23 +2789,22 @@
             : null;
         let computedDescCount = layoutNode && typeof layoutNode.descendantCount === 'number' ? layoutNode.descendantCount : 0;
         if (computedDescCount === 0 && window.family && Array.isArray(window.family.nodes)) {
-            const seenDesc = new Set();
+            const seenDesc = new Set([String(node.id)]);
             const countChildren = (pid) => {
                 const pidStr = String(pid);
                 window.family.nodes.forEach(candidate => {
                     const cid = String(candidate.id);
-                    if (seenDesc.has(cid) || cid === pidStr) return;
+                    if (seenDesc.has(cid)) return;
                     const cFid = candidate.fid != null ? String(candidate.fid) : '';
                     const cMid = candidate.mid != null ? String(candidate.mid) : '';
-                    const cPids = Array.isArray(candidate.pids) ? candidate.pids.map(String) : [];
-                    if (cFid === pidStr || cMid === pidStr || cPids.includes(pidStr)) {
+                    if (cFid === pidStr || cMid === pidStr) {
                         seenDesc.add(cid);
                         countChildren(cid);
                     }
                 });
             };
             countChildren(node.id);
-            computedDescCount = seenDesc.size;
+            computedDescCount = Math.max(0, seenDesc.size - 1);
         }
         if (descendantsEl) descendantsEl.textContent = computedDescCount;
 

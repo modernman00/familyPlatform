@@ -152,7 +152,7 @@ export function KinRequestsIsland({ bootstrap = {} }) {
                                     className="small text-muted mb-2 px-1 text-center"
                                     style={{ fontSize: '0.72rem', opacity: 0.85 }}
                                 >
-                                    <i className="bi bi-shield-check text-success me-1" /> Connected Kin: Your family tree stays 100% private
+                                    <i className="bi bi-shield-check text-success me-1" /> Connected Kin: Your family tree, private posts, email and phone number stay protected.
                                 </div>
 
                                 <div className="d-flex gap-2 w-100">

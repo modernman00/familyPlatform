@@ -7,6 +7,10 @@ import { framePortraitsIn } from "../portraitFraming";
 const allMembersContainer = id("allMembers");
 const memberCountBadge = id("memberCount");
 const memberCountDisplay = id("memberCountDisplay");
+const sameFamilyCountBadge = id("sameFamilyCount");
+const sameFamilyStatDisplay = id("sameFamilyStatDisplay");
+const connectedKinCountBadge = id("connectedKinCount");
+const connectedKinStatDisplay = id("connectedKinStatDisplay");
 const searchInput = id("searchFamily");
 
 const NO_MEMBER_HTML = `
@@ -25,12 +29,22 @@ const NO_MEMBER_HTML = `
 `;
 
 let connectedMemberCount = 0;
+let sameFamilyCount = 0;
+let connectedKinCount = 0;
 
-function syncConnectedMemberCounts(count) {
+function syncConnectedMemberCounts(count, sameFam = sameFamilyCount, kin = connectedKinCount) {
   const safeCount = Math.max(0, Number(count) || 0);
+  const safeSame = Math.max(0, Number(sameFam) || 0);
+  const safeKin = Math.max(0, Number(kin) || 0);
   const countStr = safeCount.toLocaleString();
+  const sameStr = safeSame.toLocaleString();
+  const kinStr = safeKin.toLocaleString();
   if (memberCountBadge) memberCountBadge.textContent = countStr;
   if (memberCountDisplay) memberCountDisplay.textContent = countStr;
+  if (sameFamilyCountBadge) sameFamilyCountBadge.textContent = sameStr;
+  if (sameFamilyStatDisplay) sameFamilyStatDisplay.textContent = sameStr;
+  if (connectedKinCountBadge) connectedKinCountBadge.textContent = kinStr;
+  if (connectedKinStatDisplay) connectedKinStatDisplay.textContent = kinStr;
 }
 
 /**
@@ -184,16 +198,21 @@ function setupFilterPills() {
     });
 
     connectedMemberCount = familyMembers.length;
+    sameFamilyCount = familyMembers.filter((m) => String(m?.relationType || "").toLowerCase() === "family").length;
+    connectedKinCount = familyMembers.filter((m) => {
+      const rel = String(m?.relationType || "").toLowerCase();
+      return rel === "approved_you" || rel === "you_approved";
+    }).length;
 
     // Pre-render all members (family + connected + directory) into DOM without overwriting connected counts
     renderMembers(allLoadedMembers, { updateCounts: false });
 
-    // Initial view: show connected network by default and keep "Members Connected" + "All Connected (N)" unified
+    // Initial view: show connected network by default and keep all counters unified
     const initialConnectedVisible = applyFilter("all");
     if (initialConnectedVisible > 0) {
       connectedMemberCount = initialConnectedVisible;
     }
-    syncConnectedMemberCounts(connectedMemberCount);
+    syncConnectedMemberCounts(connectedMemberCount, sameFamilyCount, connectedKinCount);
 
     // Remove loading spinner
     const loader = id("setLoader");

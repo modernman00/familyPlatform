@@ -233,13 +233,19 @@
         });
       });
 
-      // Populate children lists
+      // Populate children lists (deduplicated)
       nodeMap.forEach(node => {
-        if (node.fid && nodeMap.has(node.fid)) nodeMap.get(node.fid).children.push(node.id);
-        if (node.mid && nodeMap.has(node.mid)) nodeMap.get(node.mid).children.push(node.id);
+        if (node.fid && nodeMap.has(node.fid)) {
+          const fNode = nodeMap.get(node.fid);
+          if (!fNode.children.includes(node.id)) fNode.children.push(node.id);
+        }
+        if (node.mid && nodeMap.has(node.mid)) {
+          const mNode = nodeMap.get(node.mid);
+          if (!mNode.children.includes(node.id)) mNode.children.push(node.id);
+        }
       });
 
-      // Calculate total descendant count for each node
+      // Calculate total descendant count for each node (only direct/adopted children via fid/mid, cycle-safe)
       const calcDescendants = (nodeId, visited = new Set()) => {
         if (visited.has(nodeId)) return 0;
         visited.add(nodeId);
@@ -247,6 +253,7 @@
         if (!node) return 0;
         let count = 0;
         node.children.forEach(cid => {
+          if (visited.has(cid)) return;
           count += 1 + calcDescendants(cid, visited);
         });
         return count;

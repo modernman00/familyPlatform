@@ -79,11 +79,7 @@ function writeSwrFeedCache(bootstrap, { posts, hasMore, nextCursor }) {
 
 export function FeedShell({ bootstrap = {} }) {
     const hasBootstrapPosts = Array.isArray(bootstrap.initialPosts);
-    const swrSeed = useMemo(
-        () => (hasBootstrapPosts ? null : readSwrFeedCache(bootstrap)),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        []
-    );
+    const swrSeed = null;
 
     const [profileBootstrap, setProfileBootstrap] = useState(bootstrap);
     const [posts, setPosts] = useState(() => {
@@ -1372,11 +1368,16 @@ export function FeedShell({ bootstrap = {} }) {
                     style={{ borderRadius: '14px', backgroundColor: 'var(--card-bg, #ffffff)' }}
                 >
                     <div className="d-flex align-items-center justify-content-between mb-2 gap-2 flex-wrap">
-                        <div className="d-flex align-items-center gap-2">
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
                             <i className="bi bi-people-fill text-primary" style={{ fontSize: '1rem' }} aria-hidden="true" />
                             <span className="fw-bold small" style={{ fontSize: '0.88rem', color: 'var(--text-main, #0f172a)' }}>
                                 Filter by Person
                             </span>
+                            {Number.isFinite(Number(profileBootstrap?.sameFamilyMemberCount)) && (
+                                <span className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                    ({Number(profileBootstrap.sameFamilyMemberCount)} Family &middot; {Number(profileBootstrap.connectedKinCount || 0)} Connected Kin)
+                                </span>
+                            )}
                         </div>
                         <div className="d-flex align-items-center gap-2">
                             {selfPersonOption && (

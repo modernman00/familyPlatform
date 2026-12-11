@@ -21,10 +21,22 @@ final class AllMembersController extends AllMembersData
     {
         try {
             $uid = (string)($_SESSION['id'] ?? '');
-            $connectedMemberCount = $uid !== '' ? count($this->getAllMembers($uid)) : 0;
+            $allMembers = $uid !== '' ? $this->getAllMembers($uid) : [];
+            $sameFamilyCount = 0;
+            $connectedKinCount = 0;
+            foreach ($allMembers as $m) {
+                $rel = strtolower((string)($m['relationType'] ?? ''));
+                if ($rel === 'family') {
+                    $sameFamilyCount++;
+                } elseif ($rel === 'approved_you' || $rel === 'you_approved') {
+                    $connectedKinCount++;
+                }
+            }
 
             view('member/showMembers', [
-                'connectedMemberCount' => $connectedMemberCount,
+                'connectedMemberCount' => count($allMembers),
+                'sameFamilyCount' => $sameFamilyCount,
+                'connectedKinCount' => $connectedKinCount,
             ]);
         } catch (\Throwable $th) {
             showError($th);
