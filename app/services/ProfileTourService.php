@@ -15,7 +15,7 @@ use Src\Db;
  */
 class ProfileTourService
 {
-    public const PROFILE_TOUR_KEY = 'profile_page_v1';
+    public const PROFILE_TOUR_KEY = 'profile_page_v2';
     public const GUIDED_FIRST_RUN_KEY = 'guided_first_run_v1';
 
     /** @var array<int, string> */

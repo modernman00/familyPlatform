@@ -184,8 +184,12 @@
                     shell.style.removeProperty('display');
                     shell.style.minHeight = '100vh';
                 }
-                if (persist && typeof window.startProfileTour === 'function' && !(window.__FP_PROFILE_TOUR_CONFIG__ && window.__FP_PROFILE_TOUR_CONFIG__.dismissed)) {
-                    setTimeout(function () { window.startProfileTour(0); }, 350);
+                if (persist && !(window.__FP_PROFILE_TOUR_CONFIG__ && window.__FP_PROFILE_TOUR_CONFIG__.dismissed)) {
+                    if (window.profileSpotlightTour && typeof window.profileSpotlightTour.autoStartIfFirstVisit === 'function') {
+                        window.profileSpotlightTour.autoStartIfFirstVisit(350);
+                    } else if (typeof window.startProfileTour === 'function') {
+                        setTimeout(function () { window.startProfileTour(0); }, 350);
+                    }
                 }
                 try { localStorage.setItem(storageKey, '1'); } catch (_) {}
                 if (persist) {
