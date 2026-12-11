@@ -209,6 +209,7 @@ final class ReelsController extends BaseController
             }
 
             $data = $this->membersData();
+            $initialStudioClip = $this->resolveInitialStudioClip($famCode);
             $vParam = strtolower(trim((string)($_GET['v'] ?? '')));
             $envStudio = filter_var($_ENV['FEATURE_REACT_STUDIO'] ?? getenv('FEATURE_REACT_STUDIO') ?: false, FILTER_VALIDATE_BOOLEAN);
             $useReactStudio = $vParam === 'react' || ($vParam !== 'legacy' && $envStudio);
@@ -218,6 +219,7 @@ final class ReelsController extends BaseController
                 'famCode' => $famCode,
                 'csrfToken' => $csrfToken,
                 'initialMode' => 'nle',
+                'initialClip' => $initialStudioClip,
             ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?: '{}';
 
             view('member/family_studio', [
@@ -226,12 +228,65 @@ final class ReelsController extends BaseController
                 'famCode' => $famCode,
                 'useReactStudio' => $useReactStudio,
                 'csrfToken' => $csrfToken,
+                'initialStudioClip' => $initialStudioClip,
                 'studioBootstrapJson' => $studioBootstrapJson,
                 'pageTitle' => 'Family Living Archives Studio | 4K Reel Studio & Video Vault',
             ]);
         } catch (\Throwable $th) {
             showError($th);
         }
+    }
+
+    /**
+     * Resolve an initial playable MP4 clip for Living Archives Studio so the viewport
+     * and media element never boot in an empty "Unable to play media" state.
+     *
+     * @return array{url: string, title: string, isSample: bool, serverPath: string}
+     */
+    private function resolveInitialStudioClip(string $famCode): array
+    {
+        $fallback = [
+            'url' => '/public/media/family-hero.mp4',
+            'title' => 'Family Heritage Sample Reel',
+            'isSample' => true,
+            'serverPath' => '',
+        ];
+
+        $cleanCode = trim($famCode);
+        if ($cleanCode === '') {
+            return $fallback;
+        }
+
+        try {
+            $stmt = Db::connect2()->prepare(
+                "SELECT video_url, caption
+                 FROM family_reels
+                 WHERE famCode = ? AND video_url IS NOT NULL AND video_url != ''
+                 ORDER BY id DESC
+                 LIMIT 1"
+            );
+            $stmt->execute([$cleanCode]);
+            /** @var array<string, mixed>|false $row */
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+            if (is_array($row)) {
+                $url = trim((string)($row['video_url'] ?? ''));
+                $lower = strtolower($url);
+                if ($url !== '' && !str_starts_with($lower, 'javascript:') && !str_starts_with($lower, 'data:')) {
+                    $rawCaption = trim(strip_tags((string)($row['caption'] ?? '')));
+                    $title = $rawCaption !== '' ? mb_substr($rawCaption, 0, 60) : 'Family Reel';
+                    return [
+                        'url' => $url,
+                        'title' => $title,
+                        'isSample' => false,
+                        'serverPath' => $url,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fall back safely to bundled sample reel
+        }
+
+        return $fallback;
     }
 
     /**

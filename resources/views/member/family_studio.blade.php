@@ -793,8 +793,16 @@ function videoStudioPip() {
 </div>
 
 <!-- Hidden Video Elements for Composition (offscreen, not display:none, so browsers decode video frames) -->
-<video id="fvsSourceVideo" playsinline preload="auto" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;"></video>
-<audio id="fvsSourceAudio" preload="auto" style="display:none;"></audio>
+@php
+    $studioClip = is_array($initialStudioClip ?? null) ? $initialStudioClip : [
+        'url' => '/public/media/family-hero.mp4',
+        'title' => 'Family Heritage Sample Reel',
+        'isSample' => true,
+        'serverPath' => '',
+    ];
+@endphp
+<video id="fvsSourceVideo" src="{{ $studioClip['url'] }}" muted playsinline loop preload="auto" crossorigin="anonymous" aria-hidden="true" tabindex="-1" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;"></video>
+<audio id="fvsSourceAudio" preload="auto" aria-hidden="true" style="display:none;"></audio>
 @endif
 @endsection
 
@@ -1237,6 +1245,9 @@ function videoStudioPip() {
         renderAngleList();
     };
 
+    const INITIAL_STUDIO_CLIP = @json($studioClip);
+    let sampleAngleRemoved = false;
+
     window.removeAngle = function(idx) {
         if (idx < 0 || idx >= state.angles.length) return;
         const removed = state.angles.splice(idx, 1)[0];
@@ -1249,7 +1260,7 @@ function videoStudioPip() {
                 removed.videoEl.remove();
             }
         }
-        if (removed && removed.url) {
+        if (removed && removed.url && String(removed.url).startsWith('blob:')) {
             URL.revokeObjectURL(removed.url);
         }
         if (state.angles.length === 0) {
@@ -1272,6 +1283,11 @@ function videoStudioPip() {
     // Direct Local File Handlers (supports up to 4 multi-angle clips)
     window.handleDirectFileSelect = function(input, skipNleBridge = false) {
         if (!input.files || input.files.length === 0) return;
+
+        if (!sampleAngleRemoved && state.angles.length === 1 && state.angles[0].isSample) {
+            sampleAngleRemoved = true;
+            removeAngle(0);
+        }
 
         const remainingSlots = Math.max(0, 4 - state.angles.length);
         const filesToAdd = Array.from(input.files).slice(0, remainingSlots || 4);
@@ -1648,7 +1664,99 @@ function videoStudioPip() {
         });
     });
 
-    // Kick off animation loop
+    function bootstrapInitialStudioClip() {
+        const videoEl = document.getElementById('fvsSourceVideo');
+        if (!videoEl || !INITIAL_STUDIO_CLIP || !INITIAL_STUDIO_CLIP.url) return;
+
+        videoEl.crossOrigin = 'anonymous';
+        videoEl.muted = true;
+        videoEl.loop = true;
+        videoEl.playsInline = true;
+        state.isMuted = true;
+        const muteIcon = document.getElementById('muteIcon');
+        if (muteIcon) muteIcon.className = 'bi bi-volume-mute';
+
+        const angleObj = {
+            file: null,
+            url: INITIAL_STUDIO_CLIP.url,
+            videoEl,
+            name: INITIAL_STUDIO_CLIP.title || 'Family Heritage Sample Reel',
+            duration: 0,
+            isSample: Boolean(INITIAL_STUDIO_CLIP.isSample),
+            serverPath: INITIAL_STUDIO_CLIP.serverPath || ''
+        };
+        state.angles.push(angleObj);
+        state.videoElement = videoEl;
+        let nleSynced = false;
+
+        const syncReadyClip = () => {
+            if (videoEl.duration && !Number.isNaN(videoEl.duration)) {
+                angleObj.duration = videoEl.duration;
+                state.duration = videoEl.duration;
+                updateTimecodeUI();
+            }
+            if (!nleSynced && window.sovereignNleWorkspace && typeof window.sovereignNleWorkspace.attachMediaClip === 'function') {
+                nleSynced = true;
+                window.sovereignNleWorkspace.attachMediaClip({
+                    src: angleObj.url,
+                    mediaEl: videoEl,
+                    title: angleObj.name,
+                    durationSec: angleObj.duration || 8.0,
+                    track: 'V1',
+                    type: 'video'
+                });
+            }
+            const hudEl = document.getElementById('fvsHudStatusText');
+            if (hudEl && !state.isPlaying) {
+                hudEl.textContent = 'READY \u2022 60 FPS';
+            }
+            renderAngleList();
+        };
+
+        const attemptPreviewPlay = () => {
+            if (videoEl.readyState >= 2 && videoEl.paused) {
+                const playPromise = videoEl.play();
+                if (playPromise && typeof playPromise.then === 'function') {
+                    playPromise.then(() => {
+                        state.isPlaying = true;
+                        const playIcon = document.getElementById('playIcon');
+                        const hudEl = document.getElementById('fvsHudStatusText');
+                        if (playIcon) playIcon.className = 'bi bi-pause-fill fs-5';
+                        if (hudEl) hudEl.textContent = 'LIVE PREVIEW \u2022 60 FPS';
+                    }).catch(() => {
+                        if (videoEl.currentTime === 0 && videoEl.duration > 0.1) {
+                            try { videoEl.currentTime = 0.05; } catch (_) {}
+                        }
+                    });
+                }
+            }
+        };
+
+        videoEl.addEventListener('loadedmetadata', syncReadyClip);
+        videoEl.addEventListener('loadeddata', () => {
+            syncReadyClip();
+            attemptPreviewPlay();
+        });
+        videoEl.addEventListener('error', () => {
+            const hudEl = document.getElementById('fvsHudStatusText');
+            if (hudEl) hudEl.textContent = 'STANDBY \u2022 60 FPS';
+        });
+
+        if (!videoEl.getAttribute('src')) {
+            videoEl.src = angleObj.url;
+            videoEl.load();
+        }
+        if (videoEl.readyState >= 1) {
+            syncReadyClip();
+        }
+        if (videoEl.readyState >= 2) {
+            attemptPreviewPlay();
+        }
+        renderAngleList();
+    }
+
+    // Kick off studio sample/reel bootstrap and animation loop
+    bootstrapInitialStudioClip();
     renderFrame();
 })();
 </script>
