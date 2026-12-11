@@ -498,7 +498,7 @@
         <div class="display-5 fw-bold mb-2" style="color: #a31621;">&pound;0 <span class="fs-5 fw-normal text-secondary">/ forever</span></div>
         <p class="text-secondary mb-4">Create your private family tree, invite relatives across generations, share photos and stories, and plan reunions at no cost.</p>
         <div class="d-flex flex-wrap justify-content-center gap-3">
-          <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Private by Default</span>
+          <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Configurable Privacy Controls</span>
           <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Unlimited Family Members</span>
           <span class="badge bg-white text-dark border px-3 py-2 rounded-pill"><i class="bi bi-check-circle-fill text-success me-1"></i>Zero Ad-Tracking</span>
         </div>

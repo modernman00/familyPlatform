@@ -390,8 +390,8 @@
                                 <i class="fas fa-shield-halved fs-5"></i>
                             </div>
                             <div>
-                                <h6 class="text-white fw-bold mb-0" style="font-size: 0.95rem;">100% Private &amp; Zero Ad-Tracking</h6>
-                                <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Your family stories, photos, and messages are strictly confidential.</p>
+                                <h6 class="text-white fw-bold mb-0" style="font-size: 0.95rem;">Private Family Circles &amp; Zero Ad-Tracking</h6>
+                                <p class="small text-secondary mb-0" style="color: #cbd5e1 !important;">Your family tree, posts, and messages stay within your approved circles, with configurable profile visibility and zero third-party ads.</p>
                             </div>
                         </div>
 

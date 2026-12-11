@@ -55,7 +55,7 @@
             </div>
             <div class="alert alert-light border mt-4 mb-0 d-flex flex-wrap gap-3 align-items-center justify-content-between">
               <div class="small text-secondary">
-                <strong class="text-dark">Eligibility &amp; Pricing:</strong> FamilyPlatform is <strong>completely free (&pound;0 forever)</strong> and <strong>private by default</strong> (new profiles default to <em>Family Only</em> with emails hidden from directory listings). You must be <strong>13 or over</strong> to register an independent account; children under 13 may only join via a parent-managed <strong>Family PIN</strong>.
+                <strong class="text-dark">Eligibility &amp; Pricing:</strong> FamilyPlatform is <strong>completely free (&pound;0 forever)</strong> with <strong>zero third-party ad tracking</strong> and configurable profile visibility (<em>Public</em>, <em>Family Only</em>, or <em>Private</em> in Account Settings, with emails and phone numbers always hidden from directory listings). You must be <strong>13 or over</strong> to register an independent account; children under 13 may only join via a parent-managed <strong>Family PIN</strong>.
               </div>
             </div>
           </div>

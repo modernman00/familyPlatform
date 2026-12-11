@@ -53,8 +53,8 @@
       <p>Your family&rsquo;s photos, stories, and personal details belong strictly to you. We do <strong>not</strong> sell your personal data, we do <strong>not</strong> display third-party advertisements, and we do <strong>not</strong> share your personal information with third parties for marketing purposes.</p>
       <p>We only disclose data where strictly necessary to trusted infrastructure sub-processors (such as encrypted hosting and transactional email delivery) bound by data processing agreements, or where required by UK law.</p>
 
-      <h2>5. Default Privacy &amp; Directory Controls</h2>
-      <p>New member profiles default to <strong>Family Only</strong> visibility and are hidden from public directory discovery unless you explicitly opt in via <strong>Account Settings &rarr; Privacy &amp; Security</strong>. Your personal email address and phone number are never displayed to other members in the directory.</p>
+      <h2>5. Profile Visibility &amp; Directory Controls</h2>
+      <p>Your family tree, posts, photos, and messages are restricted to your approved family circles. You control whether other verified members can discover your profile in Explore Network using <strong>Profile Visibility</strong> (<em>Public</em>, <em>Family Only</em>, or <em>Private</em>) and the <strong>Show My Profile</strong> toggle in <strong>Account Settings &rarr; Privacy &amp; Security</strong>. Even when your profile is discoverable, your personal email address and phone number are never displayed to other members in the directory.</p>
 
       <h2>6. Cookies &amp; Session Storage</h2>
       <p>We use strictly necessary cookies and local storage to keep you signed in securely, protect forms against Cross-Site Request Forgery (CSRF), and remember your language or display preferences. We do not use third-party advertising or cross-site tracking cookies.</p>

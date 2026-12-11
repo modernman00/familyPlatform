@@ -110,8 +110,8 @@ foreach (['Standard 19', 'Noah Brooks', 'HMAC-SHA256', 'HMAC VERIFIED', '01b0c1c
         exit(1);
     }
 }
-if (!str_contains($playbook, 'PRIVATE BY DEFAULT')) {
-    echo "  ❌ FAILED: playbook.blade.php missing 'PRIVATE BY DEFAULT'\n";
+if (!str_contains($playbook, 'USER-CONTROLLED')) {
+    echo "  ❌ FAILED: playbook.blade.php missing 'USER-CONTROLLED'\n";
     exit(1);
 }
 

@@ -380,6 +380,13 @@ export function PrivacyTab({
                         <option value="Private">Private</option>
                     </select>
                     <div className={styles.formHelp}>
+                        {profileVisibility === 'Public'
+                            ? 'Public: Verified members can discover your profile in Explore Network, while your family tree, private posts, email, and phone number remain protected.'
+                            : profileVisibility === 'Private'
+                                ? 'Private: Your profile is hidden from Explore Network directory discovery; only your approved family circle can interact with your shared updates.'
+                                : 'Family Only: Your profile is visible only within your approved family circles and hidden from wider directory browsing.'}
+                    </div>
+                    <div className={styles.formHelp}>
                         Want to hide updates from specific relatives instead? Customise per-member visibility silently in{' '}
                         <a
                             href="#memberRestrictionCard"

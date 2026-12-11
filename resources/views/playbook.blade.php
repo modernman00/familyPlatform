@@ -96,7 +96,7 @@
                         <i class="fas fa-book-open me-1"></i> FamilyPlatform User Guide
                     </span>
                     <span class="badge bg-light text-secondary border border-slate-200 fw-bold px-3 py-2 rounded-pill">
-                        <i class="fas fa-lock me-1"></i> Private by Default &bull; Zero Ads
+                        <i class="fas fa-lock me-1"></i> Private Family Circles &bull; Zero Ads
                     </span>
                     <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold px-3 py-2 rounded-pill">
                         <i class="fas fa-check-circle me-1"></i> Completely Free for Families
@@ -367,10 +367,10 @@
 
                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
                             <div class="d-flex align-items-center justify-content-between mb-1">
-                                <strong class="text-slate-900 small">5. Private by Default &amp; Opt-In Directory Discovery</strong>
-                                <span class="badge bg-primary text-white rounded-pill px-2 py-1"><i class="fas fa-lock me-1"></i>PRIVATE BY DEFAULT</span>
+                                <strong class="text-slate-900 small">5. Profile Visibility &amp; Directory Discovery Controls</strong>
+                                <span class="badge bg-primary text-white rounded-pill px-2 py-1"><i class="fas fa-sliders-h me-1"></i>USER-CONTROLLED</span>
                             </div>
-                            <p class="text-slate-500 small mb-0">All newly registered members default to Family Only profile visibility and are hidden from the public directory. Personal email addresses and phone numbers are never shown to other members in the directory. You can opt in to public discovery anytime in Account Settings &rarr; Privacy &amp; Security.</p>
+                            <p class="text-slate-500 small mb-0">Family trees, posts, and messages stay within your approved family circles. You control whether your profile is discoverable in Explore Network via Profile Visibility (Public, Family Only, or Private) and the Show My Profile toggle in Account Settings &rarr; Privacy &amp; Security. Personal email addresses and phone numbers are never shown to other members in the directory.</p>
                         </div>
 
                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">
