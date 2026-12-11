@@ -13,7 +13,7 @@
 
 'use strict';
 
-const SW_VERSION = 'build-484936eb'; // bumped to flush stale mobile PWA bundles for @mention & composer reliability
+const SW_VERSION = 'build-6fa426bf'; // bumped to flush stale mobile PWA bundles and enforce strict logout cache purge
 const STATIC_CACHE = `fp-static-${SW_VERSION}`;
 const DYNAMIC_CACHE = `fp-dynamic-${SW_VERSION}`;
 const IMAGE_CACHE = `fp-images-${SW_VERSION}`;
@@ -704,9 +704,17 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   }
 
-  // Marcus's SecOps Logout Cache Purge
+  // Marcus's SecOps Logout Cache Purge: remove all dynamic HTML & user-scoped image caches
   if (event.data?.action === 'clearUserCache') {
-    console.log('[SW] Purging dynamic user caches upon logout');
-    caches.delete(DYNAMIC_CACHE);
+    console.log('[SW] Purging dynamic and private image user caches upon logout');
+    event.waitUntil(
+      caches.keys().then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k === DYNAMIC_CACHE || k === IMAGE_CACHE || k.startsWith('fp-dynamic-') || k.startsWith('fp-images-'))
+            .map((k) => caches.delete(k))
+        )
+      )
+    );
   }
 });

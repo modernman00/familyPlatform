@@ -43,8 +43,8 @@
                 <button type="button" class="btn btn-sm omni-filter-chip" data-filter="posts" title="Filter by family feed posts and stories">
                     <i class="bi bi-chat-heart-fill me-1 text-primary"></i><span>Posts</span>
                 </button>
-                <button type="button" class="btn btn-sm omni-filter-chip" data-filter="events" title="Filter by upcoming family events and calendar">
-                    <i class="bi bi-calendar-event me-1 text-success"></i><span>Events</span>
+                <button type="button" class="btn btn-sm omni-filter-chip" data-filter="events" title="Filter search results by event posts">
+                    <i class="bi bi-calendar-event me-1 text-success"></i><span>Event posts</span>
                 </button>
                 <button type="button" class="btn btn-sm omni-filter-chip" data-filter="reels" title="Filter by family video reels">
                     <i class="bi bi-camera-reels-fill me-1 text-purple"></i><span>Reels</span>
@@ -1152,7 +1152,7 @@ body.dark-mode .omni-kbd {
             { key: 'journals', label: 'Family Journals', icon: 'bi-journal-bookmark-fill', items: cats.journals || [] },
             { key: 'members', label: 'Family Members', icon: 'bi-people-fill', items: cats.members || [] },
             { key: 'posts', label: 'Timeline Updates', icon: 'bi-chat-left-quote-fill', items: cats.posts || [] },
-            { key: 'events', label: 'Events & Celebrations', icon: 'bi-calendar-event-fill', items: cats.events || [] },
+            { key: 'events', label: 'Event Posts', icon: 'bi-calendar-event-fill', items: cats.events || [] },
             { key: 'reels', label: 'Family Video Reels', icon: 'bi-camera-reels-fill', items: cats.reels || [] }
         ];
 

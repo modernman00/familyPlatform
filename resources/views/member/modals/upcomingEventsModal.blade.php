@@ -181,7 +181,7 @@ html.dark-mode #allUpcomingEventsModal .input-group .form-control {
                         <div>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <h4 class="modal-title fw-bold mb-0" id="allUpcomingEventsModalLabel" style="color: var(--text-color, #0f172a); font-size: 1.35rem; letter-spacing: -0.01em;">
-                                    Upcoming Family Events
+                                    Family Calendar
                                 </h4>
                                 <span class="badge rounded-pill px-2.5 py-1 fw-bold" style="background: rgba(163, 22, 33, 0.12); color: var(--primary-color, #a31621); font-size: 0.75rem;">
                                     Next 3 Months
@@ -603,8 +603,12 @@ function allUpcomingEventsModal() {
         async loadUpcomingEvents() {
             this.isLoading = true;
             try {
-                const res = await axios.get('/member/events/upcoming3Months');
-                const raw = res?.data?.message || res?.data?.data || res?.data?.msg || [];
+                const resp = await fetch('/member/events/upcoming3Months', {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin'
+                });
+                const json = await resp.json();
+                const raw = json?.message || json?.data || json?.msg || [];
                 this.events = Array.isArray(raw) ? raw : [];
             } catch (err) {
                 console.error('[UpcomingEventsModal] Failed to load 3-month schedule:', err);
@@ -763,9 +767,12 @@ function allUpcomingEventsModal() {
 
             try {
                 const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                await axios.delete(`/member/profilePage/event/${eventNo}`, {
-                    headers: { 'X-CSRF-Token': token, 'X-XSRF-TOKEN': token }
+                const delResp = await fetch(`/member/profilePage/event/${eventNo}`, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-Token': token, 'X-XSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin'
                 });
+                if (!delResp.ok) throw new Error('Delete failed');
                 
                 this.events = this.events.filter(ev => String(ev.no) !== String(eventNo));
                 window.dispatchEvent(new CustomEvent('event-deleted', { detail: { eventNo } }));
@@ -801,9 +808,14 @@ function allUpcomingEventsModal() {
                 const payload = new URLSearchParams();
                 if (token) payload.append('token', token);
 
-                const res = await axios.post(`/member/profilePage/event/${event.no}/upgrade-party`, payload, {
-                    headers: { 'X-CSRF-Token': token, 'X-XSRF-TOKEN': token }
+                const upResp = await fetch(`/member/profilePage/event/${event.no}/upgrade-party`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-Token': token, 'X-XSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                    body: payload,
+                    credentials: 'same-origin'
                 });
+                const upJson = await upResp.json();
+                const res = { data: upJson };
 
                 const bridgeData = res?.data?.token || {};
                 Object.assign(event, {

@@ -63,7 +63,10 @@ if (createEventModalEl) {
             scoutLocationAutocomplete.close();
         }
         const proxMode = id('proximityModeSelect');
-        if (proxMode) proxMode.value = 'all_family';
+        if (proxMode) {
+            const hasAllFamily = Array.from(proxMode.options).some((o) => o.value === 'all_family');
+            proxMode.value = hasAllFamily ? 'all_family' : 'no_notify';
+        }
         const targetRad = id('targetRadiusMilesSelect');
         if (targetRad) {
             targetRad.value = '25';
@@ -71,11 +74,16 @@ if (createEventModalEl) {
         }
         const scoutArea = id('scoutResultsArea');
         if (scoutArea) scoutArea.classList.add('d-none');
+        const isCalendarOnly = proxMode && proxMode.value === 'no_notify';
         const proxNote = id('proximityAudienceNote');
-        if (proxNote) proxNote.innerHTML = '<i class="bi bi-info-circle me-1"></i><span>All registered family members will receive notifications for this event.</span>';
+        if (proxNote) {
+            proxNote.innerHTML = isCalendarOnly
+                ? '<i class="bi bi-eye-slash me-1"></i><span>Saved to your Family Calendar without sending email or push alerts to relatives.</span>'
+                : '<i class="bi bi-info-circle me-1"></i><span>All registered family members will receive notifications for this event.</span>';
+        }
         const proxBadge = id('proximityBadgePreview');
         if (proxBadge) {
-            proxBadge.textContent = 'All Family';
+            proxBadge.textContent = isCalendarOnly ? 'Calendar Only' : 'All Family';
             proxBadge.className = 'badge rounded-pill bg-light text-secondary border px-2 py-1';
         }
     });
@@ -88,7 +96,7 @@ if (eventTypeSelect) {
         const partyToggle = id('enablePartyPlatformToggle');
         if (!partyToggle) return;
         const studioTypes = ['Party', 'Wedding', 'Reunion', 'House_warming', 'Graduation'];
-        if (studioTypes.includes(ev.target.value)) {
+        if (studioTypes.includes(ev.target.value) && (!proximityModeSelect || proximityModeSelect.value !== 'no_notify')) {
             partyToggle.checked = true;
         }
     });
@@ -103,6 +111,21 @@ const eventLocationInput = id('eventLocation');
 
 const updateProximityPreview = async () => {
     if (!proximityModeSelect) return;
+    if (proximityModeSelect.value === 'no_notify') {
+        const partyToggle = id('enablePartyPlatformToggle');
+        if (partyToggle) partyToggle.checked = false;
+        if (targetRadiusSelect) {
+            targetRadiusSelect.disabled = true;
+        }
+        if (proximityBadgePreview) {
+            proximityBadgePreview.textContent = 'Calendar Only';
+            proximityBadgePreview.className = 'badge rounded-pill bg-secondary-subtle text-secondary border px-2 py-1';
+        }
+        if (proximityAudienceNote) {
+            proximityAudienceNote.innerHTML = '<i class="bi bi-eye-slash me-1"></i><span>Saved to your Family Calendar without sending email or push alerts to relatives.</span>';
+        }
+        return;
+    }
     const isProximity = proximityModeSelect.value === 'proximity_only';
     if (targetRadiusSelect) {
         targetRadiusSelect.disabled = !isProximity;
@@ -361,15 +384,19 @@ const formatEventDate = (dateStr) => {
     return `${weekday} ${day}${suffix} of ${month} ${date.getFullYear()}`;
 };
 
-// Mirrors rightColumn.blade.php's dateDifferenceInt()/number2word() -> "Today"/"Tomorrow"/"in N Days"
+// Mirrors UserTimezoneService::formatRelativeDayLabel() -> "Today"/"Tomorrow"/"in N Days"
 const dateDifferenceLabel = (dateStr) => {
     if (!dateStr) return '';
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const target = new Date(`${dateStr}T00:00:00`);
-    if (isNaN(target)) return '';
-    const diffDays = Math.round((target - today) / 86400000);
+    const match = String(dateStr).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (!match) return '';
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const targetUtc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    const diffDays = Math.round((targetUtc - todayUtc) / 86400000);
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Tomorrow';
+    if (diffDays === -1) return 'Yesterday';
+    if (diffDays < 0) return `${Math.abs(diffDays)} days ago`;
     return `in ${diffDays} Days`;
 };
 
@@ -468,17 +495,24 @@ const process = async (e) => {
             return;
         }
 
-        // POST data to create the event and notification in parallel
-        const [eventResponse, notificationResponse] = await Promise.all([
-            axios.post("/member/profilePage/event", eventFormEntries, options),
-            axios.post('/member/notification/event', eventFormEntries, options)
-        ]);
+        const isNoNotify = Boolean(proximityModeEl && proximityModeEl.value === 'no_notify');
+        let eventResponse;
+        let notificationResponse = null;
+        if (isNoNotify) {
+            eventResponse = await axios.post("/member/profilePage/event", eventFormEntries, options);
+        } else {
+            // POST data to create the event and notification in parallel
+            [eventResponse, notificationResponse] = await Promise.all([
+                axios.post("/member/profilePage/event", eventFormEntries, options),
+                axios.post('/member/notification/event', eventFormEntries, options)
+            ]);
+        }
 
         // Extract and get notificationNo from the responses
-        const { message: notificationNo } = notificationResponse.data || {};
+        const { message: notificationNo } = notificationResponse?.data || {};
 
         // update all members of similar famcode on their UIs using Pusher
-        if (notificationNo) {
+        if (!isNoNotify && notificationNo) {
             axios.get(`/member/notification/event?notificationNo=${notificationNo}`);
         }
 
@@ -558,7 +592,9 @@ const process = async (e) => {
                 toast: true,
                 position: 'top-end',
                 icon: 'success',
-                title: 'Event created successfully',
+                title: isNoNotify
+                    ? 'Event saved to Family Calendar (no notifications sent)'
+                    : 'Event created successfully',
                 showConfirmButton: false,
                 timer: 3000
             });

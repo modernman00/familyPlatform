@@ -268,16 +268,49 @@
         </div>
 
         @if(empty($data))
-            <!-- Empty State -->
-            <div class="empty-gallery-card shadow-sm my-5">
+            <!-- Empty State (Permission-Aware) -->
+            <div class="empty-gallery-card shadow-sm my-5" id="emptyGalleryState">
                 <div class="mb-3">
-                    <i class="bi bi-camera" style="font-size: 4rem; color: var(--primary-color); opacity: 0.6;"></i>
+                    <i class="bi bi-camera" style="font-size: 4rem; color: var(--primary-color); opacity: 0.6;" aria-hidden="true"></i>
                 </div>
-                <h4 class="fw-bold mb-2">No photos in this gallery yet</h4>
-                <p class="mb-4">Photos attached to your published family posts will automatically appear here.</p>
-                <a href="/profilePage" class="btn btn-primary px-4 py-2" style="border-radius: 20px; background: var(--primary-color); border: none;">
-                    <i class="bi bi-pencil-square me-2"></i>Create a Post
-                </a>
+                @if(!empty($isOwner) && !empty($isPendingApproval))
+                    <h4 class="fw-bold mb-2">Your gallery is waiting for family approval</h4>
+                    <p class="mb-4 mx-auto" style="max-width: 520px;">
+                        Once a family organiser approves your join request, you can share photos and choose who sees them (All Family, Specific Relatives, or Private).
+                    </p>
+                    <a href="/profilePage" class="btn btn-primary px-4 py-2 d-inline-flex align-items-center justify-content-center" style="min-height: 44px; border-radius: 20px; background: var(--primary-color); border: none;">
+                        <i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Return to Dashboard
+                    </a>
+                @elseif(!empty($isOwner))
+                    <h4 class="fw-bold mb-2">No photos in your gallery yet</h4>
+                    <p class="mb-2 mx-auto" style="max-width: 540px;">
+                        Share a photo from the composer — you can choose your family circle, sharing settings, and manage who sees your posts in Privacy settings.
+                    </p>
+                    <p class="small text-muted mb-4 mx-auto" style="max-width: 540px;">
+                        Photos attached to your published family posts will automatically appear here.
+                    </p>
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        <a href="/profilePage?compose=photo" class="btn btn-primary px-4 py-2 d-inline-flex align-items-center justify-content-center" style="min-height: 44px; border-radius: 20px; background: var(--primary-color); border: none;">
+                            <i class="bi bi-camera-fill me-2" aria-hidden="true"></i>Share a photo
+                        </a>
+                        <a href="/profilePage" class="btn btn-outline-secondary px-4 py-2 d-inline-flex align-items-center justify-content-center" style="min-height: 44px; border-radius: 20px;">
+                            Back to Family Feed
+                        </a>
+                    </div>
+                @else
+                    <h4 class="fw-bold mb-2">No photos in this gallery yet</h4>
+                    <p class="mb-4 mx-auto" style="max-width: 520px;">
+                        This relative hasn't shared any gallery photos with your audience yet.
+                    </p>
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        <a href="/profilePage?compose=photo" class="btn btn-primary px-4 py-2 d-inline-flex align-items-center justify-content-center" style="min-height: 44px; border-radius: 20px; background: var(--primary-color); border: none;">
+                            <i class="bi bi-camera-fill me-2" aria-hidden="true"></i>Share a photo to your feed
+                        </a>
+                        <a href="/profilePage" class="btn btn-outline-secondary px-4 py-2 d-inline-flex align-items-center justify-content-center" style="min-height: 44px; border-radius: 20px;">
+                            Back to Family Feed
+                        </a>
+                    </div>
+                @endif
             </div>
         @else
             @if(!empty($isOwner))

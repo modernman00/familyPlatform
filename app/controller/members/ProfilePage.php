@@ -944,6 +944,14 @@ final class ProfilePage extends ProcessImg
             $singleCust = new SingleCustomerData();
             $memberInfo = $singleCust->getCustomerData($targetId, ['personal', 'profilePics']);
 
+            $isPendingApproval = false;
+            try {
+                $approvalSvc = new \App\service\FamilyCodeApprovalService(\Src\Db::connect2());
+                $isPendingApproval = ($approvalSvc->getUserPendingRequest($id) !== null);
+            } catch (\Throwable $_) {
+                $isPendingApproval = false;
+            }
+
             \App\controller\BaseController::viewWithCsp('member/images', [
                 'data' => $paginatedImages,
                 'total' => $total,
@@ -951,6 +959,7 @@ final class ProfilePage extends ProcessImg
                 'totalPages' => $totalPages,
                 'member' => $memberInfo,
                 'isOwner' => ($targetId === $id),
+                'isPendingApproval' => $isPendingApproval,
             ]);
         } catch (\Throwable $th) {
             showError($th);

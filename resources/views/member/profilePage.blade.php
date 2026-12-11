@@ -156,6 +156,20 @@
             });
         });
 
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('compose') === 'photo') {
+                    const postModalEl = document.getElementById('postModal');
+                    if (postModalEl && window.bootstrap?.Modal) {
+                        setTimeout(() => {
+                            window.bootstrap.Modal.getOrCreateInstance(postModalEl).show();
+                        }, 180);
+                    }
+                }
+            } catch (_) {}
+        });
+
         window.appUrl = "{{ $_ENV['MIX_APP_URL'] ?? getenv('MIX_APP_URL') ?: ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '') }}";
         window.__FP_PROFILE_TOUR_CONFIG__ = {
             dismissed: @json((bool)($profileTourDismissed ?? false)),

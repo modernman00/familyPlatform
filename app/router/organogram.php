@@ -2,7 +2,7 @@
 
 $router->map('GET', '/getSingleMemberData', 'App\model\SingleCustomerData@getCustomerData', 'getSingleMemberData');
 
-$router->map('GET', '/organogram/[a:id]', 'App\controller\members\Organogram@index', 'App\controller\members\Organogram@index', 'MEMBERS_ORGANOGRAM');
+$router->map('GET', '/organogram/[*:id]', 'App\controller\members\Organogram@index', 'App\controller\members\Organogram@index', 'MEMBERS_ORGANOGRAM');
 $router->map('GET', '/organogram', 'App\controller\members\Organogram@index', 'App\controller\members\Organogram@index_default', 'MEMBERS_ORGANOGRAM_DEFAULT');
 
 $router->map('GET', '/familyStudio/[a:id]', 'App\controller\members\Organogram@familyStudio', 'App\controller\members\Organogram@familyStudio', 'MEMBERS_FAMILY_STUDIO');

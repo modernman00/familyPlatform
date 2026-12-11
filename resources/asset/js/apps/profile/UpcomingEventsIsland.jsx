@@ -269,7 +269,7 @@ export function UpcomingEventsIsland({ bootstrap = {} }) {
                             className="h5 mb-0 fw-bold ev-widget-heading text-truncate"
                             style={{ color: 'var(--text-color)', fontSize: '1.02rem', lineHeight: 1.25, letterSpacing: '-0.01em' }}
                         >
-                            Upcoming Events
+                            Family Calendar
                         </h3>
                     </div>
 
@@ -284,7 +284,7 @@ export function UpcomingEventsIsland({ bootstrap = {} }) {
                         }}
                         data-bs-toggle="modal"
                         data-bs-target="#allUpcomingEventsModal"
-                        aria-label="See All"
+                        aria-label="Open Family Calendar (See All)"
                     >
                         <span>See All</span> <i className="bi bi-chevron-right" style={{ fontSize: '0.7rem' }} />
                     </button>

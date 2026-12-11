@@ -320,6 +320,8 @@ class FeedRepository
             if ($filter === 'tagged') {
                 $query .= " AND EXISTS (SELECT 1 FROM post_tags pt_filter WHERE pt_filter.post_no = post.post_no AND pt_filter.user_id = ?)";
                 $params[] = $userId;
+            } elseif ($filter === 'events') {
+                $query .= " AND (post.postMessage LIKE '%#event%' OR post.postMessage LIKE '%#birthday%' OR post.postMessage LIKE '%#anniversary%' OR post.postMessage LIKE '%#reunion%' OR post.postMessage LIKE '%#celebration%' OR post.postMessage LIKE '%#party%' OR post.postMessage LIKE '%Family Event%')";
             }
 
             if ($personId !== null && $personId !== '') {
@@ -559,6 +561,8 @@ class FeedRepository
             if ($filter === 'tagged') {
                 $query .= " AND EXISTS (SELECT 1 FROM post_tags pt_filter WHERE pt_filter.post_no = post.post_no AND pt_filter.user_id = ?)";
                 $params[] = $userId;
+            } elseif ($filter === 'events') {
+                $query .= " AND (post.postMessage LIKE '%#event%' OR post.postMessage LIKE '%#birthday%' OR post.postMessage LIKE '%#anniversary%' OR post.postMessage LIKE '%#reunion%' OR post.postMessage LIKE '%#celebration%' OR post.postMessage LIKE '%#party%' OR post.postMessage LIKE '%Family Event%')";
             }
 
             if ($personId !== null && $personId !== '') {

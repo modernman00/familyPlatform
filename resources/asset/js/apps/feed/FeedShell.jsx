@@ -222,6 +222,7 @@ export function FeedShell({ bootstrap = {} }) {
             params.set('offset', String(offset));
         }
         if (filter === 'tagged') params.set('filter', 'tagged');
+        if (filter === 'events') params.set('filter', 'events');
         if (personId) params.set('person_id', String(personId));
         return `/post/getAllPostCommentByFamCode?${params.toString()}`;
     }, [streamFilter, hashtagFilter, personFilter]);
@@ -1167,8 +1168,8 @@ export function FeedShell({ bootstrap = {} }) {
                 </div>
             )}
 
-            {/* Active Tagged With You Stream Banner */}
-            {streamFilter === 'tagged' && !hashtagFilter && !personFilter && (
+            {/* Active Tagged With You / Event Posts Stream Banner */}
+            {(streamFilter === 'tagged' || streamFilter === 'events') && !hashtagFilter && !personFilter && (
                 <div
                     className="card border-0 shadow-sm mb-4 p-3"
                     style={{
@@ -1183,21 +1184,36 @@ export function FeedShell({ bootstrap = {} }) {
                                 className="badge rounded-pill text-white px-3 py-1 shadow-xs"
                                 style={{ background: '#a31621', fontSize: '0.88rem', letterSpacing: '0.3px' }}
                             >
-                                <i className="bi bi-tag-fill me-1" aria-hidden="true" />
-                                Tagged With You
+                                <i className={`bi ${streamFilter === 'events' ? 'bi-calendar2-event-fill' : 'bi-tag-fill'} me-1`} aria-hidden="true" />
+                                {streamFilter === 'events' ? 'Event posts' : 'Tagged With You'}
                             </span>
                             <span className="fw-bold small" style={{ fontSize: '0.9rem', color: '#0f172a' }}>
-                                Your Living Heritage Scrapbook
+                                {streamFilter === 'events'
+                                    ? 'Feed posts about family gatherings & milestones'
+                                    : 'Your Living Heritage Scrapbook'}
                             </span>
                         </div>
-                        <button
-                            type="button"
-                            className="btn btn-sm btn-outline-dark rounded-pill px-3 py-1 d-inline-flex align-items-center gap-1"
-                            onClick={() => handleStreamChange('all')}
-                            style={{ fontSize: '0.82rem', fontWeight: 600, minHeight: '44px' }}
-                        >
-                            <i className="bi bi-arrow-left-circle-fill" aria-hidden="true" /> Show All Memories
-                        </button>
+                        <div className="d-flex align-items-center gap-2">
+                            {streamFilter === 'events' && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-primary rounded-pill px-3 py-1 d-inline-flex align-items-center gap-1"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#allUpcomingEventsModal"
+                                    style={{ fontSize: '0.82rem', fontWeight: 600, minHeight: '44px' }}
+                                >
+                                    <i className="bi bi-calendar-week" aria-hidden="true" /> Open Family Calendar
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-outline-dark rounded-pill px-3 py-1 d-inline-flex align-items-center gap-1"
+                                onClick={() => handleStreamChange('all')}
+                                style={{ fontSize: '0.82rem', fontWeight: 600, minHeight: '44px' }}
+                            >
+                                <i className="bi bi-arrow-left-circle-fill" aria-hidden="true" /> Show All Memories
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -1242,7 +1258,7 @@ export function FeedShell({ bootstrap = {} }) {
             {/* Feed Stream Selector Tabs (All Posts vs Tagged With You) */}
             <div className="feed-tabs-container mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <div
-                    className="btn-group p-1 rounded-pill bg-light border shadow-2xs"
+                    className="btn-group p-1 rounded-4 bg-light border shadow-2xs flex-wrap"
                     role="tablist"
                     aria-label="Feed memory stream tabs"
                 >
@@ -1274,8 +1290,38 @@ export function FeedShell({ bootstrap = {} }) {
                             {taggedPostsCount}
                         </span>
                     </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={streamFilter === 'events' && !hashtagFilter && !personFilter}
+                        className={`btn btn-sm rounded-pill px-3 py-1 fw-semibold transition-all d-inline-flex align-items-center gap-1 ${streamFilter === 'events' && !hashtagFilter && !personFilter ? 'btn-primary text-white shadow-xs' : 'text-muted border-0 bg-transparent'}`}
+                        onClick={() => handleStreamChange('events')}
+                        title="Filter feed to Event posts (open Family Calendar in the sidebar for scheduled dates)"
+                        style={{ fontSize: '0.82rem', whiteSpace: 'nowrap', flexShrink: 0, minHeight: '44px' }}
+                    >
+                        <i className="bi bi-calendar2-event me-1" aria-hidden="true" />
+                        <span>Event posts</span>
+                    </button>
                 </div>
                 <div className="d-flex align-items-center gap-2 ms-auto flex-wrap">
+                    <button
+                        type="button"
+                        className="btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1 border shadow-2xs"
+                        data-bs-toggle="modal"
+                        data-bs-target="#allUpcomingEventsModal"
+                        title="Open the shared Family Calendar"
+                        style={{
+                            fontSize: '0.82rem',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                            minHeight: '44px',
+                            backgroundColor: 'var(--card-bg, #ffffff)',
+                            color: 'var(--text-main, #0f172a)',
+                        }}
+                    >
+                        <i className="bi bi-calendar-week text-danger" aria-hidden="true" />
+                        <span>Family Calendar</span>
+                    </button>
                     {streamFilter === 'tagged' && !personFilter && (
                         <span className="text-muted" style={{ fontSize: '0.875rem' }}>
                             Showing memories featuring you
@@ -1614,7 +1660,9 @@ export function FeedShell({ bootstrap = {} }) {
                             ? `No memories tagged #${hashtagFilter} yet`
                             : (personFilter
                                 ? `No memories featuring ${personFilter.name} yet`
-                                : (streamFilter === 'tagged' ? 'No tagged memories yet' : 'No family posts yet'))}
+                                : (streamFilter === 'tagged'
+                                    ? 'No tagged memories yet'
+                                    : (streamFilter === 'events' ? 'No event posts yet' : 'No family posts yet')))}
                     </h5>
                     <p className="text-muted mb-3">
                         {hashtagFilter
@@ -1623,7 +1671,9 @@ export function FeedShell({ bootstrap = {} }) {
                                 ? `Return to the full family stream or share a memory with ${personFilter.name}.`
                                 : (streamFilter === 'tagged'
                                     ? 'When relatives tag you in stories or milestone photos, they will appear in this personal scrapbook.'
-                                    : 'Share the first memory or event with your family above!'))}
+                                    : (streamFilter === 'events'
+                                        ? 'No celebration or event posts match yet. Check the Family Calendar for upcoming dates or share a family event post.'
+                                        : 'Share the first memory or event with your family above!')))}
                     </p>
                     {(hashtagFilter || personFilter) ? (
                         <div>

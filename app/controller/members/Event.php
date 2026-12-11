@@ -8,6 +8,7 @@ use App\model\{EmailData, AllMembersData};
 use App\services\ActivityProximityService;
 use App\services\NotificationOrchestrator;
 use App\services\PartyPlatformBridgeService;
+use App\services\UserTimezoneService;
 use Src\CheckToken;
 use Src\Exceptions\ForbiddenException;
 use Src\Exceptions\ValidationException;
@@ -140,6 +141,17 @@ final class Event extends AllMembersData
             $cleanData = LoginUtility::getSanitisedInputData($_POST);
             $cleanData['id'] = checkInput(data: $_SESSION['id']);
             $id = is_scalar($cleanData['id']) ? (string)$cleanData['id'] : '';
+
+            // Permission-aware silent save: never dispatch notifications when 'no_notify' is chosen
+            // or when the member's family join request is still pending approval.
+            $proximityMode = (string)($cleanData['proximity_mode'] ?? 'all_family');
+            $isNoNotify = ($proximityMode === 'no_notify') || !empty($cleanData['no_notify']);
+            $isPendingApproval = !empty($_SESSION['is_pending_approval'])
+                || (isset($_SESSION['is_approved']) && (int)$_SESSION['is_approved'] === 0);
+            if ($isNoNotify || $isPendingApproval) {
+                msgSuccess(code: 200, msg: '0');
+                return;
+            }
 
             // GET THE SENDER'S NAME 
             $senderName = self::getSenderName();
@@ -455,23 +467,14 @@ final class Event extends AllMembersData
             $famCodes = $_SESSION['famCodes'] ?? ($famCode !== '' ? [$famCode] : []);
 
             $events = allMembersData::getUpcomingEventsForMonths($famCodes, 3);
+            /** @var list<array<string, mixed>> $enriched */
             $enriched = [];
 
             foreach ($events as $event) {
                 $rawDate = (string)($event['eventDate'] ?? '');
-                $dateDiff = $rawDate !== '' ? dateDifferenceInt(date('Y-m-d'), $rawDate) : 0;
-                if ($dateDiff < 0) {
-                    $dateDifference = abs($dateDiff) === 1 ? 'Yesterday' : abs($dateDiff) . ' days ago';
-                } else {
-                    $getDateDiff = number2word($dateDiff);
-                    if ($dateDiff === 0 || strtolower((string)$getDateDiff) === 'zero') {
-                        $dateDifference = 'Today';
-                    } elseif ($dateDiff === 1 || strtolower((string)$getDateDiff) === 'one') {
-                        $dateDifference = 'Tomorrow';
-                    } else {
-                        $dateDifference = "in {$getDateDiff} Days";
-                    }
-                }
+                $tzName = UserTimezoneService::resolveTimezoneName(null, (string)($_SESSION['country'] ?? ''));
+                $dateDiff = $rawDate !== '' ? (UserTimezoneService::calendarDaysFromToday($rawDate, $tzName) ?? 0) : 0;
+                $dateDifference = $rawDate !== '' ? UserTimezoneService::formatRelativeDayLabel($rawDate, $tzName) : 'Today';
 
                 $creatorName = trim(($event['firstName'] ?? '') . ' ' . ($event['lastName'] ?? ''));
                 if ($creatorName === '') {
@@ -534,12 +537,13 @@ final class Event extends AllMembersData
                 date('Y-m-d'),
                 date('Y-m-d', strtotime('+3 months'))
             );
-            $enriched = array_merge($enriched, $projectedCommitments);
-            usort($enriched, static function (array $a, array $b): int {
+            /** @var list<array<string, mixed>> $combinedEvents */
+            $combinedEvents = array_merge($enriched, $projectedCommitments);
+            usort($combinedEvents, static function (array $a, array $b): int {
                 return strcmp((string)($a['eventDateRaw'] ?? ''), (string)($b['eventDateRaw'] ?? ''));
             });
 
-            \msgSuccess(200, $enriched);
+            \msgSuccess(200, $combinedEvents);
         } catch (\Throwable $th) {
             showError($th);
         }
@@ -646,13 +650,8 @@ final class Event extends AllMembersData
             // Mirror rightColumn.blade.php's @php enrichment so the broadcast
             // carries the same shape the sidebar already renders.
             $eventDateForDiff = is_string($data['eventDate']) ? $data['eventDate'] : '';
-            $dateDiff = dateDifferenceInt(date('Y-m-d'), $eventDateForDiff);
-            if ($dateDiff < 0) {
-                $dateDifference = abs($dateDiff) === 1 ? 'Yesterday' : abs($dateDiff) . ' days ago';
-            } else {
-                $getDateDiff = number2word($dateDiff);
-                $dateDifference = ($dateDiff === 0 || strtolower($getDateDiff) === 'zero') ? 'Today' : (($dateDiff === 1 || strtolower($getDateDiff) === 'one') ? 'Tomorrow' : "in $getDateDiff Days");
-            }
+            $tzName = UserTimezoneService::resolveTimezoneName(null, (string)($_SESSION['country'] ?? ''));
+            $dateDifference = $eventDateForDiff !== '' ? UserTimezoneService::formatRelativeDayLabel($eventDateForDiff, $tzName) : 'Today';
 
             Pusher::broadcastToFamily((string) ($event['eventCode'] ?? $_SESSION['famCode'] ?? ''), 'update-event', [
                 'no' => $eventNo,

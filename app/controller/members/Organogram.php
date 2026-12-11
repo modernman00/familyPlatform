@@ -22,7 +22,7 @@ final class Organogram extends SingleCustomerData
     public function index($id = null): void
     {
         try {
-            $rawId = is_string($id) ? checkInput($id) : ($_SESSION['id'] ?? '');
+            $rawId = is_string($id) ? checkInput(rawurldecode($id)) : ($_SESSION['id'] ?? '');
             $idStr = is_string($rawId) ? $rawId : (string)($_SESSION['id'] ?? '');
 
             if (empty($idStr)) {
@@ -507,7 +507,7 @@ final class Organogram extends SingleCustomerData
     public function familyStudio($id = null): void
     {
         try {
-            $rawId = is_string($id) ? checkInput($id) : ($_SESSION['id'] ?? '');
+            $rawId = is_string($id) ? checkInput(rawurldecode($id)) : ($_SESSION['id'] ?? '');
             $idStr = is_string($rawId) ? $rawId : (string)($_SESSION['id'] ?? '');
 
             if (empty($idStr)) {
@@ -804,7 +804,7 @@ final class Organogram extends SingleCustomerData
     public function getGraphData($id = null): void
     {
         try {
-            $rawId = is_string($id) ? checkInput($id) : ($_SESSION['id'] ?? '');
+            $rawId = is_string($id) ? checkInput(rawurldecode($id)) : ($_SESSION['id'] ?? '');
             $idStr = is_string($rawId) ? $rawId : (string)($_SESSION['id'] ?? '');
 
             $data = BaseController::findMemberById($idStr);
@@ -1895,7 +1895,7 @@ final class Organogram extends SingleCustomerData
     public function exportDynastyPoster($id = null): void
     {
         try {
-            $rawId = is_string($id) ? checkInput($id) : ($_SESSION['id'] ?? '');
+            $rawId = is_string($id) ? checkInput(rawurldecode($id)) : ($_SESSION['id'] ?? '');
             $idStr = is_string($rawId) ? $rawId : (string)($_SESSION['id'] ?? '');
 
             if (empty($idStr)) {

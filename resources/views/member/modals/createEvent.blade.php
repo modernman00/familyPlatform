@@ -1271,15 +1271,20 @@
                                     <i class="bi bi-geo-alt-fill text-danger" aria-hidden="true"></i>
                                     <span>Who should be notified?</span>
                                 </span>
-                                <span class="badge rounded-pill bg-light text-secondary border px-2 py-1" id="proximityBadgePreview">All Family</span>
+                                <span class="badge rounded-pill bg-light text-secondary border px-2 py-1" id="proximityBadgePreview">{{ !empty($isPendingApproval) ? 'Calendar Only' : 'All Family' }}</span>
                             </div>
 
                             <div class="row g-3">
                                 <div class="col-12 col-sm-7">
                                     <label for="proximityModeSelect" class="visually-hidden">Notification audience</label>
                                     <select class="form-select" id="proximityModeSelect" data-optional="true">
-                                        <option value="all_family" selected>All family members</option>
-                                        <option value="proximity_only">Nearby relatives only</option>
+                                        @if(empty($isPendingApproval))
+                                            <option value="all_family" selected>All family members</option>
+                                            <option value="proximity_only">Nearby relatives only</option>
+                                            <option value="no_notify">Save without notifying (Calendar only)</option>
+                                        @else
+                                            <option value="no_notify" selected>Save without notifying (Calendar only)</option>
+                                        @endif
                                     </select>
                                 </div>
                                 <div class="col-12 col-sm-5">
@@ -1295,7 +1300,11 @@
 
                             <div id="proximityAudienceNote" class="ce-helper-note">
                                 <i class="bi bi-info-circle" aria-hidden="true"></i>
-                                <span>All registered family members will receive notifications for this event.</span>
+                                @if(empty($isPendingApproval))
+                                    <span>All registered family members will receive notifications for this event.</span>
+                                @else
+                                    <span>Your membership is pending organiser approval, so events are saved to your calendar without notifying relatives.</span>
+                                @endif
                             </div>
                         </div>
                     </div>

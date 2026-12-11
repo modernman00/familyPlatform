@@ -229,13 +229,88 @@ class PWAManager {
   }
 
   /**
+   * Purge all user-scoped caches and SWR storage (used on sign-out and unauthenticated /login)
+   */
+  purgePrivateClientCaches() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith('fp_feed_swr_')) {
+            localStorage.removeItem(k);
+          }
+        });
+      }
+    } catch (_) {}
+
+    try {
+      if (navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({ action: 'clearUserCache' });
+      }
+      if (navigator.serviceWorker?.ready) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg?.active?.postMessage({ action: 'clearUserCache' }))
+          .catch(() => {});
+      }
+    } catch (_) {}
+
+    try {
+      if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+        caches.keys().then((keys) => {
+          keys.forEach((key) => {
+            if (key.startsWith('fp-dynamic-') || key.startsWith('fp-images-')) {
+              caches.delete(key).catch(() => {});
+            }
+          });
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Check whether a modal, tour overlay, active form input, or competing notification banner is active
+   */
+  isUserBusyOrPromptBlocked() {
+    try {
+      const path = (window.location.pathname || '').toLowerCase();
+      if (
+        path.startsWith('/login') ||
+        path.startsWith('/register') ||
+        path.startsWith('/forgot') ||
+        path.startsWith('/changepw') ||
+        path.startsWith('/prompts') ||
+        path.startsWith('/familyjournal/create')
+      ) {
+        return true;
+      }
+      if (document.querySelector('.modal.show, .sspot-overlay, .swal2-container')) {
+        return true;
+      }
+      const pushBanner = document.getElementById('push-notification-banner');
+      if (pushBanner && (pushBanner.classList.contains('show') || pushBanner.style.display === 'block')) {
+        return true;
+      }
+      const active = document.activeElement;
+      if (active && active.matches && active.matches('input, textarea, select, [contenteditable="true"]')) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /**
    * Setup Logout Listener to purge dynamic user cache
    */
   setupLogoutCachePurge() {
+    const path = (window.location.pathname || '').toLowerCase();
+    const userIdMeta = document.querySelector('meta[name="user-id"]')?.getAttribute('content') || '';
+    if (path.startsWith('/login') || path.startsWith('/signout') || userIdMeta === '') {
+      this.purgePrivateClientCaches();
+    }
+
     document.addEventListener('click', (e) => {
       const link = e.target.closest('a[href*="signout"], a[href*="logout"]');
-      if (link && navigator.serviceWorker?.controller) {
-        navigator.serviceWorker.controller.postMessage({ action: 'clearUserCache' });
+      if (link) {
+        this.purgePrivateClientCaches();
       }
     });
   }
@@ -401,6 +476,17 @@ class PWAManager {
         return;
       }
 
+      if (this.isUserBusyOrPromptBlocked()) {
+        document.addEventListener('hidden.bs.modal', () => {
+          setTimeout(() => {
+            if (!this.isInstalled() && !window.__PWA_INSTALL_ACTIVE__ && !this.isInstallDismissed() && !this.isUserBusyOrPromptBlocked()) {
+              this.showInstallBanner();
+            }
+          }, 1500);
+        }, { once: true });
+        return;
+      }
+
       this.showInstallBanner();
     };
 
@@ -411,13 +497,20 @@ class PWAManager {
     window.addEventListener('beforeinstallprompt', handleNativePrompt);
 
     // Proactive prompt: If beforeinstallprompt hasn't fired yet due to browser
-    // heuristic delays, surface the install banner after a short settling delay.
+    // heuristic delays, surface the install banner after a short settling delay,
+    // unless the user is actively completing a task or another prompt is visible.
     if (!this.isIOS && !this.isInstalled()) {
-      setTimeout(() => {
-        if (!this.isInstalled() && !window.__PWA_INSTALL_ACTIVE__ && !this.isInstallDismissed()) {
-          this.showInstallBanner();
+      const tryShowProactive = () => {
+        if (this.isInstalled() || window.__PWA_INSTALL_ACTIVE__ || this.isInstallDismissed()) return;
+        if (this.isUserBusyOrPromptBlocked()) {
+          document.addEventListener('hidden.bs.modal', () => {
+            setTimeout(tryShowProactive, 1500);
+          }, { once: true });
+          return;
         }
-      }, 1800);
+        this.showInstallBanner();
+      };
+      setTimeout(tryShowProactive, 2400);
     }
 
     window.addEventListener('appinstalled', () => {
@@ -580,12 +673,18 @@ class PWAManager {
       return;
     }
 
-    // Delay prompt to not overwhelm user on initial landing
-    setTimeout(() => {
-      if (!this.isInstalled() && !window.__PWA_INSTALL_ACTIVE__ && !this.isInstallDismissed()) {
-        this.showIOSOverlay();
+    // Delay prompt to not overwhelm user on initial landing or interrupt active tasks
+    const tryShowIOS = () => {
+      if (this.isInstalled() || window.__PWA_INSTALL_ACTIVE__ || this.isInstallDismissed()) return;
+      if (this.isUserBusyOrPromptBlocked()) {
+        document.addEventListener('hidden.bs.modal', () => {
+          setTimeout(tryShowIOS, 1500);
+        }, { once: true });
+        return;
       }
-    }, 2500);
+      this.showIOSOverlay();
+    };
+    setTimeout(tryShowIOS, 2500);
   }
 
   showIOSOverlay() {

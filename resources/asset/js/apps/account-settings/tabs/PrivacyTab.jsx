@@ -359,7 +359,7 @@ export function PrivacyTab({
                     id="privacy_two_factor_auth"
                     name="two_factor_auth"
                     label="Two-Factor Authentication (2FA)"
-                    description="Require a 6-digit verification code sent to your email when signing in."
+                    description="Require a six-character verification code sent to your email when signing in."
                     checked={twoFactor}
                     onChange={setTwoFactor}
                 />

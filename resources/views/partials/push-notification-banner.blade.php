@@ -50,12 +50,50 @@
     const DISMISS_KEY = 'fp_push_banner_dismissed';
     const SUBSCRIBED_KEY = 'fp_push_subscribed';
 
-    // Perf: never let the banner compete with the first paint / main-thread work. Wait for the page
-    // load event, then the requested delay, then an idle slot (max 4s) before revealing it.
+    // Perf & UX: never let the banner compete with first paint, active forms/modals, or another prompt.
+    function isUserBusyOrPromptBlocked() {
+        try {
+            const path = (window.location.pathname || '').toLowerCase();
+            if (
+                path.startsWith('/login') ||
+                path.startsWith('/register') ||
+                path.startsWith('/forgot') ||
+                path.startsWith('/changepw') ||
+                path.startsWith('/prompts') ||
+                path.startsWith('/familyjournal/create')
+            ) {
+                return true;
+            }
+            if (document.querySelector('.modal.show, .sspot-overlay, .swal2-container')) {
+                return true;
+            }
+            const installBanner = document.getElementById('pwa-install-banner');
+            const iosOverlay = document.getElementById('pwa-ios-overlay');
+            if ((installBanner && installBanner.classList.contains('show')) || iosOverlay || window.__PWA_INSTALL_ACTIVE__) {
+                return true;
+            }
+            const active = document.activeElement;
+            if (active && active.matches && active.matches('input, textarea, select, [contenteditable="true"]')) {
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
     function showBannerWhenIdle(fn, minDelay) {
+        const attemptShow = function () {
+            if (isUserBusyOrPromptBlocked()) {
+                // Defer until active modal/task finishes instead of covering user work
+                document.addEventListener('hidden.bs.modal', function onModalDone() {
+                    setTimeout(attemptShow, 1200);
+                }, { once: true });
+                return;
+            }
+            fn();
+        };
         const run = function () {
             setTimeout(function () {
-                if ('requestIdleCallback' in window) { requestIdleCallback(fn, { timeout: 4000 }); } else { fn(); }
+                if ('requestIdleCallback' in window) { requestIdleCallback(attemptShow, { timeout: 4000 }); } else { attemptShow(); }
             }, minDelay);
         };
         if (document.readyState === 'complete') { run(); } else { window.addEventListener('load', run, { once: true }); }

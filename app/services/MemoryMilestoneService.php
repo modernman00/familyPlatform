@@ -169,7 +169,10 @@ class MemoryMilestoneService
     public function getUpcomingMilestones(string $userId, array $famCodes, int $daysAhead = 7): array
     {
         $milestones = [];
-        $today = new \DateTimeImmutable('today');
+        $tzName = UserTimezoneService::resolveTimezoneName(null, (string)($_SESSION['country'] ?? ''));
+        $tz = new \DateTimeZone($tzName);
+        $today = \DateTimeImmutable::createFromFormat('!Y-m-d', (new \DateTimeImmutable('now', $tz))->format('Y-m-d'), $tz)
+            ?: new \DateTimeImmutable('today', $tz);
         $cleanViewerId = trim($userId);
         $fallbackFamCode = MilestoneSurpriseBridgeService::normalizeFamilyCode((string)($famCodes[0] ?? ''));
 
@@ -317,18 +320,14 @@ class MemoryMilestoneService
                 continue;
             }
 
-            $evTime = strtotime($evDate);
-            if ($evTime === false) {
+            $diffDays = UserTimezoneService::calendarDaysFromToday($evDate, $tzName, $today);
+            if ($diffDays === null) {
                 continue;
             }
 
-            $diffDays = (int)floor(($evTime - $today->getTimestamp()) / 86400);
             if ($diffDays >= 0 && $diffDays <= $daysAhead) {
-                $badge = match ($diffDays) {
-                    0 => 'Today! 🎉',
-                    1 => 'Tomorrow',
-                    default => "in {$diffDays} days",
-                };
+                $badge = UserTimezoneService::formatRelativeDayLabel($evDate, $tzName, $today);
+                $evTarget = \DateTimeImmutable::createFromFormat('!Y-m-d', substr(trim($evDate), 0, 10), $tz);
 
                 $evName = (string)($ev['eventName'] ?? 'Family Gathering');
                 $evType = (string)($ev['eventType'] ?? 'Special Event');
@@ -339,7 +338,7 @@ class MemoryMilestoneService
                     'full_name' => $evName,
                     'subtitle' => $evType,
                     'meaningful_message' => $this->getEventMeaningfulMessage($evName, $evType),
-                    'target_date' => date('M j, Y', $evTime),
+                    'target_date' => $evTarget !== false ? $evTarget->format('M j, Y') : $evDate,
                     'days_remaining' => $diffDays,
                     'date_badge' => $badge,
                     'user_id' => (string)($ev['id'] ?? ''),
@@ -1691,11 +1690,14 @@ class MemoryMilestoneService
             $day = 28;
         }
 
-        $thisYearDate = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $curYear, $month, $day));
-        
+        $tz = $today->getTimezone();
+        $thisYearDate = \DateTimeImmutable::createFromFormat('!Y-m-d', sprintf('%04d-%02d-%02d', $curYear, $month, $day), $tz)
+            ?: new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $curYear, $month, $day), $tz);
+
         // If date has already passed this year, look at next year
         if ($thisYearDate < $today) {
-            $targetDate = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $curYear + 1, $month, $day));
+            $targetDate = \DateTimeImmutable::createFromFormat('!Y-m-d', sprintf('%04d-%02d-%02d', $curYear + 1, $month, $day), $tz)
+                ?: new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $curYear + 1, $month, $day), $tz);
         } else {
             $targetDate = $thisYearDate;
         }
@@ -1707,11 +1709,7 @@ class MemoryMilestoneService
 
         $targetAge = ($year > 0) ? ((int)$targetDate->format('Y') - $year) : null;
 
-        $badge = match ($diffDays) {
-            0 => 'Today! 🎉',
-            1 => 'Tomorrow',
-            default => "in {$diffDays} days",
-        };
+        $badge = UserTimezoneService::formatRelativeDayLabel($targetDate->format('Y-m-d'), $tz->getName(), $today);
 
         return [
             'days_remaining' => $diffDays,

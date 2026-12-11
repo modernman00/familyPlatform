@@ -1,14 +1,8 @@
 @php
 $enrichedEvents = [];
+$tzName = \App\services\UserTimezoneService::resolveTimezoneName(null, (string)($_SESSION['country'] ?? ''));
 foreach (($eventData ?? []) as $event) {
-    $dateDiff = dateDifferenceInt(date('Y-m-d'), $event['eventDate']);
-    $dateDifference = match (true) {
-        $dateDiff === -1 => 'Yesterday',
-        $dateDiff < 0 => abs($dateDiff) . ' days ago',
-        $dateDiff === 0 => 'Today',
-        $dateDiff === 1 => 'Tomorrow',
-        default => 'In ' . $dateDiff . ' days',
-    };
+    $dateDifference = \App\services\UserTimezoneService::formatRelativeDayLabel((string)($event['eventDate'] ?? ''), $tzName);
 
     $enrichedEvents[] = [
         'no' => $event['no'],

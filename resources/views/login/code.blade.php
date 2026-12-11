@@ -2,7 +2,7 @@
 
 @section('title', 'Security Verification')
 @section('data-page-id', 'code')
-@section('meta_description', 'Enter the 6-digit verification code sent to your email to verify your identity.')
+@section('meta_description', 'Enter the six-character verification code sent to your email to verify your identity.')
 
 @section('content')
 
@@ -58,7 +58,7 @@
     <div class="mb-4">
         <h2 class="fw-bold mb-1 text-white brand-font">Security Verification</h2>
         <p class="text-secondary mb-0" style="font-size: 0.95rem; color: #cbd5e1 !important;">
-            Please enter the 6-digit code sent to your email to verify your identity.
+            Please enter the six-character verification code sent to your email to verify your identity.
         </p>
     </div>
 
@@ -82,8 +82,8 @@
         <input type="hidden" name="token" id="token" value="{{ $_SESSION['token'] ?? '' }}">
         <input type="hidden" name="code" id="codeValue" x-model="combinedCode">
 
-        <!-- 6-Digit OTP Container -->
-        <div class="d-flex justify-content-between gap-2 mb-4" id="otp-container" role="group" aria-label="6-digit verification code">
+        <!-- Six-Character Verification Code Container -->
+        <div class="d-flex justify-content-between gap-2 mb-4" id="otp-container" role="group" aria-label="Six-character verification code">
             <template x-for="(digit, idx) in digits" :key="idx">
                 <input type="text"
                        class="form-control otp-box otp-input"
@@ -93,7 +93,7 @@
                        autocapitalize="characters"
                        pattern="[a-zA-Z0-9]*"
                        :autocomplete="idx === 0 ? 'one-time-code' : 'off'"
-                       :aria-label="'Digit ' + (idx + 1) + ' of 6'"
+                       :aria-label="'Character ' + (idx + 1) + ' of 6'"
                        x-model="digits[idx]"
                        @input="onInput($event, idx)"
                        @keydown="onKeyDown($event, idx)"
@@ -275,7 +275,7 @@ function otpComponent() {
                     Swal.fire({
                         icon: 'success',
                         title: 'Code Sent',
-                        text: 'A new 6-digit verification code has been dispatched to your email.',
+                        text: 'A new six-character verification code has been dispatched to your email.',
                         timer: 3500,
                         showConfirmButton: false
                     });

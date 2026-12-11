@@ -362,7 +362,7 @@
                                 <strong class="text-slate-900 small">4. Instant-Save Account Settings, Adaptive 2FA &amp; Biometric Passkeys</strong>
                                 <span class="badge bg-success text-white rounded-pill px-2 py-1"><i class="fas fa-fingerprint me-1"></i>CONFIGURABLE</span>
                             </div>
-                            <p class="text-slate-500 small mb-0">Relatives manage their profile, dual-lineage Family Codes (birth and marital trees plus family-vote code renames), push diagnostics, 6-digit email 2FA, and 1-tap FaceID/TouchID passkeys inside a single zero-reload Account Settings hub with quick search and unsaved-change safeguards.</p>
+                            <p class="text-slate-500 small mb-0">Relatives manage their profile, dual-lineage Family Codes (birth and marital trees plus family-vote code renames), push diagnostics, six-character email 2FA, and 1-tap FaceID/TouchID passkeys inside a single zero-reload Account Settings hub with quick search and unsaved-change safeguards.</p>
                         </div>
 
                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-3">

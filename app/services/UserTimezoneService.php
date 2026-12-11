@@ -255,4 +255,60 @@ final class UserTimezoneService
 
         return $utcNow->setTimezone($userTz)->format('o-\WW');
     }
+
+    /**
+     * Compute signed calendar-day difference between today (in $timezoneName) and a YYYY-MM-DD date.
+     * Avoids timestamp/86400 floor bugs across DST transitions and server/user timezone mismatches.
+     */
+    public static function calendarDaysFromToday(
+        string $targetYmd,
+        ?string $timezoneName = null,
+        ?DateTimeImmutable $now = null
+    ): ?int {
+        $clean = trim($targetYmd);
+        if (!preg_match('/^\d{4}-\d{1,2}-\d{1,2}/', $clean, $m)) {
+            return null;
+        }
+
+        $tz = self::safeTimezone($timezoneName ?: self::DEFAULT_TIMEZONE);
+        $baseNow = $now !== null ? $now->setTimezone($tz) : new DateTimeImmutable('now', $tz);
+        $todayMidnight = DateTimeImmutable::createFromFormat('!Y-m-d', $baseNow->format('Y-m-d'), $tz);
+        $targetMidnight = DateTimeImmutable::createFromFormat('!Y-m-d', substr($clean, 0, 10), $tz);
+
+        if ($todayMidnight === false || $targetMidnight === false) {
+            return null;
+        }
+
+        $diff = $todayMidnight->diff($targetMidnight);
+        $days = (int)$diff->days;
+        return $diff->invert === 1 ? -$days : $days;
+    }
+
+    /**
+     * Format a YYYY-MM-DD date relative to today using one canonical timezone and wording.
+     * Returns "Today", "Tomorrow", "in N Days", "Yesterday", or "N days ago".
+     */
+    public static function formatRelativeDayLabel(
+        string $targetYmd,
+        ?string $timezoneName = null,
+        ?DateTimeImmutable $now = null
+    ): string {
+        $diffDays = self::calendarDaysFromToday($targetYmd, $timezoneName, $now);
+        if ($diffDays === null) {
+            return '';
+        }
+        if ($diffDays === 0) {
+            return 'Today';
+        }
+        if ($diffDays === 1) {
+            return 'Tomorrow';
+        }
+        if ($diffDays === -1) {
+            return 'Yesterday';
+        }
+        if ($diffDays < 0) {
+            return abs($diffDays) . ' days ago';
+        }
+        return 'in ' . $diffDays . ' Days';
+    }
 }
