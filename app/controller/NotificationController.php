@@ -39,9 +39,66 @@ final class NotificationController extends Select
                 return null;
             }
 
-            $approvals = self::getPendingApprovalNotifications($userId);
-            $receivers = self::sessionReceiverIds($userId);
+            $merged = self::getCanonicalUnreadNotifications($userId, true, true);
 
+            msgSuccess(200, $merged);
+
+            return $merged;
+        } catch (\Throwable $e) {
+            showError($e);
+            return null;
+        }
+    }
+
+    /**
+     * Unread notification feed for PwaManager badging sync and in-app bell counters.
+     * Returns total unread count along with list of unread items.
+     */
+    public static function unread(): void
+    {
+        try {
+            $userId = isset($_SESSION['id']) ? (string) $_SESSION['id'] : '';
+            if ($userId === '') {
+                header('Content-Type: application/json');
+                http_response_code(200);
+                echo json_encode(['status' => 'success', 'unread_count' => 0, 'count' => 0, 'notifications' => [], 'message' => []]);
+                return;
+            }
+
+            $merged = self::getCanonicalUnreadNotifications($userId, true, true);
+            $count = count($merged);
+
+            header('Content-Type: application/json');
+            http_response_code(200);
+            echo json_encode([
+                'status' => 'success',
+                'unread_count' => $count,
+                'count' => $count,
+                'notifications' => $merged,
+                'message' => $merged,
+            ]);
+        } catch (\Throwable $e) {
+            header('Content-Type: application/json');
+            http_response_code(200);
+            echo json_encode(['status' => 'success', 'unread_count' => 0, 'count' => 0, 'notifications' => [], 'message' => []]);
+        }
+    }
+
+    /**
+     * Single canonical source for unread notifications and unread badge counts.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function getCanonicalUnreadNotifications(string $userId, bool $enrich = false, bool $runSideEffects = false): array
+    {
+        if ($userId === '') {
+            return [];
+        }
+
+        $approvals = self::getPendingApprovalNotifications($userId);
+        $receivers = self::sessionReceiverIds($userId);
+
+        if ($runSideEffects) {
             // Trigger idempotent daily check for memories & milestones notifications (at most once per day per session)
             $todayKey = 'memories_notif_checked_' . date('Y-m-d');
             if (empty($_SESSION[$todayKey])) {
@@ -66,86 +123,34 @@ final class NotificationController extends Select
             // Read-only: drop the session lock so this does not block the profile
             // page's other concurrent AJAX calls sharing the same session file.
             \releaseSessionLock();
-
-            $placeholders = implode(',', array_fill(0, count($receivers), '?'));
-            $query = "SELECT * FROM notification
-                WHERE receiver_id IN ($placeholders)
-                AND (sender_id IS NULL OR sender_id != ?)
-                AND notification_status = ?
-                ORDER BY created_at DESC, no DESC";
-            $result = Select::selectFn2($query, [...$receivers, $userId, 'new']);
-            $enriched = self::enrichWithActionUrls(is_array($result) ? $result : [], $userId);
-            $merged = self::sortNotificationsNewestFirst(array_merge($approvals, $enriched));
-
-            msgSuccess(200, $merged);
-
-            return $merged;
-        } catch (\Throwable $e) {
-            showError($e);
-            return null;
         }
-    }
 
-    /**
-     * Unread notification feed for PwaManager badging sync and in-app bell counters.
-     * Returns total unread count along with list of unread items.
-     */
-    public static function unread(): void
-    {
-        try {
-            $userId = isset($_SESSION['id']) ? (string) $_SESSION['id'] : '';
-            if ($userId === '') {
-                msgSuccess(200, ['status' => 'success', 'unread_count' => 0, 'count' => 0, 'message' => []]);
-                return;
-            }
+        $placeholders = implode(',', array_fill(0, count($receivers), '?'));
+        $query = sprintf(
+            'SELECT * FROM notification
+            WHERE receiver_id IN (%s)
+            AND (sender_id IS NULL OR sender_id != ?)
+            AND notification_status = ?
+            ORDER BY created_at DESC, no DESC',
+            $placeholders
+        );
+        $result = Select::selectFn2($query, [...$receivers, $userId, 'new']);
+        $rows = is_array($result) ? $result : [];
 
-            $approvals = self::getPendingApprovalNotifications($userId);
-            $receivers = self::sessionReceiverIds($userId);
-
-            // Trigger idempotent daily check for memories & milestones notifications (at most once per day per session)
-            $todayKey = 'memories_notif_checked_' . date('Y-m-d');
-            if (empty($_SESSION[$todayKey])) {
-                $_SESSION[$todayKey] = true;
-                try {
-                    $memoryService = new \App\services\MemoryMilestoneService();
-                    $primaryFam = is_string($_SESSION['famCode'] ?? null) ? $_SESSION['famCode'] : '';
-                    $codes = $_SESSION['famCodes'] ?? ($primaryFam !== '' ? [$primaryFam] : []);
-                    $memoryService->dispatchDailyMemoriesAndMilestonesForUser($userId, (array)$codes);
-                } catch (\Throwable) {}
-            }
-
-            // Trigger idempotent per-minute check for due Family Commitment Web Push & in-app reminders
-            $commitmentMinKey = 'commitments_notif_checked_' . date('Y-m-d_H:i');
-            if (empty($_SESSION[$commitmentMinKey])) {
-                $_SESSION[$commitmentMinKey] = true;
-                try {
-                    (new \App\services\FamilyCommitmentService())->dispatchDueReminders();
-                } catch (\Throwable) {}
-            }
-
-            \releaseSessionLock();
-
-            $placeholders = implode(',', array_fill(0, count($receivers), '?'));
-            $query = "SELECT * FROM notification
-                WHERE receiver_id IN ($placeholders)
-                AND (sender_id IS NULL OR sender_id != ?)
-                AND notification_status = ?
-                ORDER BY created_at DESC, no DESC";
-            $result = Select::selectFn2($query, [...$receivers, $userId, 'new']);
-            $enriched = self::enrichWithActionUrls(is_array($result) ? $result : [], $userId);
-            $merged = self::sortNotificationsNewestFirst(array_merge($approvals, $enriched));
-            $count = count($merged);
-
-            msgSuccess(200, [
-                'status' => 'success',
-                'unread_count' => $count,
-                'count' => $count,
-                'notifications' => $merged,
-                'message' => $merged
-            ]);
-        } catch (\Throwable $e) {
-            msgSuccess(200, ['status' => 'success', 'unread_count' => 0, 'count' => 0, 'message' => []]);
+        if ($enrich) {
+            $filtered = self::enrichWithActionUrls($rows, $userId);
+            return self::sortNotificationsNewestFirst(array_merge($approvals, $filtered));
         }
+
+        $filtered = [];
+        foreach ($rows as $item) {
+            if (!is_array($item) || self::isStaleFamilyJoinRequestNotification($item)) {
+                continue;
+            }
+            $filtered[] = $item;
+        }
+
+        return array_merge($approvals, $filtered);
     }
 
     /**
@@ -213,7 +218,7 @@ final class NotificationController extends Select
             try {
                 $db = \Src\Db::connect2();
                 $ph = implode(',', array_fill(0, count($staleNotifNos), '?'));
-                $upd = $db->prepare("UPDATE notification SET notification_status = 'deleted', updated_at = NOW() WHERE no IN ($ph)");
+                $upd = $db->prepare(sprintf("UPDATE notification SET notification_status = 'deleted', updated_at = NOW() WHERE no IN (%s)", $ph));
                 $upd->execute($staleNotifNos);
             } catch (\Throwable) {}
         }
@@ -1115,22 +1120,7 @@ final class NotificationController extends Select
         }
 
         try {
-            $receivers = self::sessionReceiverIds($userId);
-            $placeholders = implode(',', array_fill(0, count($receivers), '?'));
-            $db = \Src\Db::connect2();
-            $stmt = $db->prepare("
-                SELECT COUNT(*) FROM notification 
-                WHERE receiver_id IN ($placeholders) 
-                  AND (sender_id IS NULL OR sender_id != ?) 
-                  AND notification_status = 'new'
-            ");
-            $stmt->execute([...$receivers, $userId]);
-            $notifCount = (int)$stmt->fetchColumn();
-
-            $approvals = self::getPendingApprovalNotifications($userId);
-            $approvalCount = count($approvals);
-
-            return $notifCount + $approvalCount;
+            return count(self::getCanonicalUnreadNotifications($userId, false, false));
         } catch (\Throwable $e) {
             error_log('[NotificationController] getCalculatedUnreadCount error: ' . $e->getMessage());
             return 0;
@@ -1286,7 +1276,14 @@ final class NotificationController extends Select
             \App\services\NotificationOrchestrator::updatePresence($userId, $userChannel, true);
 
             $unreadCount = self::getCalculatedUnreadCount($userId);
-            msgSuccess(200, 'Presence updated', ['unread_count' => $unreadCount, 'count' => $unreadCount]);
+            header('Content-Type: application/json');
+            http_response_code(200);
+            echo json_encode([
+                'status' => 'success',
+                'message' => 'Presence updated',
+                'unread_count' => $unreadCount,
+                'count' => $unreadCount,
+            ]);
         } catch (\Throwable $e) {
             error_log('[NotificationController] presence error: ' . $e->getMessage());
             msgException(500, 'Failed to update presence');
@@ -1298,22 +1295,35 @@ final class NotificationController extends Select
      */
     public static function getUnreadCountSync(): void
     {
+        header('Content-Type: application/json');
+        http_response_code(200);
         try {
             $userId = isset($_SESSION['id']) ? cleanSession((string) $_SESSION['id']) : '';
             if (!is_string($userId) || $userId === '') {
-                msgSuccess(200, 'Unread count', ['unread_count' => 0, 'count' => 0]);
+                echo json_encode([
+                    'status' => 'success',
+                    'message' => 'Unread count',
+                    'unread_count' => 0,
+                    'count' => 0,
+                ]);
                 return;
             }
 
             $unreadCount = self::getCalculatedUnreadCount($userId);
-            msgSuccess(200, 'Unread count', [
+            echo json_encode([
                 'status' => 'success',
+                'message' => 'Unread count',
                 'unread_count' => $unreadCount,
-                'count' => $unreadCount
+                'count' => $unreadCount,
             ]);
         } catch (\Throwable $e) {
             error_log('[NotificationController] unread count error: ' . $e->getMessage());
-            msgSuccess(200, 'Unread count fallback', ['unread_count' => 0, 'count' => 0]);
+            echo json_encode([
+                'status' => 'success',
+                'message' => 'Unread count fallback',
+                'unread_count' => 0,
+                'count' => 0,
+            ]);
         }
     }
 

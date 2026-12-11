@@ -985,20 +985,17 @@ export function FeedShell({ bootstrap = {} }) {
 
         if (Array.isArray(profileBootstrap?.familyRoster)) {
             profileBootstrap.familyRoster.forEach((m) => {
+                const memberId = String(m?.id || '').trim();
+                if (!memberId || (currentUserId && memberId === currentUserId)) return;
                 const full = `${m?.firstName || ''} ${m?.lastName || ''}`.trim() || m?.fullName || '';
-                addPerson(m?.id, full, m?.img || m?.profilePics || '');
+                addPerson(memberId, full, m?.img || m?.profilePics || '');
             });
-        }
-
-        if (currentUserId) {
-            const selfFull = `${profileBootstrap?.firstName || ''} ${profileBootstrap?.lastName || ''}`.trim();
-            addPerson(currentUserId, selfFull, profileBootstrap?.avatar || '');
         }
 
         posts.forEach((p) => {
             const seenInPost = new Set();
             const authorId = String(p?.id || '').trim();
-            if (authorId) {
+            if (authorId && (!currentUserId || authorId !== currentUserId)) {
                 const authorName = p.fullName || `${p.firstName || ''} ${p.lastName || ''}`.trim();
                 addPerson(authorId, authorName, p.profileImg || p.profilePics || '');
                 seenInPost.add(authorId);
@@ -1006,7 +1003,7 @@ export function FeedShell({ bootstrap = {} }) {
             if (Array.isArray(p?.post_tags)) {
                 p.post_tags.forEach((t) => {
                     const tagId = String(t?.user_id || t?.id || '').trim();
-                    if (!tagId) return;
+                    if (!tagId || (currentUserId && tagId === currentUserId)) return;
                     const tagName = t.fullName || `${t.firstName || ''} ${t.lastName || ''}`.trim();
                     addPerson(tagId, tagName, t.img || t.profilePics || '');
                     seenInPost.add(tagId);
@@ -1022,7 +1019,26 @@ export function FeedShell({ bootstrap = {} }) {
             if (b.count !== a.count) return b.count - a.count;
             return a.name.localeCompare(b.name);
         });
-    }, [profileBootstrap?.familyRoster, profileBootstrap?.firstName, profileBootstrap?.lastName, profileBootstrap?.avatar, currentUserId, posts]);
+    }, [profileBootstrap?.familyRoster, currentUserId, posts]);
+
+    const peopleBadgeCount = useMemo(() => {
+        const canonical = Number(profileBootstrap?.totalFamilyMembers);
+        if (Number.isFinite(canonical) && canonical > 0) {
+            return canonical;
+        }
+        return availablePeople.length;
+    }, [profileBootstrap?.totalFamilyMembers, availablePeople.length]);
+
+    const selfPersonOption = useMemo(() => {
+        if (!currentUserId) return null;
+        const selfName = `${profileBootstrap?.firstName || ''} ${profileBootstrap?.lastName || ''}`.trim() || 'My Posts';
+        const selfImg = String(profileBootstrap?.avatar || '').trim();
+        return {
+            id: currentUserId,
+            name: selfName,
+            img: selfImg ? getAvatarUrl({ img: selfImg }) : '',
+        };
+    }, [currentUserId, profileBootstrap?.firstName, profileBootstrap?.lastName, profileBootstrap?.avatar]);
 
     const filteredPeople = useMemo(() => {
         const q = peopleSearch.trim().toLowerCase();
@@ -1269,7 +1285,7 @@ export function FeedShell({ bootstrap = {} }) {
                             Showing memories featuring you
                         </span>
                     )}
-                    {availablePeople.length > 0 && !hashtagFilter && (
+                    {(availablePeople.length > 0 || selfPersonOption) && !hashtagFilter && (
                         <button
                             type="button"
                             className={`btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-2 transition-all ${showPeopleTray || personFilter ? 'btn-primary text-white shadow-xs' : 'border shadow-2xs'}`}
@@ -1302,7 +1318,7 @@ export function FeedShell({ bootstrap = {} }) {
                                     color: (showPeopleTray || personFilter) ? undefined : 'var(--text-main, #0f172a)',
                                 }}
                             >
-                                {availablePeople.length}
+                                {peopleBadgeCount}
                             </span>
                             <i className={`bi ${showPeopleTray ? 'bi-chevron-up' : 'bi-chevron-down'}`} aria-hidden="true" />
                         </button>
@@ -1349,7 +1365,7 @@ export function FeedShell({ bootstrap = {} }) {
             </div>
 
             {/* Inline Family People Filter Tray (hidden by default to save vertical space) */}
-            {showPeopleTray && availablePeople.length > 0 && !hashtagFilter && (
+            {showPeopleTray && (availablePeople.length > 0 || selfPersonOption) && !hashtagFilter && (
                 <div
                     id="family-people-tray"
                     className="card border-0 shadow-sm mb-4 p-3"
@@ -1363,6 +1379,16 @@ export function FeedShell({ bootstrap = {} }) {
                             </span>
                         </div>
                         <div className="d-flex align-items-center gap-2">
+                            {selfPersonOption && (
+                                <button
+                                    type="button"
+                                    className={`btn btn-sm rounded-pill px-3 ${personFilter && String(personFilter.id) === String(selfPersonOption.id) ? 'btn-primary text-white' : 'btn-outline-secondary'}`}
+                                    onClick={() => handleSelectPerson(selfPersonOption)}
+                                    style={{ fontSize: '0.78rem', minHeight: '44px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                >
+                                    My Posts (You)
+                                </button>
+                            )}
                             {personFilter && (
                                 <button
                                     type="button"

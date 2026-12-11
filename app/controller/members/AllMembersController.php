@@ -20,8 +20,12 @@ final class AllMembersController extends AllMembersData
     public function index(): void
     {
         try {
+            $uid = (string)($_SESSION['id'] ?? '');
+            $connectedMemberCount = $uid !== '' ? count($this->getAllMembers($uid)) : 0;
 
-            view('member/showMembers');
+            view('member/showMembers', [
+                'connectedMemberCount' => $connectedMemberCount,
+            ]);
         } catch (\Throwable $th) {
             showError($th);
         }

@@ -41,7 +41,7 @@
                     </button>
                     <button type="button" class="tree-meta-chip" id="btnWhoViewedTree" onclick="openWhoViewedTreeModal()" title="See relatives who viewed this family tree">
                         <i class="bi bi-eye-fill" aria-hidden="true"></i>
-                        <span><span id="headerViewersBadge">{{ $treeViewerCount }}</span> {{ $treeViewerCount === 1 ? 'viewer' : 'viewers' }}</span>
+                        <span>Viewed by <span id="headerViewersBadge">{{ $treeViewerCount }}</span> {{ $treeViewerCount === 1 ? 'relative' : 'relatives' }}</span>
                     </button>
                 </div>
             </div>

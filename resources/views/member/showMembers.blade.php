@@ -7,6 +7,11 @@
 @section('content')
 <div class="container py-4">
 
+    @php
+        $connectedCountLabel = isset($connectedMemberCount) && (int)$connectedMemberCount > 0
+            ? number_format((int)$connectedMemberCount)
+            : '&mdash;';
+    @endphp
     <!-- Google Stitch Hero Header -->
     <div class="members-header-stitch">
         <div class="row align-items-center">
@@ -33,7 +38,7 @@
                 <div class="row g-2">
                     <div class="col-6">
                         <div class="stat-badge-card">
-                            <div class="stat-badge-val" id="memberCountDisplay" aria-busy="true">&mdash;</div>
+                            <div class="stat-badge-val" id="memberCountDisplay" aria-busy="true">{!! $connectedCountLabel !!}</div>
                             <div class="stat-badge-lbl">Members Connected</div>
                         </div>
                     </div>
@@ -67,7 +72,7 @@
     <div class="members-toolbar-stitch">
         <div class="filter-nav-pills" id="memberFilterPills">
             <button type="button" class="filter-pill-btn active" data-filter="all">
-                <i class="bi bi-grid-fill me-1"></i> All Connected (<span id="memberCount" aria-busy="true">&mdash;</span>)
+                <i class="bi bi-grid-fill me-1"></i> All Connected (<span id="memberCount" aria-busy="true">{!! $connectedCountLabel !!}</span>)
             </button>
             <button type="button" class="filter-pill-btn" data-filter="family">
                 <i class="bi bi-house-heart-fill me-1"></i> Same Family

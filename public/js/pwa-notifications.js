@@ -34,7 +34,11 @@
     const safeCount = Math.max(0, Math.floor(Number(count) || 0));
     currentUnreadCount = safeCount;
 
-    if (typeof window !== 'undefined' && window.Alpine && typeof window.Alpine.store === 'function') {
+    if (typeof window !== 'undefined' && typeof window.updateNotificationBadge === 'function') {
+      try {
+        window.updateNotificationBadge(safeCount);
+      } catch (e) {}
+    } else if (typeof window !== 'undefined' && window.Alpine && typeof window.Alpine.store === 'function') {
       try {
         const notifStore = window.Alpine.store('notifications');
         if (notifStore && typeof notifStore.setCount === 'function') {
@@ -47,7 +51,6 @@
       '.nav-notification-badge',
       '[data-notification-counter]',
       '#notification-counter',
-      '.notification-badge',
       '.notification-count'
     ];
 
@@ -82,7 +85,7 @@
         return res.json();
       })
       .then(function (json) {
-        const count = json.unread_count ?? json.data?.unread_count ?? json.data?.count;
+        const count = json.unread_count ?? json.data?.unread_count ?? json.data?.count ?? json.token?.unread_count;
         if (typeof count !== 'undefined' && count !== null) {
           updateAppBadge(count);
           updateInAppTabBadge(count);
@@ -410,8 +413,9 @@
           return res.json();
         })
         .then(function (json) {
-          if (json && typeof (json.unread_count ?? json.data?.unread_count) !== 'undefined') {
-            const count = json.unread_count ?? json.data?.unread_count;
+          if (!json) return;
+          const count = json.unread_count ?? json.data?.unread_count ?? json.token?.unread_count;
+          if (typeof count !== 'undefined' && count !== null) {
             updateAppBadge(count);
             updateInAppTabBadge(count);
           }

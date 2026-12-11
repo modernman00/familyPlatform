@@ -18,6 +18,20 @@ export function detectPublicSurface() {
 
 function readInitialUnreadCount() {
     if (typeof window === 'undefined') return 0;
+    if (typeof document !== 'undefined') {
+        const serverAttrRaw = document.getElementById('notification_count')?.dataset?.serverCount;
+        if (serverAttrRaw !== undefined && serverAttrRaw !== '') {
+            const fromServerAttr = parseInt(serverAttrRaw, 10);
+            if (!Number.isNaN(fromServerAttr) && fromServerAttr >= 0) {
+                try {
+                    window.sessionStorage?.setItem('notificationCount', String(fromServerAttr));
+                } catch {
+                    // Ignore sessionStorage errors in restricted contexts
+                }
+                return fromServerAttr;
+            }
+        }
+    }
     try {
         const fromSession = parseInt(window.sessionStorage?.getItem('notificationCount') || '', 10);
         if (!Number.isNaN(fromSession) && fromSession >= 0) {
@@ -25,15 +39,6 @@ function readInitialUnreadCount() {
         }
     } catch {
         // Ignore sessionStorage errors in restricted contexts
-    }
-    if (typeof document !== 'undefined') {
-        const fromServerAttr = parseInt(
-            document.getElementById('notification_count')?.dataset?.serverCount || '0',
-            10
-        );
-        if (!Number.isNaN(fromServerAttr) && fromServerAttr >= 0) {
-            return fromServerAttr;
-        }
     }
     return 0;
 }

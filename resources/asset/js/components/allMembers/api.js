@@ -24,19 +24,28 @@ const NO_MEMBER_HTML = `
   </div>
 `;
 
+let connectedMemberCount = 0;
+
+function syncConnectedMemberCounts(count) {
+  const safeCount = Math.max(0, Number(count) || 0);
+  const countStr = safeCount.toLocaleString();
+  if (memberCountBadge) memberCountBadge.textContent = countStr;
+  if (memberCountDisplay) memberCountDisplay.textContent = countStr;
+}
+
 /**
  * Render a list of members into the main container.
- * Also updates the member count badge.
+ * Also updates the member count badge when updateCounts is true.
  *
  * @param {Array<object>} members
+ * @param {{ updateCounts?: boolean }} [options]
  */
-export const renderMembers = (members = []) => {
+export const renderMembers = (members = [], { updateCounts = false } = {}) => {
   allMembersContainer.innerHTML = "";
 
   if (!members.length) {
     allMembersContainer.innerHTML = NO_MEMBER_HTML;
-    if (memberCountBadge) memberCountBadge.textContent = "0";
-    if (memberCountDisplay) memberCountDisplay.textContent = "0";
+    if (updateCounts) syncConnectedMemberCounts(0);
     return;
   }
 
@@ -44,10 +53,9 @@ export const renderMembers = (members = []) => {
   members.forEach(renderHtml);
   framePortraitsIn(allMembersContainer);
 
-  // Update member count badges
-  const countStr = members.length.toLocaleString();
-  if (memberCountBadge) memberCountBadge.textContent = countStr;
-  if (memberCountDisplay) memberCountDisplay.textContent = countStr;
+  if (updateCounts) {
+    syncConnectedMemberCounts(members.length);
+  }
 };
 
 // Client-side category pill filtering
@@ -117,11 +125,8 @@ function setupFilterPills() {
     btn.classList.add("active");
 
     const filterVal = btn.getAttribute("data-filter") || "all";
-    const visibleCount = applyFilter(filterVal);
-
-    if (memberCountBadge) {
-      memberCountBadge.textContent = visibleCount.toLocaleString();
-    }
+    applyFilter(filterVal);
+    syncConnectedMemberCounts(connectedMemberCount);
   });
 }
 
@@ -178,14 +183,17 @@ function setupFilterPills() {
       }
     });
 
-    // Pre-render all members (family + connected + directory) into DOM
-    renderMembers(allLoadedMembers);
+    connectedMemberCount = familyMembers.length;
 
-    // Initial view: show connected network by default
-    applyFilter("all");
-    if (memberCountBadge) {
-      memberCountBadge.textContent = familyMembers.length.toLocaleString();
+    // Pre-render all members (family + connected + directory) into DOM without overwriting connected counts
+    renderMembers(allLoadedMembers, { updateCounts: false });
+
+    // Initial view: show connected network by default and keep "Members Connected" + "All Connected (N)" unified
+    const initialConnectedVisible = applyFilter("all");
+    if (initialConnectedVisible > 0) {
+      connectedMemberCount = initialConnectedVisible;
     }
+    syncConnectedMemberCounts(connectedMemberCount);
 
     // Remove loading spinner
     const loader = id("setLoader");
@@ -201,14 +209,11 @@ function setupFilterPills() {
     // Wire up search handler across both client-side loaded members & server endpoint
     if (searchInput) {
       const resetViewToCurrentFilter = () => {
-        renderMembers(allLoadedMembers);
+        renderMembers(allLoadedMembers, { updateCounts: false });
         const activeBtn = id("memberFilterPills")?.querySelector(".filter-pill-btn.active");
         const activeFilter = activeBtn?.getAttribute("data-filter") || "all";
         applyFilter(activeFilter);
-        if (memberCountBadge) {
-          const count = activeFilter === "all" ? familyMembers.length : (activeFilter === "explore" ? normalizedDirMembers.length : allLoadedMembers.length);
-          memberCountBadge.textContent = count.toLocaleString();
-        }
+        syncConnectedMemberCounts(connectedMemberCount);
       };
 
       const handleSearch = createSearchHandler({
